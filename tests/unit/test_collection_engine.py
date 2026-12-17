@@ -147,6 +147,18 @@ def test_collection_rejects_records_outside_requested_scope(tmp_path, record):
     catalog.close()
 
 
+def test_collection_refuses_orphan_raw_file(tmp_path):
+    collector = FakeCollector()
+    engine, catalog = _engine(tmp_path, collector)
+    orphan = tmp_path / "data/raw/akshare/stock_daily/sample-run-001/records.jsonl"
+    orphan.parent.mkdir(parents=True)
+    orphan.write_text('{"unexpected":true}\\n', encoding="utf-8")
+    with pytest.raises(ValueError, match="orphan raw file"):
+        engine.run(_request())
+    assert collector.calls == 0
+    catalog.close()
+
+
 def test_registry_rejects_duplicate_collector():
     collector = FakeCollector()
     registry = CollectorRegistry()
