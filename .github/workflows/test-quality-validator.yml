@@ -1,0 +1,60 @@
+name: A1.8 data quality validator tests
+
+on:
+  push:
+    branches:
+      - future
+    paths:
+      - ".github/workflows/test-quality-validator.yml"
+      - "src/ashare_data/quality/**"
+      - "src/ashare_data/schema/**"
+      - "tests/unit/test_quality_validator.py"
+      - "configs/quality/rules.yaml"
+      - "configs/schemas/registry.yaml"
+      - "configs/storage-layout.yaml"
+      - "requirements.txt"
+      - "requirements-dev.txt"
+      - "docs/quality-validation.md"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: a1-quality-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality-tests:
+    name: Dataset quality validation tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install focused test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "pytest>=8.0.0" "pyarrow>=18.0.0" "PyYAML>=6.0.2"
+
+      - name: Run A1.8 quality tests
+        env:
+          PYTHONPATH: src
+        run: |
+          mkdir -p test-results
+          python -m pytest tests/unit/test_quality_validator.py -q --junitxml=test-results/junit.xml
+
+      - name: Upload test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: a1-8-quality-test-report
+          path: test-results/junit.xml
+          if-no-files-found: warn
+          retention-days: 14
