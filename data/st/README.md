@@ -8,6 +8,7 @@
 data/st/
 ├── README.md
 ├── manifest.json
+├── quality_report.json
 ├── raw/
 │   ├── baostock/stock_basic.csv
 │   └── akshare/
@@ -47,11 +48,12 @@ data/st/
 
 保留 BaoStock 证券基础字段：`code`、`code_name`、`ipoDate`、`outDate`、`type`、`status`，并增加来源与采集时间。退市记录筛选条件为 `type=1`、`status=0`、`outDate` 非空。
 
-## 采集命令
+## 采集与校验
 
 ```bash
 python -m pip install -r requirements.txt
 python scripts/collect_st_data.py --start-date 1990-01-01
+python scripts/validate_st_data.py --strict
 ```
 
 默认断点续传。强制重新下载 BaoStock 历史状态：
