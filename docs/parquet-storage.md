@@ -1,6 +1,6 @@
 # Parquet 存储基础模块
 
-A1.4 提供 PyArrow 与 Polars 的轻量存储适配，不负责数据源采集、manifest/catalog 或 DuckDB 查询（分别属于 A1.6/A1.7 和 A1.5）。
+A1.4 提供 PyArrow 与 Polars 的轻量 Parquet 存储适配；A1.5 的 DuckDB 查询封装见 `docs/duckdb-catalog.md`。本模块不负责数据源采集、manifest、版本和血缘（A1.6）。
 
 ## API
 
