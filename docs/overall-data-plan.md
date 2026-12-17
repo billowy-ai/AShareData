@@ -260,7 +260,7 @@ AShareData 是数据资产和生产层；AShare 通过稳定的 Python API 消�
 | 项目 | 状态 | 说明 |
 |---|---|---|
 | 总体数据建设计划 | 已完成 | 本文已写入 future 分支 |
-| A 阶段数据基础设施 | 进行中 | A1.1–A1.8 已完成；A1.9 进行中 |
+| A 阶段数据基础设施 | 进行中 | A1.1–A1.9 已完成 |
 | B 阶段基础证券与行情 | 未开始 | 需先完成基础设施和接口盘点 |
 | C 阶段公司行为与风险事件 | 未开始 | 现有部分 ST/生命周期资产需审计，不代表模块完成 |
 | D 阶段财务与市场结构 | 未开始 | 尚待 Schema 和来源验证 |
@@ -282,7 +282,7 @@ AShareData 是数据资产和生产层；AShare 通过稳定的 Python API 消�
 | A1.6 | 建立数据源登记、manifest、版本和血缘 | source registry、Manifest API、DuckDB metadata catalog、lineage | 来源可登记；Manifest 可校验和追溯文件；版本及父子血缘可查询；专项测试通过 | 已完成 |
 | A1.7 | 建立统一 Python 采集执行框架 | Collector 契约、注册表、CollectionEngine、JSONL RAW 归档、Manifest/Catalog 自动登记、结构化日志 | 有界请求、证券/日期范围检查、有限重试、run_id 幂等、失败不覆盖、专项 Actions 测试通过；真实来源适配器按 B/C/D/E 数据域逐步验收 | 已完成 |
 | A1.8 | 建立数据质量规则和测试框架 | QualityValidator、quality rules、JSON 质量报告 | 覆盖 Schema、主键唯一性、空值、枚举、数值范围、日期范围、OHLC 关系；专项 Actions 通过 | 进行中 |
-| A1.9 | 建立轻量 CI 与手动数据任务策略 | CI 策略文档、专项测试工作流、手动采集安全门 | path-filtered 专项测试、最小依赖、无 PR/push 重复触发；手动采集需显式确认并只写 future | 进行中 |
+| A1.9 | 建立轻量 CI 与手动数据任务策略 | CI 策略文档、专项测试工作流、手动采集安全门 | path-filtered 专项测试、最小依赖、无 PR/push 重复触发；手动采集需显式确认并只写 future；相关专项回归通过 | 已完成 |
 
 #### B 阶段：基础证券与行情
 
@@ -575,10 +575,28 @@ AShareData 是数据资产和生产层；AShare 通过稳定的 Python API 消�
 
 ### 11.20 A1.9 CI 与手动数据任务策略（开发中，2026-12-18）
 
-- **任务状态**：进行中；策略文档和工作流修订已提交，正在核对各专项 Actions 结果。
+- **任务状态**：已完成；策略文档、专项工作流优化和手动采集安全门已提交，相关专项回归通过。
 - **CI 策略**：新增 `docs/ci-and-data-task-policy.md`，明确 future 开发分支、main 稳定分支、专项 path filters、只读测试权限、最小依赖、文档变更不触发测试和不配置 PR + push 双重触发。
 - **专项依赖优化**：A1.2/A1.3、A1.4、A1.5、A1.6 工作流改为只安装各自测试所需依赖；A1.7/A1.8 已采用最小依赖。
 - **文档触发优化**：专项测试 workflow 不再监听 docs 文件路径；单纯文档和路线图更新不触发测试。
 - **生命周期采集工作流安全修订**：`.github/workflows/collect-st-data.yml` 仍为手动触发；新增默认 false 的 `confirm_collection` 输入；运行时 checkout future 并只向 future 推送，不再从该分支版本写 main；增加 staged diff 检查。
 - **数据采集边界**：本次没有触发任何数据采集。旧生命周期脚本仍直接写入 `data/st/`，尚未迁移到 A1.7 CollectionEngine。
-- **验收**：各被修改专项 workflow 的最终 run 结果待逐项确认；未完成前不标记 A1.9 已完成。
+- **验收**：专项回归结果如下，全部成功：A1.2/A1.3 [run 50126607118](https://github.com/billowy-ai/AShareData/actions/runs/50126607118)，25 passed；A1.4 [run 50126655943](https://github.com/billowy-ai/AShareData/actions/runs/50126655943)，10 passed；A1.5 [run 50126607320](https://github.com/billowy-ai/AShareData/actions/runs/50126607320)，6 passed；A1.6 [run 50126263308](https://github.com/billowy-ai/AShareData/actions/runs/50126263308)，21 passed；A1.7 [run 50126287993](https://github.com/billowy-ai/AShareData/actions/runs/50126287993)，11 passed；A1.8 [run 50126303319](https://github.com/billowy-ai/AShareData/actions/runs/50126303319)，8 passed。
+
+
+### 11.21 A1.9 CI 与手动数据任务策略验收（2026-12-18）
+
+- **任务状态**：已完成。
+- **策略文档**：`docs/ci-and-data-task-policy.md`，明确 future/main 分支约定、path-filtered 专项测试、无 PR + push 双触发、文档不触发代码测试、最小依赖、只读权限和手动全量任务原则。
+- **专项工作流**：A1.2–A1.8 测试 workflow 已统一采用仅 future push + workflow_dispatch；去除 docs 路径触发；根据模块安装最小测试依赖。
+- **回归中发现的问题**：依赖精简后，A1.2/A1.4/A1.5 首轮发现 `storage/__init__.py` eager import 导致非目标后端依赖被强制加载；已改为惰性导出，按需加载 DuckDB、Parquet 或目录模块。修复后对应专项测试全部通过。
+- **最终专项回归**：
+  - A1.2/A1.3：run [50126607118](https://github.com/billowy-ai/AShareData/actions/runs/50126607118)，25 passed。
+  - A1.4：run [50126655943](https://github.com/billowy-ai/AShareData/actions/runs/50126655943)，10 passed。
+  - A1.5：run [50126607320](https://github.com/billowy-ai/AShareData/actions/runs/50126607320)，6 passed。
+  - A1.6：run [50126263308](https://github.com/billowy-ai/AShareData/actions/runs/50126263308)，21 passed。
+  - A1.7：run [50126287993](https://github.com/billowy-ai/AShareData/actions/runs/50126287993)，11 passed。
+  - A1.8：run [50126303319](https://github.com/billowy-ai/AShareData/actions/runs/50126303319)，8 passed。
+- **手动采集安全门**：`.github/workflows/collect-st-data.yml` 版本新增默认 false 的显式确认输入；运行时 checkout/push future；增加 staged diff 检查。本轮未运行采集任务。
+- **重要操作提示**：手动运行生命周期采集 workflow 时，必须在 GitHub Actions 页面选择 `future` 分支并勾选 `confirm_collection`；不要从 main 分支运行旧版本。
+- **边界**：CI 策略验收不等于真实数据采集验收；旧生命周期脚本尚未迁移到 A1.7 CollectorEngine，真实来源适配和数据覆盖仍在 B/C/D/E 阶段完成。
