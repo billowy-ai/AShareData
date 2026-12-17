@@ -6,3 +6,6 @@ pandas>=2.2.0
 # Columnar data platform (A1.4)
 pyarrow>=18.0.0
 polars>=1.0.0
+
+# Embedded analytical SQL engine and Parquet query layer
+duckdb>=1.2.0
