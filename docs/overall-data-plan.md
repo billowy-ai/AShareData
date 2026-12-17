@@ -277,7 +277,7 @@ AShareData 是数据资产和生产层；AShare 通过稳定的 Python API 消�
 | A1.1 | 审计仓库现有目录、数据、脚本和工作流 | `docs/repository-audit.md` | 已检查 Git tree、主要脚本/文档/数据清单和 Actions；形成资产、风险及后续建议 | 已完成 |
 | A1.2 | 定义统一数据 Schema、命名、主键、代码和时间规范 | `docs/data-schema.md`、`configs/schemas/registry.yaml` | 核心数据域字段、类型、主键、时间语义和单位口径明确；机器可读契约待 A1.8 自动化验证 | 待验收 |
 | A1.3 | 建立 RAW / NORMALIZED / DERIVED 目录与文件规范 | `docs/storage-layout.md` | 路径、命名、分区和格式规则明确；自动化检查归入 A1.8 | 待验收 |
-| A1.4 | 接入 Parquet + ZSTD、PyArrow、Polars | `src/ashare_data/storage/parquet.py`、单元测试、存储说明 | 样例数据可转换为 Parquet，读回一致；测试实际运行通过 | 进行中 |
+| A1.4 | 接入 Parquet + ZSTD、PyArrow、Polars | `src/ashare_data/storage/parquet.py`、单元测试、存储说明 | 样例数据可转换为 Parquet，读回一致；测试实际运行通过 | 阻塞 |
 | A1.5 | 接入 DuckDB 并实现 Parquet 查询 | 查询模块、SQL 示例 | 可直接查询分区 Parquet，结果与样例基准一致 | 未开始 |
 | A1.6 | 建立数据源登记、manifest、版本和血缘 | registry、manifest、catalog | 可追踪数据源、采集时间、版本、文件和处理过程 | 未开始 |
 | A1.7 | 建立统一采集、标准化、校验任务框架 | CLI/API、日志、错误报告 | 支持小样本、有界运行、重试和可复现执行 | 未开始 |
@@ -416,5 +416,18 @@ AShareData 是数据资产和生产层；AShare 通过稳定的 Python API 消�
 - **测试**：新增 `tests/unit/test_parquet_storage.py`，覆盖读写往返、默认禁止覆盖、显式覆盖、Schema 不匹配和 Polars Lazy scan。
 - **依赖**：`requirements.txt` 增加 PyArrow、Polars；新增 `requirements-dev.txt` 引入 pytest。
 - **说明**：`docs/parquet-storage.md` 记录 API 和 Windows/Linux 测试命令。
-- **验证状态**：尚未在运行环境安装依赖或执行 pytest，因此不宣称测试通过；需要实际运行后再转为待验收。
+- **验证状态**：本轮尝试在执行环境安装 PyArrow/Polars，但环境无法解析外网域名，pip 下载失败；当前运行环境也未预装这两个依赖，pytest 用例无法启动。GitHub 仓库无法从该执行容器 clone（同样 DNS 失败）。因此没有实际执行 Parquet 测试，A1.4 状态调整为阻塞，不宣称测试通过。
+- **解除条件**：在具备 PyArrow/Polars 依赖的 Windows 本机或可访问包源的 CI 环境执行 `python -m pip install -r requirements-dev.txt` 和 `PYTHONPATH=src python -m pytest tests/unit/test_parquet_storage.py -q`；全部通过后更新为待验收，再完成代码审查后标记已完成。
 - **未执行**：未运行采集、未改动历史数据、未触发 GitHub Actions。
+
+### 11.10 A1.4 验证尝试记录（2026-12-18）
+
+- **用户授权**：用户同意对 A1.4 进行验证，并要求验证完成后同步修改任务状态。
+- **执行尝试**：
+  1. 检查当前运行环境：pytest 已安装；PyArrow、Polars 未安装。
+  2. 尝试通过 pip 安装 PyArrow 和 Polars：失败，执行环境 DNS 无法解析包源域名。
+  3. 尝试浅克隆 GitHub `future` 分支到测试容器：失败，容器无法解析 github.com。
+  4. 检查仓库 workflow：当前唯一 workflow 是生命周期数据采集，使用 `workflow_dispatch`，checkout `main` 并运行数据采集后写回 `main`；它不是代码测试 workflow，因此本次不调用，避免触发无关采集并污染稳定分支。
+- **结果**：未执行 A1.4 pytest；没有测试通过/失败的测试断言结果。A1.4 由“进行中”调整为“阻塞”，阻塞原因是执行环境缺少依赖且网络不可达。
+- **解除方式**：在用户本机或可安装依赖的 CI runner 执行文档中的安装和 pytest 命令；获得真实测试结果后再更新状态。
+- **工作流**：本次没有触发 GitHub Actions。
