@@ -260,7 +260,7 @@ AShareData 是数据资产和生产层；AShare 通过稳定的 Python API 消�
 | 项目 | 状态 | 说明 |
 |---|---|---|
 | 总体数据建设计划 | 已完成 | 本文已写入 future 分支 |
-| A 阶段数据基础设施 | 进行中 | A1.1 已完成；A1.2/A1.3 文档交付待验收；A1.4 阻塞；A1.5–A1.9 未开始 |
+| A 阶段数据基础设施 | 进行中 | A1.1 已完成；A1.2/A1.3 待验收；A1.4 已完成（Linux 验证）；A1.5 待验收；A1.6–A1.9 未开始 |
 | B 阶段基础证券与行情 | 未开始 | 需先完成基础设施和接口盘点 |
 | C 阶段公司行为与风险事件 | 未开始 | 现有部分 ST/生命周期资产需审计，不代表模块完成 |
 | D 阶段财务与市场结构 | 未开始 | 尚待 Schema 和来源验证 |
@@ -277,8 +277,8 @@ AShareData 是数据资产和生产层；AShare 通过稳定的 Python API 消�
 | A1.1 | 审计仓库现有目录、数据、脚本和工作流 | `docs/repository-audit.md` | 已检查 Git tree、主要脚本/文档/数据清单和 Actions；形成资产、风险及后续建议 | 已完成 |
 | A1.2 | 定义统一数据 Schema、命名、主键、代码和时间规范 | `docs/data-schema.md`、`configs/schemas/registry.yaml` | 核心数据域字段、类型、主键、时间语义和单位口径明确；机器可读契约待 A1.8 自动化验证 | 待验收 |
 | A1.3 | 建立 RAW / NORMALIZED / DERIVED 目录与文件规范 | `docs/storage-layout.md` | 路径、命名、分区和格式规则明确；自动化检查归入 A1.8 | 待验收 |
-| A1.4 | 接入 Parquet + ZSTD、PyArrow、Polars | `src/ashare_data/storage/parquet.py`、单元测试、存储说明 | 样例数据可转换为 Parquet，读回一致；测试实际运行通过 | 阻塞 |
-| A1.5 | 接入 DuckDB 并实现 Parquet 查询 | 查询模块、SQL 示例 | 可直接查询分区 Parquet，结果与样例基准一致 | 未开始 |
+| A1.4 | 接入 Parquet + ZSTD、PyArrow、Polars | `src/ashare_data/storage/parquet.py`、单元测试、存储说明 | Linux GitHub Actions 9 项测试通过；Windows 硬链接兼容性暂不纳入本阶段验收 | 已完成 |
+| A1.5 | 接入 DuckDB 并实现 Parquet 查询 | `src/ashare_data/storage/duckdb.py`、单元测试、查询说明 | 可直接查询单文件/多文件及 Hive 分区 Parquet；查询结果与样例基准一致 | 待验收 |
 | A1.6 | 建立数据源登记、manifest、版本和血缘 | registry、manifest、catalog | 可追踪数据源、采集时间、版本、文件和处理过程 | 未开始 |
 | A1.7 | 建立统一采集、标准化、校验任务框架 | CLI/API、日志、错误报告 | 支持小样本、有界运行、重试和可复现执行 | 未开始 |
 | A1.8 | 建立数据质量规则和测试框架 | validators、测试样例、质量报告 | 覆盖唯一性、空值、类型、范围、时间和来源检查 | 未开始 |
@@ -450,3 +450,24 @@ AShareData 是数据资产和生产层；AShare 通过稳定的 Python API 消�
 - **测试证据**：未运行。当前执行环境仍缺 PyArrow/Polars，且无法访问外部包源；新增测试仅完成静态检查，不能记录为通过。
 - **解除条件**：在可安装依赖的 Windows/Linux 环境执行文档命令，确认 9 项测试全部通过；若空列选择测试与当前 PyArrow 版本行为不一致，按实际 API 行为修订契约和测试后重跑。
 - **工作流**：未触发 GitHub Actions。
+
+
+### 11.12 A1.4 验收结论与 A1.5 开发记录（2026-12-18）
+
+#### A1.4 Parquet 存储
+
+- **最终状态**：已完成（本阶段验收范围为 Linux GitHub-hosted runner）。
+- **测试证据**：GitHub Actions run [50118148258](https://github.com/billowy-ai/AShareData/actions/runs/50118148258)，9 项单元测试全部通过（9 passed）。
+- **平台范围**：按用户决定，不增加 Windows runner。Windows 本机硬链接发布兼容性暂不验证，保留为已知限制；不以非原子降级替代硬链接。
+- **后续工作**：Schema Registry YAML 解析、Arrow 类型映射与契约校验纳入 A1.8，不阻塞 A1.5。
+
+#### A1.5 DuckDB Catalog（首轮实现）
+
+- **状态**：待验收；GitHub Actions 专项测试已由新增 workflow 触发，等待结果。
+- **代码**：`src/ashare_data/storage/duckdb.py`，新增 `DuckDBCatalog`，支持文件/内存数据库、Parquet 文件或文件列表注册为 SQL View、Hive 分区、按列名合并、参数化查询、Arrow Table 返回和上下文管理。
+- **依赖**：`requirements.txt` 增加 `duckdb>=1.2.0`。
+- **测试**：`tests/unit/test_duckdb_catalog.py`，覆盖 Parquet 查询、多 Hive 分区文件、参数绑定、非法 View 名称、空路径和关闭后的访问。
+- **文档**：`docs/duckdb-catalog.md`。
+- **CI**：新增 `.github/workflows/test-duckdb-catalog.yml`，只运行 DuckDB 专项测试并上传 JUnit XML；Parquet workflow 触发范围已收窄，避免未来 DuckDB 代码改动重复运行 Parquet 测试。
+- **边界**：Parquet 仍是权威数据文件；DuckDB 只查询 Parquet，不复制行情。数据源登记、manifest、版本与 lineage 留给 A1.6。
+- **未验收项**：GitHub Actions 尚未返回最终结果；在测试通过前不标记 A1.5 完成。
