@@ -92,15 +92,22 @@ class CollectionEngine:
         raw_dataset = f"raw_{request.dataset_name}"
 
         # A run_id is the idempotency key. A completed run is returned without re-fetching.
+        request_payload = self._request_payload(request)
+        request_fingerprint = hashlib.sha256(
+            json.dumps(request_payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        ).hexdigest()
         for existing in self.catalog.list_manifests(raw_dataset):
             if existing["run_id"] == request.run_id:
                 manifest_path = Path(existing["manifest_path"])
                 manifest = read_manifest(manifest_path)
+                if manifest.parameters.get("request_fingerprint") != request_fingerprint:
+                    raise ValueError("run_id was already used for a different collection request")
                 raw_file = self.raw_root / request.source_id / request.dataset_name / request.run_id / "records.jsonl"
                 return CollectionResult(request, manifest.manifest_id, manifest_path, raw_file, manifest.row_count, True)
 
         run_dir = self.raw_root / request.source_id / request.dataset_name / request.run_id
         run_dir.mkdir(parents=True, exist_ok=True)
+        self._write_request_descriptor(run_dir / "request.json", request_payload)
         raw_file = run_dir / "records.jsonl"
         if raw_file.exists():
             row_count = sum(1 for line in raw_file.open("r", encoding="utf-8") if line.strip())
@@ -128,11 +135,50 @@ class CollectionEngine:
                 "end_date": request.end_date.isoformat() if request.end_date else None,
                 "security_codes": list(request.security_codes),
                 **dict(request.parameters),
+                "request_fingerprint": request_fingerprint,
             },
         )
         manifest_path = write_manifest(manifest, self.manifest_root)
         self.catalog.register_manifest(manifest, manifest_path=manifest_path)
         return CollectionResult(request, manifest.manifest_id, manifest_path, raw_file, row_count, False)
+
+    @staticmethod
+    def _request_payload(request: CollectionRequest) -> dict[str, Any]:
+        payload = {
+            "source_id": request.source_id,
+            "dataset_name": request.dataset_name,
+            "run_id": request.run_id,
+            "start_date": request.start_date.isoformat() if request.start_date else None,
+            "end_date": request.end_date.isoformat() if request.end_date else None,
+            "security_codes": list(request.security_codes),
+            "parameters": dict(request.parameters),
+            "dataset_version": request.dataset_version,
+        }
+        # Fail before starting network work if request metadata cannot be serialized.
+        json.dumps(payload, ensure_ascii=False, sort_keys=True, default=_json_default)
+        return payload
+
+    @staticmethod
+    def _write_request_descriptor(path: Path, payload: dict[str, Any]) -> None:
+        encoded = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"), default=_json_default)
+        if path.exists():
+            if path.read_text(encoding="utf-8") != encoded:
+                raise ValueError("run_id was already reserved for a different collection request")
+            return
+        fd, temp_name = tempfile.mkstemp(prefix=".request.", suffix=".tmp", dir=path.parent)
+        temp_path = Path(temp_name)
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as stream:
+                stream.write(encoded)
+                stream.flush()
+                os.fsync(stream.fileno())
+            try:
+                os.link(temp_path, path)
+            except FileExistsError:
+                if path.read_text(encoding="utf-8") != encoded:
+                    raise ValueError("run_id was concurrently reserved for a different request")
+        finally:
+            temp_path.unlink(missing_ok=True)
 
     def _collect_to_file(self, collector, request: CollectionRequest, target: Path):
         min_date, max_date = request.start_date, request.end_date
