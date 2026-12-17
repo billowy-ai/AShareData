@@ -6,15 +6,15 @@ on:
       - future
     paths:
       - ".github/workflows/test-schema-layout.yml"
-      - "configs/schemas/registry.yaml"
+      - "configs/schemas/registry.yaml"\n      - "configs/storage-layout.yaml"
       - "src/ashare_data/schema/**"
-      - "src/ashare_data/storage/layout.py"
+      - "src/ashare_data/storage/layout.py"\n      - "src/ashare_data/storage/__init__.py"
       - "tests/unit/test_schema_registry.py"
       - "tests/unit/test_storage_layout.py"
       - "requirements.txt"
       - "requirements-dev.txt"
       - "docs/data-schema.md"
-      - "docs/storage-layout.md"
+      - "docs/storage-layout.md"\n      - "docs/overall-data-plan.md"
   workflow_dispatch:
 
 permissions:

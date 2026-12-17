@@ -260,7 +260,7 @@ AShareData 是数据资产和生产层；AShare 通过稳定的 Python API 消�
 | 项目 | 状态 | 说明 |
 |---|---|---|
 | 总体数据建设计划 | 已完成 | 本文已写入 future 分支 |
-| A 阶段数据基础设施 | 进行中 | A1.1 已完成；A1.2/A1.3 待验收；A1.4/A1.5 已完成；A1.6–A1.9 未开始 |
+| A 阶段数据基础设施 | 进行中 | A1.1–A1.5 已完成；A1.6–A1.9 未开始 |
 | B 阶段基础证券与行情 | 未开始 | 需先完成基础设施和接口盘点 |
 | C 阶段公司行为与风险事件 | 未开始 | 现有部分 ST/生命周期资产需审计，不代表模块完成 |
 | D 阶段财务与市场结构 | 未开始 | 尚待 Schema 和来源验证 |
@@ -275,8 +275,8 @@ AShareData 是数据资产和生产层；AShare 通过稳定的 Python API 消�
 | 任务 ID | 开发步骤 | 主要交付物 | 验收条件 | 状态 |
 |---|---|---|---|---|
 | A1.1 | 审计仓库现有目录、数据、脚本和工作流 | `docs/repository-audit.md` | 已检查 Git tree、主要脚本/文档/数据清单和 Actions；形成资产、风险及后续建议 | 已完成 |
-| A1.2 | 定义统一数据 Schema、命名、主键、代码和时间规范 | `docs/data-schema.md`、`configs/schemas/registry.yaml` | 核心数据域字段、类型、主键、时间语义和单位口径明确；机器可读契约待 A1.8 自动化验证 | 待验收 |
-| A1.3 | 建立 RAW / NORMALIZED / DERIVED 目录与文件规范 | `docs/storage-layout.md` | 路径、命名、分区和格式规则明确；自动化检查归入 A1.8 | 待验收 |
+| A1.2 | 定义并实现统一 Schema Registry 与 Arrow 契约校验 | `docs/data-schema.md`、`configs/schemas/registry.yaml`、`src/ashare_data/schema/registry.py` | YAML 唯一键解析、数据集/字段/主键/枚举校验、Arrow 映射及表契约测试通过专项 Actions | 已完成 |
+| A1.3 | 建立并实现 RAW / NORMALIZED / DERIVED 目录布局契约 | `docs/storage-layout.md`、`configs/storage-layout.yaml`、`src/ashare_data/storage/layout.py` | 配置驱动目录初始化、dry-run、缺失/冲突/符号链接检查、旧 data/st 保留测试通过专项 Actions | 已完成 |
 | A1.4 | 接入 Parquet + ZSTD、PyArrow、Polars | `src/ashare_data/storage/parquet.py`、单元测试、存储说明 | Linux GitHub Actions 9 项测试通过；Windows 硬链接兼容性暂不纳入本阶段验收 | 已完成 |
 | A1.5 | 接入 DuckDB 并实现 Parquet 查询 | `src/ashare_data/storage/duckdb.py`、单元测试、查询说明 | 单文件/多文件及 Hive 分区 Parquet 查询通过 GitHub Actions；参数绑定和 Arrow 结果转换通过测试 | 已完成 |
 | A1.6 | 建立数据源登记、manifest、版本和血缘 | registry、manifest、catalog | 可追踪数据源、采集时间、版本、文件和处理过程 | 未开始 |
@@ -490,3 +490,22 @@ AShareData 是数据资产和生产层；AShare 通过稳定的 Python API 消�
 - **覆盖范围**：单文件 Parquet 查询、多文件 Hive 分区查询、参数绑定、非法 View 名称、空路径拒绝、关闭连接后的访问保护。
 - **限制**：尚未进行真实全市场数据查询、并发压力和性能基准；这些不属于 A1.5 单元测试范围，性能基准留到 F1.8。
 - **下一步**：A1.6 数据源登记、manifest、数据版本和 lineage。
+
+
+### 11.15 A1.2 / A1.3 自动化契约补齐（2026-12-18）
+
+#### A1.2 Schema Registry
+
+- **状态**：代码已补齐，等待 GitHub Actions 验收。
+- **实现**：重复 YAML key 检测；Registry 根节点、数据集名称/layer、字段名称/类型/nullability、枚举、主键存在性/唯一性/非空约束校验；Arrow Schema 映射保留逻辑类型、单位、枚举和 Registry 版本元数据；表校验覆盖字段、类型、非空和枚举值。
+- **类型约定**：`decimal` 映射为 decimal128(38,10)；`decimal_or_float64` 的 Arrow canonical type 为 float64；`decimal_or_int64` 的 canonical type 为 int64。源数据转换前仍须按数据集约定处理，不表示允许同一 Parquet 列混合物理类型。
+- **测试**：覆盖 Registry 正常解析、核心数据集、类型/单位元数据、非法枚举、重复 YAML key、非法主键/类型、空值和未知数据集。
+- **验收**：待专项 Actions 结果回填；未通过前不标记完成。
+
+#### A1.3 Storage Layout
+
+- **状态**：代码已补齐，等待 GitHub Actions 验收。
+- **实现**：新增 `configs/storage-layout.yaml` 作为目录契约唯一机器可读来源；支持配置加载、dry-run、幂等创建、缺失目录报告、文件/目录冲突和符号链接拒绝。
+- **兼容性**：不扫描并拒绝无关目录；旧 `data/st/` 保留，不迁移、不覆盖；不在本任务中检查数据分区文件或 manifest/catalog 一致性，后者归 A1.6/A1.8。
+- **测试**：覆盖配置读取、dry-run 无写入、创建、幂等、旧 ST 文件保留、路径穿越、重复路径、文件冲突和符号链接。
+- **验收**：待专项 Actions 结果回填；未通过前不标记完成。

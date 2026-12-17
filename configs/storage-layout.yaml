@@ -1,0 +1,41 @@
+version: "1.0.0"
+# Required directory skeleton only. Runtime data partitions are created by dataset writers.
+directories:
+  - configs/sources
+  - configs/schemas
+  - configs/collection
+  - data/raw/tqcenter
+  - data/raw/akshare
+  - data/raw/cninfo
+  - data/raw/exchange
+  - data/normalized/reference/security
+  - data/normalized/reference/calendar
+  - data/normalized/market/stock_daily
+  - data/normalized/market/index_daily
+  - data/normalized/market/sector_daily
+  - data/normalized/corporate_actions
+  - data/normalized/events/security_events
+  - data/normalized/events/trading_status
+  - data/normalized/financial
+  - data/normalized/shareholders
+  - data/normalized/industry
+  - data/derived/adjusted/forward
+  - data/derived/adjusted/backward
+  - data/derived/adjusted/dynamic
+  - data/derived/factors/alpha158
+  - data/derived/factors/alpha191
+  - data/derived/factors/financial
+  - data/derived/factors/shareholder
+  - data/derived/factors/industry
+  - data/derived/qlib/csv
+  - data/derived/qlib/bin
+  - data/derived/research
+  - metadata/manifests
+  - metadata/quality_reports
+  - scripts/collectors
+  - scripts/normalizers
+  - scripts/validators
+  - scripts/exporters
+  - tests/unit
+  - tests/integration
+  - tests/data_quality

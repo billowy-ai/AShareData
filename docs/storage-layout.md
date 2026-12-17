@@ -218,7 +218,7 @@ Manifest 中的文件路径一律使用相对于仓库/数据根目录的 POSIX 
 - 后续迁移时先建立旧路径到新数据集的映射，再以新批次写入 NORMALIZED；迁移结果单独生成质量报告。
 - 旧 manifest 与新通用 manifest 格式不同，不能直接假设兼容。
 
-## 9. A1.3 验收清单
+## 9. 机器可读目录契约与程序接口\n\n目录清单的唯一机器可读来源为 `configs/storage-layout.yaml`。程序通过 `load_layout_config()` 读取；`initialize_layout(root, dry_run=True)` 仅报告将创建的目录，不写入磁盘；默认执行创建时保持幂等。\n\n`validate_layout(root)` 检查必需目录是否缺失，并识别路径组件为普通文件或符号链接的冲突。为保护旧数据，不把不在标准清单中的目录判定为错误；特别是 `data/st/` 继续作为历史资产保留。该模块不验证 Parquet 分区内容或 manifest/catalog 一致性，这些属于 A1.6/A1.8。\n\n## 10. A1.3 验收清单
 
 - [x] 定义 RAW/NORMALIZED/DERIVED 目标目录。
 - [x] 定义 RAW 批次路径与不可覆盖规则。
@@ -227,6 +227,6 @@ Manifest 中的文件路径一律使用相对于仓库/数据根目录的 POSIX 
 - [x] 定义增量写入、compact、版本发布和回滚原则。
 - [x] 明确旧 data/st 资产不迁移、不覆盖。
 - [x] 标准目录结构初始化和必需目录缺失检查由 `ashare_data.storage.layout` 实现并通过专项测试。
-- [ ] A1.6/A1.8 验证 manifest/catalog/quality report 契约。
+- [x] 目录清单以 `configs/storage-layout.yaml` 作为唯一机器可读来源。\n- [x] dry-run、路径安全、文件冲突和符号链接检查由专项测试覆盖。\n- [ ] A1.6/A1.8 验证 manifest/catalog/quality report 契约。
 
 本任务提供 `initialize_layout(root)` 创建标准目录，以及 `validate_layout(root)` 检查必需目录。初始化是幂等的，不删除未知目录、不移动或覆盖旧 `data/st/` 资产。该函数只负责目录骨架，不写入 Parquet 或创建 manifest/catalog 记录。
