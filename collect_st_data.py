@@ -16,7 +16,7 @@ from typing import Any, Iterable
 
 import pandas as pd
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parent
 DATA_DIR = ROOT / "data" / "st"
 RAW_BS = DATA_DIR / "raw" / "baostock"
 RAW_AK = DATA_DIR / "raw" / "akshare"
