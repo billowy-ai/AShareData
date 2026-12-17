@@ -1,7 +1,0 @@
-__pycache__/
-.pytest_cache/
-.venv/
-.env
-data/st/.cache/
-data/st/*.tmp
-data/st/**/*.tmp

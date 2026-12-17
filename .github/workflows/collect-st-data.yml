@@ -1,0 +1,66 @@
+name: Collect ST and delisting datasets
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/collect-st-data.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: collect-st-data
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install dependencies
+        run: python -m pip install --upgrade pip && pip install -r requirements.txt
+
+      - name: Collect free ST and delisting data
+        run: python scripts/collect_st_data.py --start-date 1990-01-01 --providers baostock,akshare
+
+      - name: Validate collected data
+        run: python scripts/validate_st_data.py
+
+      - name: Commit collected datasets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/st/raw data/st/normalized data/st/manifest.json data/st/quality_report.json
+          if git diff --cached --quiet; then
+            echo "No dataset changes to commit."
+          else
+            git commit -m "data: collect initial historical ST and delisting datasets"
+            git push origin HEAD:main
+          fi
+
+      - name: Upload collection report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: st-collection-report
+          path: |
+            data/st/manifest.json
+            data/st/quality_report.json
+          if-no-files-found: ignore
+          retention-days: 30
