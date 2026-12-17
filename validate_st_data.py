@@ -1,113 +1,90 @@
 #!/usr/bin/env python3
-"""Validate normalized ST / delisting files and write a coverage report."""
+"""Validate normalized A-share security lifecycle datasets."""
 from __future__ import annotations
 
 import argparse
-import csv
-import gzip
 import json
-import sqlite3
-from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 
+import pandas as pd
+
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / "data" / "st"
-DAILY = DATA / "normalized" / "daily_status.csv.gz"
+MASTER = DATA / "normalized" / "security_master.csv"
+EVENTS = DATA / "normalized" / "delisting_events.csv"
 
 
 def validate() -> dict:
-    if not DAILY.exists():
-        raise FileNotFoundError(f"Missing {DAILY}; run collect_st_data.py first")
+    if not MASTER.exists():
+        raise FileNotFoundError(f"Missing {MASTER}; run collect_security_lifecycle.py first")
+    df = pd.read_csv(MASTER, dtype=str).fillna("")
+    required = {"code", "name", "exchange", "list_date", "delist_date", "list_status", "delist_reason", "source"}
+    missing = sorted(required - set(df.columns))
+    if missing:
+        raise ValueError(f"security_master missing columns: {missing}")
 
-    db_path = DATA / ".cache" / "st_validation.sqlite"
-    db_path.parent.mkdir(parents=True, exist_ok=True)
-    if db_path.exists():
-        db_path.unlink()
-    conn = sqlite3.connect(db_path)
-    conn.execute("CREATE TABLE seen (code TEXT NOT NULL, trade_date TEXT NOT NULL, PRIMARY KEY(code, trade_date))")
+    duplicate_codes = int(df["code"].duplicated().sum())
+    missing_codes = int(df["code"].str.strip().eq("").sum())
+    invalid_list_dates = 0
+    invalid_delist_dates = 0
+    inverted_lifecycle = 0
+    for row in df.itertuples(index=False):
+        list_date = getattr(row, "list_date")
+        delist_date = getattr(row, "delist_date")
+        try:
+            listed = datetime.strptime(list_date, "%Y-%m-%d").date() if list_date else None
+        except ValueError:
+            invalid_list_dates += 1
+            listed = None
+        try:
+            delisted = datetime.strptime(delist_date, "%Y-%m-%d").date() if delist_date else None
+        except ValueError:
+            invalid_delist_dates += 1
+            delisted = None
+        if listed and delisted and delisted < listed:
+            inverted_lifecycle += 1
 
-    years: Counter = Counter()
-    exchanges: Counter = Counter()
-    states: Counter = Counter()
-    total = duplicates = invalid_dates = invalid_states = missing_codes = 0
-    first_date = last_date = None
-
-    try:
-        with gzip.open(DAILY, "rt", newline="", encoding="utf-8") as handle:
-            reader = csv.DictReader(handle)
-            required = {"trade_date", "code", "is_st", "source", "collected_at"}
-            if not required.issubset(set(reader.fieldnames or [])):
-                raise ValueError(f"daily_status missing columns: {sorted(required - set(reader.fieldnames or []))}")
-            for row in reader:
-                total += 1
-                code = (row.get("code") or "").strip()
-                day = (row.get("trade_date") or "").strip()
-                state = (row.get("is_st") or "").strip()
-                if not code:
-                    missing_codes += 1
-                    continue
-                try:
-                    datetime.strptime(day, "%Y-%m-%d")
-                except ValueError:
-                    invalid_dates += 1
-                    continue
-                if state not in {"", "0", "1"}:
-                    invalid_states += 1
-                try:
-                    conn.execute("INSERT INTO seen(code, trade_date) VALUES (?, ?)", (code, day))
-                except sqlite3.IntegrityError:
-                    duplicates += 1
-                year = day[:4]
-                years[year] += 1
-                exchange = code.split(".", 1)[0] if "." in code else "unknown"
-                exchanges[exchange] += 1
-                states[state if state else "unknown"] += 1
-                first_date = day if first_date is None or day < first_date else first_date
-                last_date = day if last_date is None or day > last_date else last_date
-        conn.commit()
-    finally:
-        conn.close()
+    events_rows = 0
+    event_duplicate_keys = 0
+    if EVENTS.exists():
+        events = pd.read_csv(EVENTS, dtype=str).fillna("")
+        events_rows = len(events)
+        if {"code", "event_type", "delist_date"}.issubset(events.columns):
+            event_duplicate_keys = int(events.duplicated(subset=["code", "event_type", "delist_date"]).sum())
 
     report = {
-        "dataset": "A-share daily ST status",
+        "dataset": "A-share security lifecycle",
         "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        "file": str(DAILY.relative_to(ROOT)),
-        "rows": total,
-        "distinct_securities": None,
-        "first_date": first_date,
-        "last_date": last_date,
-        "duplicates": duplicates,
-        "invalid_dates": invalid_dates,
-        "invalid_states": invalid_states,
+        "security_master_rows": int(len(df)),
+        "distinct_securities": int(df["code"].nunique()),
+        "listed": int((df["list_status"] == "listed").sum()),
+        "delisted": int((df["list_status"] == "delisted").sum()),
+        "with_list_date": int(df["list_date"].ne("").sum()),
+        "with_delist_date": int(df["delist_date"].ne("").sum()),
+        "with_delist_reason": int(df["delist_reason"].ne("").sum()),
+        "rows_by_exchange": df.groupby("exchange").size().to_dict(),
+        "duplicate_codes": duplicate_codes,
         "missing_codes": missing_codes,
-        "rows_by_year": dict(sorted(years.items())),
-        "rows_by_exchange": dict(sorted(exchanges.items())),
-        "rows_by_is_st": dict(states),
+        "invalid_list_dates": invalid_list_dates,
+        "invalid_delist_dates": invalid_delist_dates,
+        "inverted_lifecycle": inverted_lifecycle,
+        "delisting_event_rows": events_rows,
+        "duplicate_delisting_event_keys": event_duplicate_keys,
     }
-    # Count distinct securities without retaining all keys in memory.
-    with sqlite3.connect(db_path) as conn2:
-        report["distinct_securities"] = conn2.execute("SELECT COUNT(DISTINCT code) FROM seen").fetchone()[0]
-
-    for name in ("current_st.csv", "delisted_baostock.csv"):
-        path = DATA / "normalized" / name
-        report[name] = {"exists": path.exists(), "rows": 0}
-        if path.exists():
-            with path.open("r", encoding="utf-8", newline="") as handle:
-                report[name]["rows"] = max(sum(1 for _ in handle) - 1, 0)
-
     report["passed"] = (
-        total > 0 and duplicates == 0 and invalid_dates == 0
-        and invalid_states == 0 and missing_codes == 0
+        len(df) > 0 and duplicate_codes == 0 and missing_codes == 0
+        and invalid_list_dates == 0 and invalid_delist_dates == 0
+        and inverted_lifecycle == 0 and event_duplicate_keys == 0
     )
     out = DATA / "quality_report.json"
-    out.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+    out.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return report
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--strict", action="store_true", help="Exit non-zero when validation fails")
+    parser.add_argument("--strict", action="store_true")
     args = parser.parse_args()
     report = validate()
     print(json.dumps(report, ensure_ascii=False, indent=2))
