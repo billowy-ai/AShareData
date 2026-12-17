@@ -471,3 +471,11 @@ AShareData 是数据资产和生产层；AShare 通过稳定的 Python API 消�
 - **CI**：新增 `.github/workflows/test-duckdb-catalog.yml`，只运行 DuckDB 专项测试并上传 JUnit XML；Parquet workflow 触发范围已收窄，避免未来 DuckDB 代码改动重复运行 Parquet 测试。
 - **边界**：Parquet 仍是权威数据文件；DuckDB 只查询 Parquet，不复制行情。数据源登记、manifest、版本与 lineage 留给 A1.6。
 - **未验收项**：GitHub Actions 尚未返回最终结果；在测试通过前不标记 A1.5 完成。
+
+
+### 11.13 A1.5 首轮 CI 问题与兼容性修复（2026-12-18）
+
+- **首轮 Actions**：[run 50119373554](https://github.com/billowy-ai/AShareData/actions/runs/50119373554)。
+- **结果**：3 项通过、3 项失败。失败均发生在 SQL 查询结果转换阶段，原因是 runner 安装 DuckDB 2.0.1 后，`DuckDBPyConnection` 不再提供旧代码调用的 `fetch_arrow_table()` 方法。
+- **修复**：`DuckDBCatalog.query()` 优先调用新接口 `to_arrow_table()`，并回退兼容旧接口 `fetch_arrow_table()`。
+- **当前状态**：修复已提交，等待下一轮 A1.5 专项 Actions 验证；未标记完成。
