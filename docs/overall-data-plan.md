@@ -261,7 +261,7 @@ AShareData 是数据资产和生产层；AShare 通过稳定的 Python API 消�
 |---|---|---|
 | 总体数据建设计划 | 已完成 | 本文已写入 future 分支 |
 | A 阶段数据基础设施 | 进行中 | A1.1–A1.9 已完成 |
-| B 阶段基础证券与行情 | 未开始 | 需先完成基础设施和接口盘点 |
+| B 阶段基础证券与行情 | 进行中 | B1.1 来源接口能力盘点已完成；B1.2–B1.8 未开始 |
 | C 阶段公司行为与风险事件 | 未开始 | 现有部分 ST/生命周期资产需审计，不代表模块完成 |
 | D 阶段财务与市场结构 | 未开始 | 尚待 Schema 和来源验证 |
 | E 阶段股东与资金行为 | 未开始 | 接口覆盖待验证 |
@@ -288,7 +288,7 @@ AShareData 是数据资产和生产层；AShare 通过稳定的 Python API 消�
 
 | 任务 ID | 开发步骤 | 主要交付物 | 验收条件 | 状态 |
 |---|---|---|---|---|
-| B1.1 | 盘点 TQCenter、AKShare、BaoStock 的证券基础接口 | 接口能力矩阵 | 记录接口、字段、市场范围、历史覆盖和限制 | 未开始 |
+| B1.1 | 盘点 TQCenter、AKShare、BaoStock 及官方来源接口能力 | `docs/source-capability-matrix.md` | 记录候选接口、数据域、字段方向、市场范围、历史覆盖依赖、权限和已知限制；明确待实测项 | 已完成 |
 | B1.2 | 修复并验证证券主数据采集 | security_master | 沪深北证券范围、证券类型和上市状态抽样核验 | 未开始 |
 | B1.3 | 建设上市/退市生命周期和名称历史 | lifecycle、name_history | 日期口径区分，退市样本可追溯核验 | 未开始 |
 | B1.4 | 建设沪深北交易日历 | trade_calendar | 交易日范围和节假日抽样核对官方日历 | 未开始 |
@@ -590,6 +590,7 @@ AShareData 是数据资产和生产层；AShare 通过稳定的 Python API 消�
 - **策略文档**：`docs/ci-and-data-task-policy.md`，明确 future/main 分支约定、path-filtered 专项测试、无 PR + push 双触发、文档不触发代码测试、最小依赖、只读权限和手动全量任务原则。
 - **专项工作流**：A1.2–A1.8 测试 workflow 已统一采用仅 future push + workflow_dispatch；去除 docs 路径触发；根据模块安装最小测试依赖。
 - **回归中发现的问题**：依赖精简后，A1.2/A1.4/A1.5 首轮发现 `storage/__init__.py` eager import 导致非目标后端依赖被强制加载；已改为惰性导出，按需加载 DuckDB、Parquet 或目录模块。修复后对应专项测试全部通过。
+- **惰性依赖修复**：将 `src/ashare_data/storage/__init__.py` 改为惰性导出，避免仅导入目录/Parquet/DuckDB 单个子模块时强制安装所有存储后端；修复后 A1.2/A1.3、A1.4、A1.5 专项回归通过。
 - **最终专项回归**：
   - A1.2/A1.3：run [50126607118](https://github.com/billowy-ai/AShareData/actions/runs/50126607118)，25 passed。
   - A1.4：run [50126655943](https://github.com/billowy-ai/AShareData/actions/runs/50126655943)，10 passed。
@@ -600,3 +601,22 @@ AShareData 是数据资产和生产层；AShare 通过稳定的 Python API 消�
 - **手动采集安全门**：`.github/workflows/collect-st-data.yml` 版本新增默认 false 的显式确认输入；运行时 checkout/push future；增加 staged diff 检查。本轮未运行采集任务。
 - **重要操作提示**：手动运行生命周期采集 workflow 时，必须在 GitHub Actions 页面选择 `future` 分支并勾选 `confirm_collection`；不要从 main 分支运行旧版本。
 - **边界**：CI 策略验收不等于真实数据采集验收；旧生命周期脚本尚未迁移到 A1.7 CollectorEngine，真实来源适配和数据覆盖仍在 B/C/D/E 阶段完成。
+
+
+### 11.22 B1.1 数据源接口能力盘点（2026-12-18）
+
+- **任务状态**：已完成（公开文档能力盘点）；实际接口连通性、字段和历史覆盖实测留给 B1.2 及各数据域有界验证。
+- **文档**：`docs/source-capability-matrix.md`。
+- **来源范围**：TQCenter、AKShare、BaoStock、巨潮资讯、上交所、深交所、北交所。
+- **TQCenter 已盘点接口**：`get_market_data`、`get_stock_info`、`get_stock_list`、`get_trading_dates`、`get_sector_list`、`get_stock_list_in_sector`、`get_relation`、`get_divid_factors`、`get_financial_data`、`get_zdt_data`、`get_gb_info`、`get_exday_data`。
+- **AKShare 已盘点候选接口**：当前股票历史行情接口 `stock_zh_a_hist_em`、证券列表/快照、退市资料、分红、三大报表、股东人数/增减持/质押/解禁和行业板块接口。
+- **关键发现**：
+  1. TQCenter 本地模式历史覆盖依赖 Windows 客户端盘后已下载数据；分钟线受 Level2 限制。
+  2. TQCenter 文档的成交量单位表述存在“手”和“最小交易单位（股票为股）”差异；成交额明确为万元，必须在 B1.2/B1.6 用样本确认后转换为 CNY。
+  3. TQCenter `get_trading_dates` 文档注明市场参数暂固定 SH，不能直接假设已覆盖 SZ/BJ。
+  4. TQCenter `get_stock_list_in_sector` 不支持系统“全部A股/沪深A股”板块，不能把它当成全市场证券清单。
+  5. AKShare 1.20.41–1.20.54 有大量接口重命名，旧 `stock_zh_a_hist` 更名为 `stock_zh_a_hist_em`；适配器必须检查当前安装版本和接口名。
+  6. BaoStock 只作为交叉核验来源，不以其证券列表或退市记录单独证明全市场完整。
+- **参考依据**：通达信官方 TQ 文档和版本更新说明；AKShare 官方仓库及接口迁移说明；BaoStock Python API 文档。链接均记录在能力矩阵文档中。
+- **未执行**：未调用任何真实数据接口，未采集数据，未将来源 Registry 状态改为 validated，未触发采集 workflow。
+- **下一步**：B1.2 先做沪深北证券列表有界样本；比较 TQCenter 与 AKShare 的证券代码、名称、上市状态及退市覆盖，再决定主表字段映射。
