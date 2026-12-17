@@ -89,7 +89,7 @@ def merge_daily_cache() -> int:
     return count
 
 
-def collect_baostock(start_date: str, end_date: str, resume: bool = True) -> dict[str, Any]:
+def collect_baostock(start_date: str, end_date: str, resume: bool = True, max_symbols: int | None = None) -> dict[str, Any]:
     try:
         import baostock as bs
     except ImportError as exc:
@@ -101,7 +101,7 @@ def collect_baostock(start_date: str, end_date: str, resume: bool = True) -> dic
 
     stats: dict[str, Any] = {
         "source": "baostock", "start_date": start_date, "end_date": end_date,
-        "symbols_total": 0, "symbols_downloaded": 0, "symbols_skipped": 0,
+        "symbols_available": 0, "symbols_total": 0, "symbols_downloaded": 0, "symbols_skipped": 0,
         "daily_rows": 0, "errors": [], "collected_at": now_utc(),
     }
     try:
@@ -111,7 +111,13 @@ def collect_baostock(start_date: str, end_date: str, resume: bool = True) -> dic
         safe_write_csv(basic, RAW_BS / "stock_basic.csv")
         stocks = basic[basic["type"].astype(str) == "1"].copy()
         stocks["code"] = stocks["code"].astype(str)
+        stats["symbols_available"] = int(len(stocks))
+        if max_symbols is not None:
+            if max_symbols < 1:
+                raise ValueError("--max-symbols must be >= 1 when specified")
+            stocks = stocks.head(max_symbols)
         stats["symbols_total"] = int(len(stocks))
+        LOG.info("BaoStock target: %s securities (available: %s)", stats["symbols_total"], stats["symbols_available"])
 
         for row in stocks.to_dict("records"):
             code = str(row.get("code", "")).strip()
@@ -263,6 +269,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--start-date", default="1990-01-01")
     parser.add_argument("--end-date", default=datetime.now().date().isoformat())
     parser.add_argument("--providers", default="baostock,akshare")
+    parser.add_argument("--max-symbols", type=int, default=None, help="Limit BaoStock collection to the first N securities (omit for full collection)")
     parser.add_argument("--no-resume", action="store_true")
     parser.add_argument("--log-level", default="INFO", choices=("DEBUG", "INFO", "WARNING", "ERROR"))
     return parser.parse_args()
@@ -283,7 +290,7 @@ def main() -> int:
         raise SystemExit(f"Unknown providers: {', '.join(sorted(unknown))}")
     results = []
     if "baostock" in selected:
-        results.append(collect_baostock(args.start_date, args.end_date, resume=not args.no_resume))
+        results.append(collect_baostock(args.start_date, args.end_date, resume=not args.no_resume, max_symbols=args.max_symbols))
     if "akshare" in selected:
         results.append(collect_akshare())
     write_manifest(results, args.start_date, args.end_date)
