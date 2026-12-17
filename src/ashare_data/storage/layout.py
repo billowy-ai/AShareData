@@ -28,14 +28,14 @@ def _validate_relative_paths(paths: Iterable[str]) -> tuple[str, ...]:
     for value in paths:
         if not isinstance(value, str) or not value:
             raise ValueError("directory paths must be non-empty strings")
+        raw_parts = value.split("/")
         path = PurePosixPath(value)
-        if path.is_absolute() or ".." in path.parts or "." in path.parts or "\\" in value:
+        if path.is_absolute() or any(part in {"", ".", ".."} for part in raw_parts) or "\\" in value:
             raise ValueError(f"directory path must be a safe POSIX relative path: {value!r}")
         normalized.append(path.as_posix())
     if len(set(normalized)) != len(normalized):
         raise ValueError("directory paths must not contain duplicates")
     return tuple(normalized)
-
 
 def load_layout_config(path: str | Path = _CONFIG_PATH) -> tuple[str, ...]:
     """Load the machine-readable directory contract."""
