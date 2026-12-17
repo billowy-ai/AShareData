@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import tempfile
 from dataclasses import asdict, dataclass
 from datetime import date, datetime, timezone
@@ -130,6 +131,10 @@ class QualityValidator:
             if field_name not in table.column_names:
                 checks.append(QualityCheck(f"range:{field_name}", False, 1, f"Range field missing: {field_name}"))
                 continue
+            field_type = table.schema.field(field_name).type
+            if not (pa.types.is_integer(field_type) or pa.types.is_floating(field_type) or pa.types.is_decimal(field_type)):
+                checks.append(QualityCheck(f"range:{field_name}", False, 1, f"Range field is not numeric: {field_name}"))
+                continue
             invalid = []
             for index, value in enumerate(table[field_name].to_pylist()):
                 if value is None:
@@ -155,7 +160,12 @@ class QualityValidator:
             else:
                 invalid = []
                 violations = 0
-                values = table[date_field].to_pylist()
+                date_type = table.schema.field(date_field).type
+                if not (pa.types.is_date(date_type) or pa.types.is_timestamp(date_type)):
+                    checks.append(QualityCheck("date_range", False, 1, f"Date field has unsupported type: {date_type}"))
+                    values = []
+                else:
+                    values = table[date_field].to_pylist()
                 for index, value in enumerate(values):
                     if value is None:
                         continue
@@ -175,20 +185,25 @@ class QualityValidator:
             if not all(field in table.column_names for field in fields):
                 checks.append(QualityCheck("ohlc_consistency", False, 1, "OHLC fields are incomplete"))
             else:
-                violations = []
-                values = [table[field].to_pylist() for field in fields]
-                for index, (open_, high, low, close) in enumerate(zip(*values)):
-                    if any(value is None for value in (open_, high, low, close)):
-                        continue
-                    if high < low or high < open_ or high < close or low > open_ or low > close:
-                        if len(violations) < 5:
-                            violations.append(f"row={index}, open={open_}, high={high}, low={low}, close={close}")
-                # For this rule, the sample list is also a bounded diagnostic list.
-                checks.append(QualityCheck(
-                    "ohlc_consistency", not violations, len(violations),
-                    "OHLC relationships are valid" if not violations else "OHLC high/low relationships are inconsistent",
-                    tuple(violations),
-                ))
+                field_types = [table.schema.field(field).type for field in fields]
+                if not all(pa.types.is_integer(t) or pa.types.is_floating(t) or pa.types.is_decimal(t) for t in field_types):
+                    checks.append(QualityCheck("ohlc_consistency", False, 1, "OHLC fields must be numeric"))
+                else:
+                    samples = []
+                    violation_count = 0
+                    values = [table[field].to_pylist() for field in fields]
+                    for index, (open_, high, low, close) in enumerate(zip(*values)):
+                        if any(value is None for value in (open_, high, low, close)):
+                            continue
+                        if high < low or high < open_ or high < close or low > open_ or low > close:
+                            violation_count += 1
+                            if len(samples) < 5:
+                                samples.append(f"row={index}, open={open_}, high={high}, low={low}, close={close}")
+                    checks.append(QualityCheck(
+                        "ohlc_consistency", violation_count == 0, violation_count,
+                        "OHLC relationships are valid" if violation_count == 0 else "OHLC high/low relationships are inconsistent",
+                        tuple(samples),
+                    ))
 
         return QualityReport(
             dataset_name=dataset_name,
