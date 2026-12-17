@@ -1,8 +1,7 @@
 # A1.3 数据目录、分区与文件命名规范
 
 - 任务：A1.3
-- 版本：1.0.0-draft
-- 状态：待验收（目录与路径契约已定义；自动化目录检查归入 A1.8）
+- 版本：1.0.0\n- 状态：已完成（标准目录初始化器、布局检查器和专项测试已实现）
 - 日期：2026-12-18
 - 关联规范：[Schema 与数据字典](data-schema.md)
 
@@ -227,7 +226,7 @@ Manifest 中的文件路径一律使用相对于仓库/数据根目录的 POSIX 
 - [x] 定义 Parquet 文件、manifest、质量报告命名。
 - [x] 定义增量写入、compact、版本发布和回滚原则。
 - [x] 明确旧 data/st 资产不迁移、不覆盖。
-- [ ] A1.8 实现目录结构和文件命名自动化检查。
+- [x] 标准目录结构初始化和必需目录缺失检查由 `ashare_data.storage.layout` 实现并通过专项测试。
 - [ ] A1.6/A1.8 验证 manifest/catalog/quality report 契约。
 
-本任务完成的是路径与存储布局设计；尚未创建数据目录、写入 Parquet 或实现 catalog。实际物理目录将在 A1.4/A1.6 实现。
+本任务提供 `initialize_layout(root)` 创建标准目录，以及 `validate_layout(root)` 检查必需目录。初始化是幂等的，不删除未知目录、不移动或覆盖旧 `data/st/` 资产。该函数只负责目录骨架，不写入 Parquet 或创建 manifest/catalog 记录。
