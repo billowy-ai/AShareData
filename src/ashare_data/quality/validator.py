@@ -158,27 +158,27 @@ class QualityValidator:
             if date_field not in table.column_names:
                 checks.append(QualityCheck("date_range", False, 1, f"Date field missing: {date_field}"))
             else:
-                invalid = []
-                violations = 0
                 date_type = table.schema.field(date_field).type
                 if not (pa.types.is_date(date_type) or pa.types.is_timestamp(date_type)):
                     checks.append(QualityCheck("date_range", False, 1, f"Date field has unsupported type: {date_type}"))
-                    values = []
                 else:
-                    values = table[date_field].to_pylist()
-                for index, value in enumerate(values):
-                    if value is None:
-                        continue
-                    if ((expected_start_date and value < expected_start_date)
-                            or (expected_end_date and value > expected_end_date)):
-                        violations += 1
-                        if len(invalid) < 5:
-                            invalid.append(f"row={index}, value={value}")
-                checks.append(QualityCheck(
-                    "date_range", violations == 0, violations,
-                    "Dates are within requested range" if violations == 0 else "Dates fall outside requested range",
-                    tuple(invalid),
-                ))
+                    invalid = []
+                    violations = 0
+                    for index, value in enumerate(table[date_field].to_pylist()):
+                        if value is None:
+                            continue
+                        if isinstance(value, datetime):
+                            value = value.date()
+                        if ((expected_start_date and value < expected_start_date)
+                                or (expected_end_date and value > expected_end_date)):
+                            violations += 1
+                            if len(invalid) < 5:
+                                invalid.append(f"row={index}, value={value}")
+                    checks.append(QualityCheck(
+                        "date_range", violations == 0, violations,
+                        "Dates are within requested range" if violations == 0 else "Dates fall outside requested range",
+                        tuple(invalid),
+                    ))
 
         if rule.get("ohlc_consistency"):
             fields = ("open", "high", "low", "close")
@@ -232,8 +232,10 @@ class QualityValidator:
 
 def write_quality_report(report: QualityReport, root: str | Path) -> Path:
     """Publish an immutable JSON quality report without overwriting an existing run."""
-    if not report.run_id or any(ch in report.run_id for ch in ("/", "\\", "..")):
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,79}", report.run_id):
         raise ValueError("report run_id must be a safe non-empty identifier")
+    if not re.fullmatch(r"[a-z][a-z0-9_]*", report.dataset_name):
+        raise ValueError("report dataset_name must be a safe identifier")
     target = Path(root) / report.dataset_name / f"{report.run_id}.json"
     target.parent.mkdir(parents=True, exist_ok=True)
     encoded = json.dumps(report.to_dict(), ensure_ascii=False, sort_keys=True, indent=2) + "\n"
