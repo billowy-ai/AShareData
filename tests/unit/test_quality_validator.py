@@ -70,6 +70,16 @@ def test_quality_report_detects_numeric_and_ohlc_violations():
     assert not next(item for item in report.checks if item.check_id == "ohlc_consistency").passed
 
 
+def test_quality_report_handles_wrong_physical_type_without_crashing():
+    table = _table()
+    volume_index = table.schema.get_field_index("volume")
+    malformed = table.set_column(volume_index, "volume", pa.array(["1000", "2000"], type=pa.string()))
+    report = _validator().validate_table("stock_daily", malformed, run_id="wrong-type-run")
+    assert report.passed is False
+    assert not next(item for item in report.checks if item.check_id == "schema_contract").passed
+    assert not next(item for item in report.checks if item.check_id == "range:volume").passed
+
+
 def test_quality_report_checks_requested_date_range():
     report = _validator().validate_table(
         "stock_daily", _table(), run_id="date-run",
