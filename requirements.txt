@@ -2,3 +2,7 @@
 baostock>=0.8.9
 akshare>=1.16.0
 pandas>=2.2.0
+
+# Columnar data platform (A1.4)
+pyarrow>=18.0.0
+polars>=1.0.0
