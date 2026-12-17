@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import tempfile
 from dataclasses import asdict, dataclass
 from datetime import date, datetime, timezone
@@ -12,6 +13,8 @@ from typing import Any, Iterable
 from uuid import uuid4
 
 _HEX_64 = set("0123456789abcdef")
+_DATASET_NAME = re.compile(r"^[a-z][a-z0-9_]*$")
+_SOURCE_ID = re.compile(r"^[a-z][a-z0-9_]*$")
 
 
 def _utc(value: datetime, field_name: str) -> datetime:
@@ -64,16 +67,24 @@ class DatasetManifest:
     quality_status: str = "not_checked"
 
     def __post_init__(self) -> None:
-        if not self.dataset_name or not self.dataset_version:
-            raise ValueError("dataset_name and dataset_version are required")
+        if not isinstance(self.dataset_name, str) or not _DATASET_NAME.fullmatch(self.dataset_name):
+            raise ValueError("dataset_name must be a safe snake_case identifier")
+        if not isinstance(self.dataset_version, str) or not self.dataset_version.strip():
+            raise ValueError("dataset_version must be a non-empty string")
+        if self.source_id is not None and (
+            not isinstance(self.source_id, str) or not _SOURCE_ID.fullmatch(self.source_id)
+        ):
+            raise ValueError("source_id must be a safe identifier")
         if self.layer not in {"RAW", "NORMALIZED", "DERIVED"}:
             raise ValueError("layer must be RAW, NORMALIZED or DERIVED")
         if not self.run_id or not self.schema_registry_version or not self.code_version:
             raise ValueError("run_id, schema_registry_version and code_version are required")
         if not self.files:
             raise ValueError("manifest must contain at least one file")
-        if self.row_count < 0:
-            raise ValueError("row_count cannot be negative")
+        if not isinstance(self.row_count, int) or isinstance(self.row_count, bool) or self.row_count < 0:
+            raise ValueError("row_count must be a non-negative integer")
+        if self.parameters is not None and not isinstance(self.parameters, dict):
+            raise ValueError("parameters must be a mapping")
         if len({item.path for item in self.files}) != len(self.files):
             raise ValueError("manifest contains duplicate file paths")
         if self.quality_status not in {"not_checked", "passed", "failed"}:
