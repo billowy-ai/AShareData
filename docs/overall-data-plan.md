@@ -277,7 +277,7 @@ AShareData 是数据资产和生产层；AShare 通过稳定的 Python API 消�
 | A1.1 | 审计仓库现有目录、数据、脚本和工作流 | `docs/repository-audit.md` | 已检查 Git tree、主要脚本/文档/数据清单和 Actions；形成资产、风险及后续建议 | 已完成 |
 | A1.2 | 定义统一数据 Schema、命名、主键、代码和时间规范 | `docs/data-schema.md`、`configs/schemas/registry.yaml` | 核心数据域字段、类型、主键、时间语义和单位口径明确；机器可读契约待 A1.8 自动化验证 | 待验收 |
 | A1.3 | 建立 RAW / NORMALIZED / DERIVED 目录与文件规范 | `docs/storage-layout.md` | 路径、命名、分区和格式规则明确；自动化检查归入 A1.8 | 待验收 |
-| A1.4 | 接入 Parquet + ZSTD、PyArrow、Polars | 存储与转换基础模块 | CSV/样例数据可转换为 Parquet，读回一致 | 未开始 |
+| A1.4 | 接入 Parquet + ZSTD、PyArrow、Polars | `src/ashare_data/storage/parquet.py`、单元测试、存储说明 | 样例数据可转换为 Parquet，读回一致；测试实际运行通过 | 进行中 |
 | A1.5 | 接入 DuckDB 并实现 Parquet 查询 | 查询模块、SQL 示例 | 可直接查询分区 Parquet，结果与样例基准一致 | 未开始 |
 | A1.6 | 建立数据源登记、manifest、版本和血缘 | registry、manifest、catalog | 可追踪数据源、采集时间、版本、文件和处理过程 | 未开始 |
 | A1.7 | 建立统一采集、标准化、校验任务框架 | CLI/API、日志、错误报告 | 支持小样本、有界运行、重试和可复现执行 | 未开始 |
@@ -406,3 +406,15 @@ AShareData 是数据资产和生产层；AShare 通过稳定的 Python API 消�
 - **内容**：定义 RAW/NORMALIZED/DERIVED 目录树、采集批次路径、Parquet 文件命名、核心数据集分区建议、manifest/quality report 路径、增量写入、compact、版本发布和回滚规则。
 - **关键约束**：禁止按单只证券分区；现有 `data/st/` 历史归档不移动、不覆盖；RAW 批次不可覆盖；标准化数据校验通过后才发布。
 - **未执行**：未创建物理数据目录、未迁移历史 CSV、未写入 Parquet、未实现目录自动检查、未触发 Actions。
+
+
+### 11.9 A1.4 实际执行记录（2026-12-18）
+
+- **状态**：进行中。
+- **代码**：`src/ashare_data/storage/parquet.py`，提供 PyArrow Table/RecordBatch 写入、读取、Polars LazyFrame 扫描、Arrow Schema 校验和 Parquet 元数据读取。
+- **写入策略**：默认 ZSTD；默认不覆盖已存在文件；临时文件写完后原子发布；仅显式 `overwrite=True` 才替换目标。
+- **测试**：新增 `tests/unit/test_parquet_storage.py`，覆盖读写往返、默认禁止覆盖、显式覆盖、Schema 不匹配和 Polars Lazy scan。
+- **依赖**：`requirements.txt` 增加 PyArrow、Polars；新增 `requirements-dev.txt` 引入 pytest。
+- **说明**：`docs/parquet-storage.md` 记录 API 和 Windows/Linux 测试命令。
+- **验证状态**：尚未在运行环境安装依赖或执行 pytest，因此不宣称测试通过；需要实际运行后再转为待验收。
+- **未执行**：未运行采集、未改动历史数据、未触发 GitHub Actions。
