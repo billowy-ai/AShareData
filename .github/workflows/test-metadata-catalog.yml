@@ -1,0 +1,63 @@
+name: A1.6 metadata registry and lineage tests
+
+on:
+  push:
+    branches:
+      - future
+    paths:
+      - ".github/workflows/test-metadata-catalog.yml"
+      - "configs/sources/registry.yaml"
+      - "src/ashare_data/metadata/**"
+      - "tests/unit/test_metadata_registry.py"
+      - "tests/unit/test_dataset_manifest.py"
+      - "tests/unit/test_metadata_catalog.py"
+      - "requirements.txt"
+      - "requirements-dev.txt"
+      - "docs/metadata-catalog.md"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: a1-metadata-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  metadata-tests:
+    name: Metadata registry, manifest and lineage tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-dev.txt
+
+      - name: Run A1.6 metadata tests
+        env:
+          PYTHONPATH: src
+        run: |
+          mkdir -p test-results
+          python -m pytest tests/unit/test_metadata_registry.py tests/unit/test_dataset_manifest.py tests/unit/test_metadata_catalog.py -q --junitxml=test-results/junit.xml
+
+      - name: Upload test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: a1-6-metadata-test-report
+          path: test-results/junit.xml
+          if-no-files-found: warn
+          retention-days: 14
