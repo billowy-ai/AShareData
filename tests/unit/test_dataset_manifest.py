@@ -59,6 +59,16 @@ def test_manifest_file_rejects_unsafe_paths(path):
         ManifestFile(path=path, sha256="a" * 64, size_bytes=1)
 
 
+@pytest.mark.parametrize("dataset_name", ["../escape", "/absolute", "Bad-Name", ""])
+def test_manifest_rejects_unsafe_dataset_names(dataset_name):
+    file = ManifestFile(path="a.parquet", sha256="a" * 64, size_bytes=1)
+    with pytest.raises(ValueError, match="safe snake_case"):
+        build_manifest(dataset_name=dataset_name, dataset_version="1", layer="NORMALIZED",
+            source_id=None, collected_at=datetime(2026, 1, 1, tzinfo=timezone.utc),
+            run_id="run", schema_registry_version="1", code_version="abc",
+            files=[file], row_count=0)
+
+
 def test_manifest_requires_aware_timestamp_and_valid_range():
     file = ManifestFile(path="a.parquet", sha256="a" * 64, size_bytes=1)
     with pytest.raises(ValueError, match="timezone-aware"):
