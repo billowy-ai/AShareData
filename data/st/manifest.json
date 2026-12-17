@@ -1,0 +1,43 @@
+{
+  "dataset": "A-share ST and delisting",
+  "schema_version": "1.0",
+  "start_date": "1990-01-01",
+  "end_date": "2026-12-17",
+  "generated_at": "2026-12-17T15:56:02+00:00",
+  "results": [
+    {
+      "source": "baostock",
+      "start_date": "1990-01-01",
+      "end_date": "2026-12-17",
+      "symbols_available": 5568,
+      "symbols_total": 10,
+      "symbols_downloaded": 10,
+      "symbols_skipped": 0,
+      "daily_rows": 50761,
+      "errors": [],
+      "collected_at": "2026-12-17T15:52:45+00:00"
+    },
+    {
+      "source": "akshare",
+      "collected_at": "2026-12-17T15:55:49+00:00",
+      "datasets": {
+        "delisted_sh": {
+          "function": "stock_info_sh_delist",
+          "rows": 163
+        }
+      },
+      "warnings": [
+        "current_st (stock_zh_a_st_em) failed: 东方财富 push2 行情服务器断开了连接，通常是短时间内请求过多，当前 IP 被临时限流。首次限流一般约 5 分钟后恢复，反复触发后可能需要 40 分钟以上；等待期间不要重复调用东方财富的行情接口，否则会延长限流。",
+        "delisted_board (stock_zh_a_stop_em) failed: 东方财富 push2 行情服务器断开了连接，通常是短时间内请求过多，当前 IP 被临时限流。首次限流一般约 5 分钟后恢复，反复触发后可能需要 40 分钟以上；等待期间不要重复调用东方财富的行情接口，否则会延长限流。",
+        "delisted_sz (stock_info_sz_delist) failed: ('Connection aborted.', ConnectionResetError(104, 'Connection reset by peer'))"
+      ]
+    }
+  ],
+  "limitations": [
+    "Daily ST history reflects BaoStock isST values; blank values remain unknown.",
+    "BaoStock outDate is a delisting date, not a delisting reason.",
+    "AKShare exchange/delisting interfaces may change or become unavailable.",
+    "ST implementation/removal announcement events are not inferred from current ST membership.",
+    "Full-market completeness is not asserted until coverage validation passes."
+  ]
+}
