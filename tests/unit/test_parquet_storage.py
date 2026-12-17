@@ -1,4 +1,5 @@
 from datetime import date
+from decimal import Decimal
 from pathlib import Path
 
 import polars as pl
@@ -20,7 +21,7 @@ def sample_table() -> pa.Table:
             "trade_date": pa.array(
                 [date(2026, 12, 17), date(2026, 12, 18)], type=pa.date32()
             ),
-            "close": pa.array([10.25, 12.5], type=pa.decimal128(12, 2)),
+            "close": pa.array([Decimal("10.25"), Decimal("12.50")], type=pa.decimal128(12, 2)),
             "volume": pa.array([1000, 2000], type=pa.int64()),
         }
     )
