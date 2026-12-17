@@ -1,13 +1,7 @@
-name: Collect ST and delisting datasets
+name: Collect A-share security lifecycle data
 
 on:
   workflow_dispatch:
-    inputs:
-      max_symbols:
-        description: "BaoStock security limit; use 10 for smoke test or 0 for full collection"
-        required: true
-        default: "10"
-        type: string
 
 permissions:
   contents: write
@@ -19,7 +13,7 @@ concurrency:
 jobs:
   collect:
     runs-on: ubuntu-latest
-    timeout-minutes: 360
+    timeout-minutes: 90
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -35,22 +29,13 @@ jobs:
       - name: Install dependencies
         run: python -m pip install --upgrade pip && pip install -r requirements.txt
 
-      - name: Collect free ST and delisting data
-        env:
-          MAX_SYMBOLS: ${{ inputs.max_symbols }}
-        run: |
-          if [ "$MAX_SYMBOLS" = "0" ]; then
-            python collect_st_data.py --start-date 1990-01-01 --providers baostock,akshare
-          else
-            python collect_st_data.py --start-date 1990-01-01 --providers baostock,akshare --max-symbols "$MAX_SYMBOLS"
-          fi
+      - name: Collect security lifecycle data
+        run: python collect_security_lifecycle.py --providers baostock,akshare
 
-      - name: Validate collected data
+      - name: Validate lifecycle datasets
         run: python validate_st_data.py --strict
 
       - name: Commit collected datasets
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -58,7 +43,7 @@ jobs:
           if git diff --cached --quiet; then
             echo "No dataset changes to commit."
           else
-            git commit -m "data: collect initial historical ST and delisting datasets"
+            git commit -m "data: collect A-share security lifecycle datasets"
             git push origin HEAD:main
           fi
 
@@ -66,11 +51,9 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: st-collection-report
+          name: security-lifecycle-report
           path: |
             data/st/manifest.json
             data/st/quality_report.json
           if-no-files-found: ignore
           retention-days: 30
-
-# Collection workflow bootstrap trigger.
