@@ -1,0 +1,189 @@
+# AShareData 数据 Schema 与数据字典规范
+
+- 版本：1.0.0-draft
+- 状态：A1.2 实施基线，待代码化和测试验证
+- 适用范围：AShareData 全部 RAW / NORMALIZED / DERIVED 数据集
+- 原则：明确业务语义、时间语义、单位、主键和来源；不因数据源字段相似而假设语义相同。
+
+## 1. 分层和命名
+
+| 层 | 含义 | 覆盖规则 |
+|---|---|---|
+| RAW | 数据源原始响应或原始文件，尽量保留源字段 | 不覆盖；新批次使用新文件/批次标识 |
+| NORMALIZED | 按本规范统一类型、字段和单位的数据事实 | 可按明确的重建策略替换分区，必须保留版本/来源 |
+| DERIVED | 复权行情、因子、Qlib 等计算结果 | 可重建；必须记录输入版本和计算版本 |
+
+字段和数据集统一使用 snake_case。日期以 _date 结尾，时间戳以 _at 结尾，时刻以 _time 结尾；比率使用 _ratio，百分数使用 _pct；金额、数量字段必须体现业务含义。布尔字段使用 is_ / has_ 前缀。未知值使用 null，不得默认 false 或 0。源字段只允许出现在 RAW 或 source mapping 中。
+
+## 2. 类型规范
+
+| 逻辑类型 | 标准表示 | 规则 |
+|---|---|---|
+| 证券代码 | string | 保留前导零，统一交易所后缀 |
+| 日期 | date / YYYY-MM-DD | 不带时区，Parquet 使用 DATE |
+| 时间戳 | timestamp[us, UTC] | 存储 UTC，展示层转换时区 |
+| 字符串 | UTF-8 string | 未知值为 null，不用空字符串 |
+| 整数 | int8/int16/int32/int64 | 按范围选型 |
+| 金额/价格 | decimal 或统一精度 float64 | 财务金额和价格优先 Decimal |
+| 比率/因子 | float64 或 decimal | 明确 fraction / percent |
+| 布尔 | bool | 未知用 null |
+| 原始响应 | string / struct / JSON | 不作为跨数据集主键 |
+
+## 3. 证券标识与主键
+
+标准证券字段为 security_code，格式为 证券代码.交易所，例如 000001.SZ、600000.SH、430047.BJ。交易所后缀：SH、SZ、BJ。不得只凭代码前缀推断最终交易所；优先使用来源字段或经过核验的证券主数据映射。无法确认的记录进入隔离区。
+
+证券类型初始枚举：stock、index、fund、bond、other、unknown。源类型代码必须保留在 RAW 或 source_security_type；ETF 等基金可通过 security_subtype 细分。
+
+主键原则：
+- 证券主表：security_code。
+- 日行情：security_code + trade_date（指数/板块使用各自代码空间）。
+- 交易日历：exchange + trade_date。
+- 区间状态/分类成员：业务对象代码 + valid_from + 分类体系/类型（按数据集定义）。
+- 事件：来源公告 ID；无稳定 ID 时用规范化业务字段生成确定性 ID，并保留来源定位信息。
+- 财务事实：security_code + report_period + statement_type + revision_id。
+- 公司行为：来源事件 ID；无稳定 ID 时用证券、行为类型、关键日期和来源记录形成稳定键。
+- 主键非空；禁止用文件行号作为业务主键。
+
+## 4. 时间语义与 PIT
+
+| 字段 | 语义 |
+|---|---|
+| trade_date | 交易所交易日/行情归属日 |
+| announcement_date | 公告公开日期，不能用采集日期代替 |
+| announced_at | 公告发布时间；来源提供时间精度时存 UTC timestamp |
+| effective_date | 事件或规则开始生效日期 |
+| end_date | 事件/状态结束日期 |
+| report_period | 财务报告期末日期 |
+| available_at | 信息在研究系统中可合法使用的时间点，用于 PIT |
+| valid_from / valid_to | 事实现实业务有效区间，左闭右开 |
+| collected_at | 本系统采集时间，不代表信息首次可用时间 |
+| ingested_at | 数据进入仓库的时间 |
+
+PIT 必须同时考虑业务有效时间和信息可用时间。财务、公告、公司行为修订采用追加版本，不覆盖旧版本。若只有公告日期而无具体发布时间，日频回测最早只能在公告日期之后的下一个可交易时点使用；具体执行时点由回测规则统一定义，不能默认公告日开盘前已知。
+
+区间统一采用 [valid_from, valid_to)：起始日包含，结束日不包含；未结束时 valid_to 为 null。若源端结束日期是最后一个有效日，标准化时须转换为右开区间并记录映射规则。
+
+## 5. 单位规范
+
+| 数据 | 标准单位 | 转换规则 |
+|---|---|---|
+| 股票价格 | CNY/share | 元/股 |
+| 指数点位 | index point | 不进行金额换算 |
+| 成交量 | share | 来源为手时乘 100，保留原始值/单位 |
+| 成交额 | CNY | 来源为万元乘 10,000；亿元乘 100,000,000 |
+| 股本/持股数量 | share | 明确总股本、流通股本、持股数量口径 |
+| 财务金额 | CNY | 统一元，保留合并/母公司口径和原始单位 |
+| 每股指标 | CNY/share | EPS 等按元/股 |
+| 比率 | fraction | 统一 0–1 小数，5% 存为 0.05 |
+| 复权因子 | dimensionless | 无量纲，记录基准约定和计算版本 |
+| 交易日期 | exchange local date | A 股交易日按交易所本地日期 |
+
+来源单位未知的数据不得写入正式 NORMALIZED 数据集。成交额、财务金额、价格和数量必须有单位测试。
+
+## 6. 通用元数据
+
+每个 NORMALIZED 数据集的文件级 manifest 至少记录：dataset、schema_version、data_version、source、source_endpoint（可用时）、source_batch_id、collected_at、ingested_at、generated_at、coverage_start、coverage_end、markets、row_count、file_count、checksum、code_version、parameters（派生数据）、quality_report、status。
+
+这些字段属于 manifest/catalog 元数据，不要求每行重复。行级来源追溯按数据集保留 source、source_record_id、announcement_id 等字段。
+
+## 7. 核心数据集契约
+
+### 7.1 security_master
+
+主键：security_code。
+
+| 字段 | 类型 | 可空 | 说明 |
+|---|---|---:|---|
+| security_code | string | 否 | 标准证券代码 |
+| security_name | string | 是 | 名称快照；历史名称另存 |
+| exchange | string | 否 | SH/SZ/BJ |
+| security_type | string | 否 | stock/index/fund/bond/other/unknown |
+| security_subtype | string | 是 | 细分类型 |
+| currency | string | 是 | ISO 4217，如 CNY |
+| list_date | date | 是 | 上市日期 |
+| last_trade_date | date | 是 | 最后交易日 |
+| delisting_date | date | 是 | 终止上市日期，须有来源依据 |
+| delist_reason | string | 是 | 无明确来源时为空 |
+| list_status | string | 否 | listed/delisted/suspended/unknown，仅表示当前快照 |
+| source | string | 否 | 事实来源 |
+| source_record_id | string | 是 | 来源记录标识 |
+| collected_at | timestamp[us, UTC] | 否 | 采集时间 |
+
+上市、最后交易、终止上市、摘牌日期不合并。来源只有单一“退市日期”时，必须先核实其语义，不能擅自映射到多个字段。
+
+### 7.2 security_lifecycle
+
+主键：security_code + lifecycle_type + valid_from。字段：security_code、lifecycle_type（listing/trading/delisting/termination）、valid_from、valid_to、source、source_record_id。区间左闭右开。
+
+### 7.3 trade_calendar
+
+主键：exchange + trade_date。字段：exchange（SH/SZ/BJ）、trade_date、is_open、session_type（normal/half_day/special/unknown）、source、collected_at。is_open 不允许 null。
+
+### 7.4 trading_status_events
+
+主键：event_id。字段：event_id、security_code、status_type（suspended/resumed/temporary_halt/other）、announcement_date、effective_date、end_date、reason、source、source_record_id、collected_at。日频停牌区间和日内临停不得混为同一粒度。
+
+### 7.5 stock_daily / index_daily / sector_daily
+
+主键分别为 security_code + trade_date、index_code + trade_date、sector_code + trade_date。共同字段：代码、trade_date、open、high、low、close、volume、turnover、source、source_record_id、collected_at。
+
+- 股票 OHLC 单位 CNY/share；指数/行业指数 OHLC 单位 index point。
+- 股票 volume 单位 share；指数/行业成交量须按来源定义，无法确认则 null。
+- turnover 单位 CNY。
+- OHLC 使用 decimal 或统一精度 float64，同一数据集不可混用精度。
+- 原始未复权行情是基础事实；复权行情只能进入 DERIVED，不得覆盖原始行情。
+- prev_close、change、change_pct、turnover_rate 等可选字段必须先登记 schema；change_pct 存 fraction。
+
+### 7.6 corporate_actions
+
+主键 action_id；无稳定来源 ID 时生成确定性 ID 并保留 source_record_id。字段：action_id、security_code、action_type、announcement_date、record_date、ex_date、pay_date、cash_dividend_per_share、bonus_share_ratio、transfer_share_ratio、rights_issue_ratio、rights_issue_price、currency、revision_id、source、source_record_id、collected_at。比例使用 fraction；现金分红和配股价格为 CNY/share。无对应业务含义的字段为 null，不填 0。公告修订追加版本。
+
+### 7.7 security_events
+
+主键 event_id。字段：event_id、security_code、event_type、event_subtype、announcement_date、announced_at、effective_date、end_date、reason、source、source_record_id、source_url、revision_id、collected_at。
+
+event_type 初始枚举：risk_warning_applied、risk_warning_changed、risk_warning_removed、trading_suspended、trading_resumed、delisting_risk、delisting、other。ST 与 *ST 具体类型放 event_subtype。每日状态快照是派生视图，不替代事件事实。
+
+### 7.8 financial_statements
+
+主键 security_code + report_period + statement_type + revision_id。字段：security_code、report_period、statement_type（income/balance/cashflow）、announcement_date、announced_at、available_at、revision_id、consolidation_scope、currency、source、source_record_id、collected_at。具体科目字段由独立版本化 statement schema 管理；金额统一 CNY。禁止把三张报表无类型地拼成一张宽表。
+
+### 7.9 industry_members / index_constituents_history
+
+主键由 classification_system（或 index_code）、member_code、valid_from 组成。字段：classification_system、classification_version、industry_code / index_code、member_code、valid_from、valid_to、announcement_date、source、source_record_id。有效区间左闭右开；当前成分不得回填历史。
+
+### 7.10 shareholder_events
+
+主键 event_id。字段：event_id、security_code、shareholder_name、shareholder_role、event_stage（plan/progress/completed/cancelled）、direction（increase/decrease/unknown）、plan_start_date、plan_end_date、announcement_date、effective_date、shares_qty、price_amount、amount、holding_ratio_before、holding_ratio_after、source、source_record_id、collected_at。计划、进展、完成、取消是不同事实阶段；计划量不得当成实际成交量。
+
+## 8. 枚举、版本和兼容性
+
+- Schema 使用语义化版本：MAJOR 不兼容变更；MINOR 新增可选字段/枚举；PATCH 修正文档或约束描述。
+- 删除字段、改变字段含义/单位、改变主键或时间语义属于 MAJOR。
+- 新增字段默认 nullable；新增枚举值须检查消费者能否处理未知枚举。
+- 来源映射需记录 source、source_field、target_field、transform、unit_before、unit_after、mapping_version。
+- 无法确认的字段语义留在 RAW 或隔离区，禁止猜测写入 NORMALIZED。
+
+## 9. 旧数据迁移映射（仅定义，不在 A1.2 执行迁移）
+
+- BaoStock code 映射为 security_code 前，须校验交易所后缀和证券类型。
+- ipoDate 只有在确认接口语义后才能映射为 list_date。
+- outDate 暂存为来源退市日期；在明确其代表最后交易日还是终止上市日之前，不映射到 last_trade_date 或 delisting_date。
+- 旧 ST 日状态 date 映射为 trade_date；isST 仅表示来源提供的 ST 布尔状态，不能区分 ST 与 *ST。
+- 旧空字符串转 null；源文件原样保留。
+- 迁移须另行生成行数、代码覆盖、日期范围、字段空值率和校验报告，不覆盖原始归档。
+
+## 10. A1.2 验收标准
+
+- [ ] 核心数据域有字段、类型、可空性、主键和单位定义。
+- [ ] 证券代码和交易所后缀规范明确，覆盖 SH/SZ/BJ。
+- [ ] 公告时间、生效时间、有效区间、报告期和 available_at 语义明确。
+- [ ] 价格、成交量、成交额、财务金额、比率、复权因子单位明确。
+- [ ] ST、停复牌、退市事件和每日状态快照语义分离。
+- [ ] 公司行为和财务修订采用追加版本，不覆盖历史。
+- [ ] 旧字段映射中不确定的日期/单位明确标记待核验。
+- [ ] Schema 文档与机器可读 registry 一致。
+- [ ] Registry YAML 解析/结构检查纳入 A1.8 自动化测试。
+
+本规范是 Schema 设计基线。实际来源字段映射和接口可用性仍需后续小样本验证；不声称尚未实测的数据源已满足字段要求。
