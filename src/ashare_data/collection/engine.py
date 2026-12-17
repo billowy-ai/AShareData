@@ -1,0 +1,177 @@
+"""Bounded collection execution, immutable raw files and automatic metadata registration."""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import tempfile
+from dataclasses import dataclass
+from datetime import date, datetime, timezone
+from decimal import Decimal
+from pathlib import Path
+from typing import Any
+
+from ashare_data.metadata import (
+    MetadataCatalog, build_manifest, file_record, load_source_registry,
+    read_manifest, write_manifest,
+)
+from .protocol import CollectionRequest, CollectorRegistry
+
+
+class CollectionError(RuntimeError):
+    """Collection failed after the configured retry budget."""
+
+
+@dataclass(frozen=True)
+class CollectionResult:
+    request: CollectionRequest
+    manifest_id: str
+    manifest_path: Path
+    raw_file: Path
+    row_count: int
+    reused: bool = False
+
+
+def _json_default(value: Any) -> str:
+    if isinstance(value, (date, datetime)):
+        return value.isoformat()
+    if isinstance(value, Decimal):
+        return str(value)
+    raise TypeError(f"raw record contains unsupported JSON value: {type(value).__name__}")
+
+
+def _date_value(value: Any) -> date | None:
+    if isinstance(value, datetime):
+        return value.date()
+    if isinstance(value, date):
+        return value
+    if isinstance(value, str):
+        try:
+            return date.fromisoformat(value[:10])
+        except ValueError:
+            return None
+    return None
+
+
+class CollectionEngine:
+    """Execute bounded collectors and publish raw JSONL plus a content-addressed manifest."""
+
+    def __init__(
+        self,
+        *,
+        registry_path: str | Path,
+        raw_root: str | Path,
+        manifest_root: str | Path,
+        catalog: MetadataCatalog,
+        collectors: CollectorRegistry,
+        code_version: str,
+        schema_registry_version: str = "1.0.0",
+        max_retries: int = 2,
+    ) -> None:
+        if max_retries < 0 or max_retries > 5:
+            raise ValueError("max_retries must be between 0 and 5")
+        if not code_version.strip():
+            raise ValueError("code_version must be non-empty")
+        self.sources = load_source_registry(registry_path)
+        self.raw_root = Path(raw_root)
+        self.manifest_root = Path(manifest_root)
+        self.catalog = catalog
+        self.collectors = collectors
+        self.code_version = code_version
+        self.schema_registry_version = schema_registry_version
+        self.max_retries = max_retries
+        self.catalog.register_source_registry(self.sources)
+
+    def run(self, request: CollectionRequest) -> CollectionResult:
+        source = next((item for item in self.sources["sources"] if item["source_id"] == request.source_id), None)
+        if source is None:
+            raise ValueError(f"Unknown source_id: {request.source_id}")
+        if source["status"] == "disabled":
+            raise ValueError(f"Source is disabled: {request.source_id}")
+        collector = self.collectors.resolve(request.source_id, request.dataset_name)
+        raw_dataset = f"raw_{request.dataset_name}"
+
+        # A run_id is the idempotency key. A completed run is returned without re-fetching.
+        for existing in self.catalog.list_manifests(raw_dataset):
+            if existing["run_id"] == request.run_id:
+                manifest_path = Path(existing["manifest_path"])
+                manifest = read_manifest(manifest_path)
+                raw_file = self.raw_root / request.source_id / request.dataset_name / request.run_id / "records.jsonl"
+                return CollectionResult(request, manifest.manifest_id, manifest_path, raw_file, manifest.row_count, True)
+
+        run_dir = self.raw_root / request.source_id / request.dataset_name / request.run_id
+        run_dir.mkdir(parents=True, exist_ok=True)
+        raw_file = run_dir / "records.jsonl"
+        if raw_file.exists():
+            row_count = sum(1 for line in raw_file.open("r", encoding="utf-8") if line.strip())
+            min_date, max_date = request.start_date, request.end_date
+        else:
+            row_count, min_date, max_date = self._collect_to_file(collector, request, raw_file)
+
+        file_info = file_record(raw_file, root=self.raw_root)
+        manifest = build_manifest(
+            dataset_name=raw_dataset,
+            dataset_version=request.dataset_version,
+            layer="RAW",
+            source_id=request.source_id,
+            collected_at=datetime.now(timezone.utc),
+            run_id=request.run_id,
+            schema_registry_version=self.schema_registry_version,
+            code_version=self.code_version,
+            files=[file_info],
+            row_count=row_count,
+            min_date=min_date,
+            max_date=max_date,
+            parameters={
+                "requested_dataset": request.dataset_name,
+                "start_date": request.start_date.isoformat() if request.start_date else None,
+                "end_date": request.end_date.isoformat() if request.end_date else None,
+                "security_codes": list(request.security_codes),
+                **dict(request.parameters),
+            },
+        )
+        manifest_path = write_manifest(manifest, self.manifest_root)
+        self.catalog.register_manifest(manifest, manifest_path=manifest_path)
+        return CollectionResult(request, manifest.manifest_id, manifest_path, raw_file, row_count, False)
+
+    def _collect_to_file(self, collector, request: CollectionRequest, target: Path):
+        min_date, max_date = request.start_date, request.end_date
+        last_error: Exception | None = None
+        for attempt in range(self.max_retries + 1):
+            fd, temp_name = tempfile.mkstemp(prefix=".records.", suffix=".tmp", dir=target.parent)
+            temp_path = Path(temp_name)
+            count = 0
+            observed_dates: list[date] = []
+            try:
+                with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as stream:
+                    for record in collector.collect(request):
+                        if not isinstance(record, dict):
+                            raise TypeError("collector records must be dictionaries")
+                        encoded = json.dumps(record, ensure_ascii=False, sort_keys=True, separators=(",", ":"), default=_json_default)
+                        stream.write(encoded + "\n")
+                        count += 1
+                        value = _date_value(record.get("trade_date") or record.get("effective_date"))
+                        if value is not None:
+                            observed_dates.append(value)
+                    stream.flush()
+                    os.fsync(stream.fileno())
+                try:
+                    os.link(temp_path, target)
+                except FileExistsError:
+                    existing_hash = hashlib.sha256(target.read_bytes()).hexdigest()
+                    new_hash = hashlib.sha256(temp_path.read_bytes()).hexdigest()
+                    if existing_hash != new_hash:
+                        raise FileExistsError(f"run_id already has different raw content: {request.run_id}")
+                temp_path.unlink(missing_ok=True)
+                if observed_dates:
+                    min_date, max_date = min(observed_dates), max(observed_dates)
+                return count, min_date, max_date
+            except (TypeError, ValueError, FileExistsError):
+                raise
+            except (ConnectionError, TimeoutError, OSError) as exc:
+                last_error = exc
+                if attempt >= self.max_retries:
+                    break
+            finally:
+                temp_path.unlink(missing_ok=True)
+        raise CollectionError(f"collection failed after {self.max_retries + 1} attempts: {last_error}") from last_error
