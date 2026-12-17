@@ -260,7 +260,7 @@ AShareData 是数据资产和生产层；AShare 通过稳定的 Python API 消�
 | 项目 | 状态 | 说明 |
 |---|---|---|
 | 总体数据建设计划 | 已完成 | 本文已写入 future 分支 |
-| A 阶段数据基础设施 | 进行中 | A1.1–A1.6 已完成；A1.7–A1.9 未开始 |
+| A 阶段数据基础设施 | 进行中 | A1.1–A1.7 已完成；A1.8–A1.9 未开始 |
 | B 阶段基础证券与行情 | 未开始 | 需先完成基础设施和接口盘点 |
 | C 阶段公司行为与风险事件 | 未开始 | 现有部分 ST/生命周期资产需审计，不代表模块完成 |
 | D 阶段财务与市场结构 | 未开始 | 尚待 Schema 和来源验证 |
@@ -280,7 +280,7 @@ AShareData 是数据资产和生产层；AShare 通过稳定的 Python API 消�
 | A1.4 | 接入 Parquet + ZSTD、PyArrow、Polars | `src/ashare_data/storage/parquet.py`、单元测试、存储说明 | Linux GitHub Actions 9 项测试通过；Windows 硬链接兼容性暂不纳入本阶段验收 | 已完成 |
 | A1.5 | 接入 DuckDB 并实现 Parquet 查询 | `src/ashare_data/storage/duckdb.py`、单元测试、查询说明 | 单文件/多文件及 Hive 分区 Parquet 查询通过 GitHub Actions；参数绑定和 Arrow 结果转换通过测试 | 已完成 |
 | A1.6 | 建立数据源登记、manifest、版本和血缘 | source registry、Manifest API、DuckDB metadata catalog、lineage | 来源可登记；Manifest 可校验和追溯文件；版本及父子血缘可查询；专项测试通过 | 已完成 |
-| A1.7 | 建立统一采集、标准化、校验任务框架 | CLI/API、日志、错误报告 | 支持小样本、有界运行、重试和可复现执行 | 未开始 |
+| A1.7 | 建立统一 Python 采集执行框架 | Collector 契约、注册表、CollectionEngine、JSONL RAW 归档、Manifest/Catalog 自动登记、结构化日志 | 有界请求、证券/日期范围检查、有限重试、run_id 幂等、失败不覆盖、专项 Actions 测试通过；真实来源适配器按 B/C/D/E 数据域逐步验收 | 已完成 |
 | A1.8 | 建立数据质量规则和测试框架 | validators、测试样例、质量报告 | 覆盖唯一性、空值、类型、范围、时间和来源检查 | 未开始 |
 | A1.9 | 建立轻量 CI 与手动数据任务策略 | workflow 文档/配置 | 不产生重复全量 CI；未经确认不启动大规模采集 | 未开始 |
 
@@ -529,3 +529,18 @@ AShareData 是数据资产和生产层；AShare 通过稳定的 Python API 消�
 - **专项工作流**：.github/workflows/test-metadata-catalog.yml，只执行 A1.6 三个测试文件；不把路线图文件加入触发路径，不运行全量 CI 或数据采集。
 - **测试证据**：GitHub Actions 最终验收 [run 50123631374](https://github.com/billowy-ai/AShareData/actions/runs/50123631374) 成功，21 passed in 0.26s。测试环境 Python 3.11.18、DuckDB 2.0.1、PyArrow 26.0.1、PyYAML 6.0.5。首轮测试发现并修复了 Manifest 根目录测试夹具错误及 DuckDB UPSERT 时间表达式兼容问题；后续增加数据集名路径穿越防护和非法标识符测试，最终 21 项全部通过。
 - **限制**：Windows 硬链接行为不在本轮验证；Manifest 与 Schema Registry 的实际 Parquet 契约联动、采集器自动登记和质量规则集成分别留给 A1.8、A1.7。来源配置的 configured/unverified 仅表示登记状态，不代表 TQCenter、AKShare 或公告接口已经完成数据覆盖验证。
+
+
+### 11.17 A1.7 统一采集执行框架（2026-12-18）
+
+- **任务状态**：已完成（框架层验收）；真实数据源适配器不包含在本次完成范围内。
+- **Collector 契约**：`src/ashare_data/collection/protocol.py` 提供 `BaseCollector`、`CollectionRequest` 和 `CollectorRegistry`，按 source_id + dataset_name 唯一注册。
+- **执行引擎**：`src/ashare_data/collection/engine.py` 提供 `CollectionEngine`，负责来源配置校验、请求范围约束、运行目录隔离、RAW JSONL 原始归档、有限重试、Manifest 生成和 DuckDB Catalog 登记。
+- **幂等与安全**：run_id 作为幂等键并绑定请求指纹；同一请求重复运行复用已有结果；不同请求不得复用 run_id；请求描述与 RAW 文件原子发布；孤立 RAW 文件拒绝自动接管；采集记录超出请求证券/日期范围时拒绝发布。
+- **可观测性**：记录 collection_started、collection_retry、collection_reused、collection_completed、collection_failed 结构化日志事件。
+- **数据格式**：RAW 使用 JSONL，保留源字段；日期/时间使用 ISO 8601，Decimal 使用字符串；原始数据不直接写入 NORMALIZED Parquet。
+- **测试**：`tests/unit/test_collection_engine.py` 使用 FakeCollector，覆盖原始归档、Manifest/Catalog 登记、幂等、请求冲突、有限重试、错误不重试、证券/日期边界、孤立文件拒绝、日志和请求类型校验。
+- **专项工作流**：`.github/workflows/test-collection-framework.yml` 只安装 pytest、DuckDB、PyYAML 并运行 A1.7 专项测试，不安装全部采集运行时依赖、不调用外部数据源。
+- **验收证据**：GitHub Actions [run 50125305154](https://github.com/billowy-ai/AShareData/actions/runs/50125305154) 成功，`11 passed in 0.67s`。
+- **文档**：`docs/collection-framework.md`。
+- **明确未完成**：TQCenter/AKShare/巨潮资讯/交易所真实 Collector、速率限制、并发任务队列、断点续采、PDF 原件归档和 NORMALIZED 标准化转换。真实来源能力必须在对应数据域通过小样本和有界采集验收，不能以 FakeCollector 测试替代。
