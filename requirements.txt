@@ -1,0 +1,4 @@
+# Runtime dependencies for the ST/delisting data collector
+baostock>=0.8.9
+akshare>=1.16.0
+pandas>=2.2.0
