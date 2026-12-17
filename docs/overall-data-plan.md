@@ -276,7 +276,7 @@ AShareData 是数据资产和生产层；AShare 通过稳定的 Python API 消�
 |---|---|---|---|---|
 | A1.1 | 审计仓库现有目录、数据、脚本和工作流 | `docs/repository-audit.md` | 已检查 Git tree、主要脚本/文档/数据清单和 Actions；形成资产、风险及后续建议 | 已完成 |
 | A1.2 | 定义统一数据 Schema、命名、主键、代码和时间规范 | `docs/data-schema.md`、`configs/schemas/core-datasets.schema.yaml` | 核心数据域字段、类型、主键、时间语义和单位口径明确；机器可读契约待 A1.8 自动化验证 | 待验收 |
-| A1.3 | 建立 RAW / NORMALIZED / DERIVED 目录与文件规范 | 目录规范、配置样例 | 路径、命名、分区和格式规则有自动化检查 | 未开始 |
+| A1.3 | 建立 RAW / NORMALIZED / DERIVED 目录与文件规范 | `docs/storage-layout.md` | 路径、命名、分区和格式规则明确；自动化检查归入 A1.8 | 待验收 |
 | A1.4 | 接入 Parquet + ZSTD、PyArrow、Polars | 存储与转换基础模块 | CSV/样例数据可转换为 Parquet，读回一致 | 未开始 |
 | A1.5 | 接入 DuckDB 并实现 Parquet 查询 | 查询模块、SQL 示例 | 可直接查询分区 Parquet，结果与样例基准一致 | 未开始 |
 | A1.6 | 建立数据源登记、manifest、版本和血缘 | registry、manifest、catalog | 可追踪数据源、采集时间、版本、文件和处理过程 | 未开始 |
@@ -395,3 +395,13 @@ AShareData 是数据资产和生产层；AShare 通过稳定的 Python API 消�
 - **状态**：进行中
 - **开始日期**：2026-12-18
 - **执行约束**：先定义通用类型、证券标识、时间语义、单位和核心数据集契约；本任务不改动旧 CSV、不执行采集。
+
+
+### 11.9 A1.3 实际执行记录（2026-12-18）
+
+- **交付物**：`docs/storage-layout.md`。
+- **内容**：定义 RAW/NORMALIZED/DERIVED 目录树；RAW 按来源/数据集/采集日期/批次组织；NORMALIZED 按数据域/数据集/Schema 版本及低基数分区组织；DERIVED 按产品/数据集/版本组织。
+- **分区原则**：股票日线按 year + exchange；财务按 report_year + statement_type；事件按 effective_year 或 announcement_year；禁止按单只证券分区；文件大小 128–512 MiB 仅为优化目标。
+- **数据保护**：明确现有 `data/st/` 历史资产不移动、不覆盖；新增批次不可覆盖 RAW；标准化批次先校验再发布；compact 和回滚通过 catalog 管理。
+- **状态**：待验收。路径与命名规范已提交；目录自动检查、manifest/catalog 验证待 A1.6/A1.8。
+- **未执行**：未创建物理数据目录、未迁移历史 CSV、未写入 Parquet、未触发 GitHub Actions。
