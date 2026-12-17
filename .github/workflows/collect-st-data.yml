@@ -64,3 +64,5 @@ jobs:
             data/st/quality_report.json
           if-no-files-found: ignore
           retention-days: 30
+
+# Collection workflow bootstrap trigger.
