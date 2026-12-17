@@ -120,7 +120,7 @@ def test_collection_does_not_retry_invalid_record_type(tmp_path):
     collector = FakeCollector(records=["not-a-mapping"])
     engine, catalog = _engine(tmp_path, collector, max_retries=3)
 
-    with pytest.raises(TypeError, match="dictionaries"):
+    with pytest.raises(TypeError, match="mappings"):
         engine.run(_request())
     assert collector.calls == 1
     catalog.close()
