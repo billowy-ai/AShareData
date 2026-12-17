@@ -17,7 +17,6 @@ on:
       - "requirements-dev.txt"
       - "docs/data-schema.md"
       - "docs/storage-layout.md"
-      - "docs/overall-data-plan.md"
   workflow_dispatch:
 
 permissions:

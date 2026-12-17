@@ -504,7 +504,7 @@ AShareData 是数据资产和生产层；AShare 通过稳定的 Python API 消�
 
 #### A1.3 Storage Layout
 
-- **状态**：代码已补齐，等待 GitHub Actions 验收。
+- **状态**：已完成。
 - **实现**：新增 `configs/storage-layout.yaml` 作为目录契约唯一机器可读来源；支持配置加载、dry-run、幂等创建、缺失目录报告、文件/目录冲突和符号链接拒绝。
 - **兼容性**：不扫描并拒绝无关目录；旧 `data/st/` 保留，不迁移、不覆盖；不在本任务中检查数据分区文件或 manifest/catalog 一致性，后者归 A1.6/A1.8。
 - **测试**：覆盖配置读取、dry-run 无写入、创建、幂等、旧 ST 文件保留、路径穿越、重复路径、文件冲突和符号链接。
