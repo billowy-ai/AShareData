@@ -11,14 +11,14 @@ from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parent
 DATA = ROOT / "data" / "st"
 DAILY = DATA / "normalized" / "daily_status.csv.gz"
 
 
 def validate() -> dict:
     if not DAILY.exists():
-        raise FileNotFoundError(f"Missing {DAILY}; run scripts/collect_st_data.py first")
+        raise FileNotFoundError(f"Missing {DAILY}; run collect_st_data.py first")
 
     db_path = DATA / ".cache" / "st_validation.sqlite"
     db_path.parent.mkdir(parents=True, exist_ok=True)
