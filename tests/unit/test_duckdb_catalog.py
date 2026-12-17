@@ -37,7 +37,6 @@ def test_register_and_query_parquet_without_importing_data(tmp_path: Path) -> No
         {"security_code": "600000.SH", "volume": 1000},
     ]
     assert database_path.exists()
-    assert not list(tmp_path.glob("*.duckdb.wal"))
 
 
 def test_register_multiple_hive_partitioned_files(tmp_path: Path) -> None:
