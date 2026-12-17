@@ -174,7 +174,7 @@ event_type 初始枚举：risk_warning_applied、risk_warning_changed、risk_war
 - 旧空字符串转 null；源文件原样保留。
 - 迁移须另行生成行数、代码覆盖、日期范围、字段空值率和校验报告，不覆盖原始归档。
 
-## 10. 机器可读 Schema Registry\n\n核心数据集的声明式字段契约同步维护于 [\`configs/schemas/core-datasets.schema.yaml\`](../configs/schemas/core-datasets.schema.yaml)。该文件与本文使用相同的数据集命名、证券代码、时间语义和单位口径；它是 A1.4/A1.8 实现 Arrow Schema 与自动化契约校验的输入，不代表运行时校验器已经实现。若文档与 Registry 出现冲突，以修订后的文档和 Registry 同步提交为准，禁止只改其中一份。\n\n## 11. A1.2 验收标准
+## 10. 机器可读 Schema Registry\n\n核心数据集的声明式字段契约同步维护于 [\`configs/schemas/registry.yaml\`](../configs/schemas/core-datasets.schema.yaml)。该文件与本文使用相同的数据集命名、证券代码、时间语义和单位口径；它是 A1.4/A1.8 实现 Arrow Schema 与自动化契约校验的输入，不代表运行时校验器已经实现。若文档与 Registry 出现冲突，以修订后的文档和 Registry 同步提交为准，禁止只改其中一份。\n\n## 11. A1.2 验收标准
 
 - [ ] 核心数据域有字段、类型、可空性、主键和单位定义。
 - [ ] 证券代码和交易所后缀规范明确，覆盖 SH/SZ/BJ。
