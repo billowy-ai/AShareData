@@ -12,7 +12,6 @@ on:
       - "configs/sources/registry.yaml"
       - "requirements.txt"
       - "requirements-dev.txt"
-      - "docs/collection-framework.md"
   workflow_dispatch:
 
 permissions:
