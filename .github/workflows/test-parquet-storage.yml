@@ -32,15 +32,11 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-          cache: pip
-          cache-dependency-path: |
-            requirements.txt
-            requirements-dev.txt
 
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -r requirements-dev.txt
+          python -m pip install "pytest>=8.0.0" "pyarrow>=18.0.0" "polars>=1.0.0"
 
       - name: Run Parquet storage tests
         env:
