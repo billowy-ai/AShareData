@@ -77,7 +77,7 @@ class MetadataCatalog:
                 name=excluded.name, source_type=excluded.source_type,
                 status=excluded.status, priority=excluded.priority,
                 domains_json=excluded.domains_json, notes=excluded.notes,
-                updated_at=current_timestamp()
+                updated_at=now()
         """, [
             source["source_id"], source["name"], source["source_type"], source["status"],
             source["priority"], json.dumps(source["domains"], ensure_ascii=False),
@@ -118,7 +118,7 @@ class MetadataCatalog:
                 VALUES (?, ?, ?, ?)
                 ON CONFLICT (dataset_name) DO UPDATE SET
                     layer=excluded.layer, latest_manifest_id=excluded.latest_manifest_id,
-                    latest_version=excluded.latest_version, updated_at=current_timestamp()
+                    latest_version=excluded.latest_version, updated_at=now()
             """, [manifest.dataset_name, manifest.layer, manifest.manifest_id, manifest.dataset_version])
             connection.execute("""
                 INSERT INTO manifests (
