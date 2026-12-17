@@ -275,7 +275,7 @@ AShareData 是数据资产和生产层；AShare 通过稳定的 Python API 消�
 | 任务 ID | 开发步骤 | 主要交付物 | 验收条件 | 状态 |
 |---|---|---|---|---|
 | A1.1 | 审计仓库现有目录、数据、脚本和工作流 | `docs/repository-audit.md` | 已检查 Git tree、主要脚本/文档/数据清单和 Actions；形成资产、风险及后续建议 | 已完成 |
-| A1.2 | 定义统一数据 Schema、命名、主键、代码和时间规范 | Schema 规范、数据字典 | 核心数据域字段、类型、主键和时间语义明确 | 未开始 |
+| A1.2 | 定义统一数据 Schema、命名、主键、代码和时间规范 | `docs/data-schema.md`、`configs/schemas/core-datasets.schema.yaml` | 核心数据域字段、类型、主键、时间语义和单位口径明确；机器可读契约待 A1.8 自动化验证 | 待验收 |
 | A1.3 | 建立 RAW / NORMALIZED / DERIVED 目录与文件规范 | 目录规范、配置样例 | 路径、命名、分区和格式规则有自动化检查 | 未开始 |
 | A1.4 | 接入 Parquet + ZSTD、PyArrow、Polars | 存储与转换基础模块 | CSV/样例数据可转换为 Parquet，读回一致 | 未开始 |
 | A1.5 | 接入 DuckDB 并实现 Parquet 查询 | 查询模块、SQL 示例 | 可直接查询分区 Parquet，结果与样例基准一致 | 未开始 |
