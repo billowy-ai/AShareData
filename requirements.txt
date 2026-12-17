@@ -9,3 +9,6 @@ polars>=1.0.0
 
 # Embedded analytical SQL engine and Parquet query layer
 duckdb>=1.2.0
+
+# YAML schema registry loader
+PyYAML>=6.0.2
