@@ -10,6 +10,7 @@ from datetime import date, datetime, timezone
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
+from collections.abc import Mapping
 
 from ashare_data.metadata import (
     MetadataCatalog, build_manifest, file_record, load_source_registry,
@@ -107,8 +108,11 @@ class CollectionEngine:
 
         run_dir = self.raw_root / request.source_id / request.dataset_name / request.run_id
         run_dir.mkdir(parents=True, exist_ok=True)
-        self._write_request_descriptor(run_dir / "request.json", request_payload)
+        descriptor_path = run_dir / "request.json"
         raw_file = run_dir / "records.jsonl"
+        if raw_file.exists() and not descriptor_path.exists():
+            raise ValueError("orphan raw file has no request descriptor; refusing to reuse it")
+        self._write_request_descriptor(descriptor_path, request_payload)
         if raw_file.exists():
             row_count = sum(1 for line in raw_file.open("r", encoding="utf-8") if line.strip())
             min_date, max_date = request.start_date, request.end_date
@@ -191,9 +195,9 @@ class CollectionEngine:
             try:
                 with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as stream:
                     for record in collector.collect(request):
-                        if not isinstance(record, dict):
-                            raise TypeError("collector records must be dictionaries")
-                        encoded = json.dumps(record, ensure_ascii=False, sort_keys=True, separators=(",", ":"), default=_json_default)
+                        if not isinstance(record, Mapping):
+                            raise TypeError("collector records must be mappings")
+                        encoded = json.dumps(dict(record), ensure_ascii=False, sort_keys=True, separators=(",", ":"), default=_json_default)
                         stream.write(encoded + "\n")
                         count += 1
                         security_code = record.get("security_code")
