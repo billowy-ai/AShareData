@@ -14,7 +14,6 @@ on:
       - "configs/storage-layout.yaml"
       - "requirements.txt"
       - "requirements-dev.txt"
-      - "docs/quality-validation.md"
   workflow_dispatch:
 
 permissions:
