@@ -1,3 +1,4 @@
+from datetime import date
 from pathlib import Path
 
 import polars as pl
@@ -17,7 +18,7 @@ def sample_table() -> pa.Table:
         {
             "security_code": ["600000.SH", "000001.SZ"],
             "trade_date": pa.array(
-                ["2026-12-17", "2026-12-18"], type=pa.date32()
+                [date(2026, 12, 17), date(2026, 12, 18)], type=pa.date32()
             ),
             "close": pa.array([10.25, 12.5], type=pa.decimal128(12, 2)),
             "volume": pa.array([1000, 2000], type=pa.int64()),
