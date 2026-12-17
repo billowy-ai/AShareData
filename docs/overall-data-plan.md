@@ -389,27 +389,20 @@ AShareData 是数据资产和生产层；AShare 通过稳定的 Python API 消�
 - **下一步**：A1.2 统一数据 Schema、命名、主键、日期/时区及金额/数量单位规范。
 
 
-### 11.7 A1.2 执行记录
+### 11.7 A1.2 实际执行记录（2026-12-18）
 
 - **任务**：统一数据 Schema、数据字典和字段命名规范
-- **状态**：进行中
-- **开始日期**：2026-12-18
-- **执行约束**：先定义通用类型、证券标识、时间语义、单位和核心数据集契约；本任务不改动旧 CSV、不执行采集。
-
+- **状态**：待验收
+- **交付物**：`docs/data-schema.md`、`configs/schemas/registry.yaml`。采用仓库已有 registry 作为唯一机器可读契约，避免重复维护两份 schema registry。
+- **内容**：统一 RAW/NORMALIZED/DERIVED 语义、snake_case、SH/SZ/BJ 证券代码、交易所和证券类型、日期/时间戳/PIT 语义、价格/数量/金额/比例单位、主键去重与版本修订；覆盖证券主表、生命周期、交易日历、行情、公司行为、风险事件、财务、行业成分和股东事件。
+- **未执行**：未运行 YAML parser、Arrow Schema 映射或契约测试；未迁移旧 CSV、未采集数据、未触发 Actions。
+- **后续验收**：A1.4/A1.8 实现 YAML 解析、Arrow 类型映射和自动化契约测试。
 
 ### 11.8 A1.3 实际执行记录（2026-12-18）
 
-- **状态**：待验收。
+- **任务**：目录、分区和文件命名规范
+- **状态**：待验收
 - **交付物**：`docs/storage-layout.md`。
-- **内容**：定义 RAW/NORMALIZED/DERIVED 目录、采集批次路径、分区策略、Parquet 文件命名、manifest/quality report 路径、增量写入、compact、发布和回滚规则。
-- **约束**：禁止按单只证券分区；现有 `data/st/` 归档不移动、不覆盖；本阶段仅定义路径，不创建数据文件。
-- **未执行**：未实现自动目录检查、未写入 Parquet、未触发 Actions。
-
-### 11.9 A1.3 实际执行记录（2026-12-18）（2026-12-18）
-
-- **交付物**：`docs/storage-layout.md`。
-- **内容**：定义 RAW/NORMALIZED/DERIVED 目录树；RAW 按来源/数据集/采集日期/批次组织；NORMALIZED 按数据域/数据集/Schema 版本及低基数分区组织；DERIVED 按产品/数据集/版本组织。
-- **分区原则**：股票日线按 year + exchange；财务按 report_year + statement_type；事件按 effective_year 或 announcement_year；禁止按单只证券分区；文件大小 128–512 MiB 仅为优化目标。
-- **数据保护**：明确现有 `data/st/` 历史资产不移动、不覆盖；新增批次不可覆盖 RAW；标准化批次先校验再发布；compact 和回滚通过 catalog 管理。
-- **状态**：待验收。路径与命名规范已提交；目录自动检查、manifest/catalog 验证待 A1.6/A1.8。
-- **未执行**：未创建物理数据目录、未迁移历史 CSV、未写入 Parquet、未触发 GitHub Actions。
+- **内容**：定义 RAW/NORMALIZED/DERIVED 目录树、采集批次路径、Parquet 文件命名、核心数据集分区建议、manifest/quality report 路径、增量写入、compact、版本发布和回滚规则。
+- **关键约束**：禁止按单只证券分区；现有 `data/st/` 历史归档不移动、不覆盖；RAW 批次不可覆盖；标准化数据校验通过后才发布。
+- **未执行**：未创建物理数据目录、未迁移历史 CSV、未写入 Parquet、未实现目录自动检查、未触发 Actions。
