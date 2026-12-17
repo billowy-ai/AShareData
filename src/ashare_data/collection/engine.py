@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import os
 import tempfile
 from dataclasses import dataclass
@@ -17,6 +18,8 @@ from ashare_data.metadata import (
     read_manifest, write_manifest,
 )
 from .protocol import CollectionRequest, CollectorRegistry
+
+logger = logging.getLogger(__name__)
 
 
 class CollectionError(RuntimeError):
@@ -84,6 +87,10 @@ class CollectionEngine:
         self.catalog.register_source_registry(self.sources)
 
     def run(self, request: CollectionRequest) -> CollectionResult:
+        logger.info(
+            "collection_started",
+            extra={"source_id": request.source_id, "dataset_name": request.dataset_name, "run_id": request.run_id},
+        )
         source = next((item for item in self.sources["sources"] if item["source_id"] == request.source_id), None)
         if source is None:
             raise ValueError(f"Unknown source_id: {request.source_id}")
@@ -106,6 +113,11 @@ class CollectionEngine:
                 if manifest.parameters.get("request_fingerprint") != request_fingerprint:
                     raise ValueError("run_id was already used for a different collection request")
                 raw_file = self.raw_root / request.source_id / request.dataset_name / request.run_id / "records.jsonl"
+                logger.info(
+                    "collection_reused",
+                    extra={"source_id": request.source_id, "dataset_name": request.dataset_name,
+                           "run_id": request.run_id, "row_count": manifest.row_count},
+                )
                 return CollectionResult(request, manifest.manifest_id, manifest_path, raw_file, manifest.row_count, True)
 
         run_dir = self.raw_root / request.source_id / request.dataset_name / request.run_id
@@ -146,6 +158,11 @@ class CollectionEngine:
         )
         manifest_path = write_manifest(manifest, self.manifest_root)
         self.catalog.register_manifest(manifest, manifest_path=manifest_path)
+        logger.info(
+            "collection_completed",
+            extra={"source_id": request.source_id, "dataset_name": request.dataset_name,
+                   "run_id": request.run_id, "row_count": row_count, "manifest_id": manifest.manifest_id},
+        )
         return CollectionResult(request, manifest.manifest_id, manifest_path, raw_file, row_count, False)
 
     @staticmethod
@@ -229,8 +246,19 @@ class CollectionEngine:
                 raise
             except (ConnectionError, TimeoutError, OSError) as exc:
                 last_error = exc
+                logger.warning(
+                    "collection_retry",
+                    extra={"source_id": request.source_id, "dataset_name": request.dataset_name,
+                           "run_id": request.run_id, "attempt": attempt + 1,
+                           "max_attempts": self.max_retries + 1, "error": str(exc)},
+                )
                 if attempt >= self.max_retries:
                     break
             finally:
                 temp_path.unlink(missing_ok=True)
+        logger.error(
+            "collection_failed",
+            extra={"source_id": request.source_id, "dataset_name": request.dataset_name,
+                   "run_id": request.run_id, "error": str(last_error)},
+        )
         raise CollectionError(f"collection failed after {self.max_retries + 1} attempts: {last_error}") from last_error
