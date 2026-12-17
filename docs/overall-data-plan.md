@@ -496,11 +496,11 @@ AShareData 是数据资产和生产层；AShare 通过稳定的 Python API 消�
 
 #### A1.2 Schema Registry
 
-- **状态**：代码已补齐，等待 GitHub Actions 验收。
+- **状态**：已完成。
 - **实现**：重复 YAML key 检测；Registry 根节点、数据集名称/layer、字段名称/类型/nullability、枚举、主键存在性/唯一性/非空约束校验；Arrow Schema 映射保留逻辑类型、单位、枚举和 Registry 版本元数据；表校验覆盖字段、类型、非空和枚举值。
 - **类型约定**：`decimal` 映射为 decimal128(38,10)；`decimal_or_float64` 的 Arrow canonical type 为 float64；`decimal_or_int64` 的 canonical type 为 int64。源数据转换前仍须按数据集约定处理，不表示允许同一 Parquet 列混合物理类型。
 - **测试**：覆盖 Registry 正常解析、核心数据集、类型/单位元数据、非法枚举、重复 YAML key、非法主键/类型、空值和未知数据集。
-- **验收**：待专项 Actions 结果回填；未通过前不标记完成。
+- **验收**：GitHub Actions [run 50121295103](https://github.com/billowy-ai/AShareData/actions/runs/50121295103) 全部通过，`25 passed in 0.90s`。
 
 #### A1.3 Storage Layout
 
@@ -509,3 +509,9 @@ AShareData 是数据资产和生产层；AShare 通过稳定的 Python API 消�
 - **兼容性**：不扫描并拒绝无关目录；旧 `data/st/` 保留，不迁移、不覆盖；不在本任务中检查数据分区文件或 manifest/catalog 一致性，后者归 A1.6/A1.8。
 - **测试**：覆盖配置读取、dry-run 无写入、创建、幂等、旧 ST 文件保留、路径穿越、重复路径、文件冲突和符号链接。
 - **验收**：待专项 Actions 结果回填；未通过前不标记完成。
+
+
+- **最终提交**：`b8095a221235a749a4f90d70e1c3ed427abd869c`（路径校验修复）；前序实现提交 `528267f1df8de7c47d0aa121ca49c67ed1f9c5a2`。
+- **专项工作流**：`A1.2-A1.3 schema and layout tests`；最终通过运行 [50121295103](https://github.com/billowy-ai/AShareData/actions/runs/50121295103)，25/25 测试通过。
+- **回归检查**：存储包导出调整曾导致 DuckDB 专项测试失败，已修复；后续 DuckDB Actions [run 50121111326](https://github.com/billowy-ai/AShareData/actions/runs/50121111326) 成功。
+- **平台范围**：Linux GitHub-hosted runner，Python 3.11.18、PyYAML 6.0.5、PyArrow 26.0.1；Windows 本地路径/符号链接行为未纳入本轮验证。
