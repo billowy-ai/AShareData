@@ -522,10 +522,10 @@ AShareData 是数据资产和生产层；AShare 通过稳定的 Python API 消�
 - **任务状态**：已完成；代码、文档和专项 GitHub Actions 验收均通过。
 - **新增来源配置**：configs/sources/registry.yaml，登记 TQCenter、AKShare、BaoStock、巨潮资讯及沪深北交易所。configured/unverified 状态不代表接口已实测；不登记 Tushare。
 - **来源 Registry**：src/ashare_data/metadata/source_registry.py，校验来源 ID、类型、状态、优先级、数据域、重复 ID 和重复 YAML key。
-- **Manifest**：src/ashare_data/metadata/manifest.py，提供文件 SHA-256、大小/行数/Schema fingerprint、数据集版本、来源、UTC 采集时间、代码和 Schema 版本、日期范围、父 Manifest、参数及质量状态；Manifest ID 使用规范化 payload SHA-256；文件路径限制为根目录内相对路径；序列化读回会校验内容哈希。
+- **Manifest**：src/ashare_data/metadata/manifest.py，提供文件 SHA-256、大小/行数/Schema fingerprint、数据集版本、来源、UTC 采集时间、代码和 Schema 版本、日期范围、父 Manifest、参数及质量状态；Manifest ID 使用规范化 payload SHA-256；文件路径限制为根目录内相对路径；数据集名和来源 ID 执行安全标识符校验；序列化读回会校验内容哈希。
 - **DuckDB Catalog**：src/ashare_data/metadata/catalog.py，新增 data_sources、datasets、manifests、manifest_files、manifest_lineage 元数据表；支持来源登记、Manifest 事务登记、文件记录、父版本约束和血缘查询。行情文件仍由 Parquet 保存，DuckDB 不复制行情数据。
 - **测试**：新增 tests/unit/test_metadata_registry.py、tests/unit/test_dataset_manifest.py、tests/unit/test_metadata_catalog.py。
 - **文档**：docs/metadata-catalog.md。
 - **专项工作流**：.github/workflows/test-metadata-catalog.yml，只执行 A1.6 三个测试文件；不把路线图文件加入触发路径，不运行全量 CI 或数据采集。
-- **测试证据**：GitHub Actions [run 50123374179](https://github.com/billowy-ai/AShareData/actions/runs/50123374179) 成功，17 passed in 0.34s。测试环境 Python 3.11.18、DuckDB 2.0.1、PyArrow 26.0.1、PyYAML 6.0.5。首轮发现并修复了 Manifest 根目录测试夹具错误及 DuckDB UPSERT 时间表达式兼容问题，最终运行全部通过。
+- **测试证据**：GitHub Actions 最终验收 [run 50123631374](https://github.com/billowy-ai/AShareData/actions/runs/50123631374) 成功，21 passed in 0.26s。测试环境 Python 3.11.18、DuckDB 2.0.1、PyArrow 26.0.1、PyYAML 6.0.5。首轮测试发现并修复了 Manifest 根目录测试夹具错误及 DuckDB UPSERT 时间表达式兼容问题；后续增加数据集名路径穿越防护和非法标识符测试，最终 21 项全部通过。
 - **限制**：Windows 硬链接行为不在本轮验证；Manifest 与 Schema Registry 的实际 Parquet 契约联动、采集器自动登记和质量规则集成分别留给 A1.8、A1.7。来源配置的 configured/unverified 仅表示登记状态，不代表 TQCenter、AKShare 或公告接口已经完成数据覆盖验证。
