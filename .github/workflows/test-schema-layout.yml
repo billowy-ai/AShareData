@@ -15,8 +15,6 @@ on:
       - "tests/unit/test_storage_layout.py"
       - "requirements.txt"
       - "requirements-dev.txt"
-      - "docs/data-schema.md"
-      - "docs/storage-layout.md"
   workflow_dispatch:
 
 permissions:
@@ -39,15 +37,11 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-          cache: pip
-          cache-dependency-path: |
-            requirements.txt
-            requirements-dev.txt
 
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -r requirements-dev.txt
+          python -m pip install "pytest>=8.0.0" "pyarrow>=18.0.0" "PyYAML>=6.0.2"
 
       - name: Run A1.2 and A1.3 tests
         env:
