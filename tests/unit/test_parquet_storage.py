@@ -38,6 +38,35 @@ def test_write_read_parquet_round_trip(tmp_path: Path) -> None:
     assert info.compression == "zstd"
 
 
+def test_write_parquet_accepts_record_batch(tmp_path: Path) -> None:
+    batch = sample_table().to_batches()[0]
+    path = write_parquet(batch, tmp_path / "batch.parquet")
+
+    assert read_parquet(path).equals(pa.Table.from_batches([batch]))
+
+
+def test_write_parquet_rejects_unsupported_input(tmp_path: Path) -> None:
+    with pytest.raises(TypeError, match="pyarrow.Table or pyarrow.RecordBatch"):
+        write_parquet("not-arrow-data", tmp_path / "invalid.parquet")  # type: ignore[arg-type]
+
+
+def test_read_parquet_selects_requested_columns(tmp_path: Path) -> None:
+    path = write_parquet(sample_table(), tmp_path / "sample.parquet")
+
+    actual = read_parquet(path, columns=["security_code", "close"])
+
+    assert actual.column_names == ["security_code", "close"]
+    assert actual.num_rows == 2
+
+
+def test_read_parquet_passes_empty_column_selection(tmp_path: Path) -> None:
+    path = write_parquet(sample_table(), tmp_path / "sample.parquet")
+
+    actual = read_parquet(path, columns=[])
+
+    assert actual.num_columns == 0
+
+
 def test_write_parquet_does_not_overwrite_by_default(tmp_path: Path) -> None:
     path = tmp_path / "sample.parquet"
     write_parquet(sample_table(), path)
