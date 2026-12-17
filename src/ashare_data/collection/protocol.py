@@ -23,12 +23,16 @@ class CollectionRequest:
     dataset_version: str = "1.0.0"
 
     def __post_init__(self) -> None:
-        if not re.fullmatch(r"[a-z][a-z0-9_]*", self.source_id):
+        if not isinstance(self.source_id, str) or not re.fullmatch(r"[a-z][a-z0-9_]*", self.source_id):
             raise ValueError("source_id must be a safe identifier")
-        if not re.fullmatch(r"[a-z][a-z0-9_]*", self.dataset_name):
+        if not isinstance(self.dataset_name, str) or not re.fullmatch(r"[a-z][a-z0-9_]*", self.dataset_name):
             raise ValueError("dataset_name must be snake_case")
-        if not _RUN_ID.fullmatch(self.run_id):
+        if not isinstance(self.run_id, str) or not _RUN_ID.fullmatch(self.run_id):
             raise ValueError("run_id must be 1-80 safe characters")
+        if self.start_date is not None and not isinstance(self.start_date, date):
+            raise TypeError("start_date must be a datetime.date")
+        if self.end_date is not None and not isinstance(self.end_date, date):
+            raise TypeError("end_date must be a datetime.date")
         if self.start_date and self.end_date and self.start_date > self.end_date:
             raise ValueError("start_date cannot be later than end_date")
         if len(set(self.security_codes)) != len(self.security_codes):
@@ -37,7 +41,7 @@ class CollectionRequest:
             raise ValueError("security_codes must use CODE.SH, CODE.SZ or CODE.BJ format")
         if not isinstance(self.parameters, Mapping):
             raise ValueError("parameters must be a mapping")
-        if not self.dataset_version.strip():
+        if not isinstance(self.dataset_version, str) or not self.dataset_version.strip():
             raise ValueError("dataset_version must be non-empty")
 
 
