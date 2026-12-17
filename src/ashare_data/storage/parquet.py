@@ -48,8 +48,9 @@ def write_parquet(
     """Write a Parquet file atomically in the destination directory.
 
     By default, an existing file is never overwritten. A temporary file is
-    written first; publication is an atomic hard-link operation when
-    overwrite=False, or an atomic replace when overwrite=True.
+    written first; publication uses an atomic hard-link operation when
+    overwrite=False, or an atomic replace when overwrite=True. The destination
+    filesystem must support hard links for the no-overwrite mode.
     """
     table = _as_table(data)
     target = Path(path)
@@ -72,7 +73,8 @@ def write_parquet(
         if overwrite:
             os.replace(temp_path, target)
         else:
-            # link() fails atomically if another writer already published target.
+            # Atomic and race-safe: fails if target already exists.
+            # Do not fall back to a non-atomic check-then-rename sequence.
             os.link(temp_path, target)
             temp_path.unlink()
     finally:
@@ -86,8 +88,13 @@ def read_parquet(
     *,
     columns: Sequence[str] | None = None,
 ) -> pa.Table:
-    """Read a Parquet file into a PyArrow Table."""
-    return pq.read_table(Path(path), columns=list(columns) if columns else None)
+    """Read a Parquet file into a PyArrow Table.
+
+    None reads all columns; an explicitly supplied sequence is passed through,
+    including an empty sequence.
+    """
+    selected_columns = list(columns) if columns is not None else None
+    return pq.read_table(Path(path), columns=selected_columns)
 
 
 def scan_parquet(path: str | Path, **kwargs: object) -> pl.LazyFrame:
