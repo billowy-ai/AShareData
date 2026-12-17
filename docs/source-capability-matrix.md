@@ -1,0 +1,115 @@
+# B1.1 数据源接口能力盘点
+
+> 盘点日期：2026-12-18。本文记录公开文档可确认的接口和限制；“文档可用”不等于当前账号/客户端可调用，也不等于历史数据覆盖已验收。TQCenter 真实接口测试需要 Windows + 已授权客户端环境，本次未运行真实采集。
+
+## 1. 来源策略
+
+| 来源 | 定位 | 优先级 | 当前状态 | 使用原则 |
+|---|---|---:|---|---|
+| TQCenter | 主行情和通达信分类数据 | 1 | 文档已盘点，真实接口待验证 | 首选；以本地 tqcenter 模式为主，先验证本地数据覆盖和单位 |
+| AKShare | 可配置补充数据源 | 2 | 文档已盘点，真实接口待验证 | 用于补充行情、公司行为、财务和公告/股东数据；逐接口验证可用性 |
+| BaoStock | 参考/交叉核验和已有生命周期数据 | 3 | 已有旧采集器，完整覆盖待验证 | 不作为主数据源；不依赖其单一结果判断退市完整性 |
+| 巨潮资讯 | 官方公告证据 | 1（事件核验） | PDF/结构化公告能力待专项验证 | 重点用于公司行为、风险事件、财报更正和股东行为的证据链 |
+| 上交所/深交所/北交所 | 官方规则、公告和上市状态核验 | 1（官方核验） | 接口/历史批量获取方式待专项验证 | 作为权威核验来源；公告原件保留，不只保存解析文本 |
+
+不使用 Tushare。
+
+## 2. TQCenter（主来源）
+
+### 2.1 已确认接口
+
+| 数据域 | 接口 | 文档可确认能力 | 关键限制/待核验 |
+|---|---|---|---|
+| 股票/指数/板块日线 | `get_market_data` | 按证券列表、周期和时间区间取 OHLCV/Amount；可选不复权/前复权/后复权 | 本地 tqcenter 模式依赖客户端盘后已下载数据；需分批取数；分钟数据受 Level2 和客户端下载范围约束 |
+| 证券基础信息 | `get_stock_info`、`get_stock_list` | 单证券扩展信息、按分类取证券列表 | `get_stock_info` 不是完整历史主表；需确认沪深北证券类别参数和退市证券保留情况 |
+| 交易日历 | `get_trading_dates` | 指定市场和日期范围返回交易日 | 文档当前注明 market 暂固定为 SH，且依赖客户端下载上证指数盘后数据；不能直接假设已覆盖 SZ/BJ |
+| 板块/行业成分 | `get_sector_list`、`get_stock_list_in_sector`、`get_relation` | 获取通达信板块和板块成分 | `get_stock_list_in_sector` 支持板块指数/自定义板块，不支持系统“全部A股/沪深A股”等列表；自定义板块依赖本地客户端 |
+| 公司行为/复权 | `get_divid_factors`、`get_market_data` 的 `ForwardFactor` | 可取除权除息/复权因子相关信息；不复权行情可返回 ForwardFactor | 我们仍以未复权行情为基础，自行按公司行为计算复权；需样本核对字段定义、除权日和历史修订 |
+| 财务 | `get_financial_data`、`get_financial_data_by_date` | 可按股票、字段和日期获取专业财务数据 | 需客户端预先下载专业财务数据；字段名需按通达信定义；文档说明空值可能返回 0，必须区分真实零值和缺失值 |
+| 涨跌停 | `get_zdt_data` | 提供涨跌停相关数据 | 需确认历史日期覆盖、证券范围和字段语义 |
+| 股本 | `get_gb_info`、`get_gb_info_by_date` | 获取股本相关数据 | 需确认历史时点口径、单位和修订行为 |
+| 日线资金统计 | `get_exday_data` | 单证券资金分档数据 | 需要专业分析权限；金额字段为万元，成交量字段为手，不能直接与标准化 CNY/股混用 |
+
+### 2.2 关键环境限制
+
+- tqcenter 本地模式依赖 Windows 通达信客户端及其策略运行环境，运行前需初始化 `tq.initialize(...)`。
+- 本地模式可获取的数据受客户端已下载的盘后数据范围影响；分钟数据还受 Level2 权限影响。
+- 官方文档同时存在成交量单位表述差异：部分策略说明写“手”，当前行情接口说明写“最小交易单位（股票为股）”。成交额在行情接口文档中明确为万元。**成交量单位必须通过具体证券样本与交易所/AKShare数据实测确认，不能只凭旧示例写死。**
+- 行情金额标准化：若确认源字段单位为万元，转换为 CNY 元需乘以 10,000；保存原始值和原始单位信息。
+- 不将 tqserver/tdxaidata 能力直接等同于本地 tqcenter；两种模式的接口覆盖、数据来源和权限不同。
+
+## 3. AKShare（补充来源）
+
+### 3.1 优先调查接口
+
+| 数据域 | 候选接口 | 可用方向 | 主要限制/注意事项 |
+|---|---|---|---|
+| 沪深京证券列表/快照 | `stock_zh_a_spot_em`、`stock_info_a_code_name`、`stock_info_bj_name_code`、`stock_info_sh_name_code`、`stock_info_sz_name_code` | 当前证券列表、基础代码/名称、实时快照 | 当前列表不能替代历史生命周期主表；需分别验证沪深北和退市证券 |
+| 历史股票日线 | `stock_zh_a_hist_em` | 单证券、日/周/月历史行情；支持不复权/前复权/后复权参数 | 当前 AKShare 接口命名已变化；旧 `stock_zh_a_hist` 在 1.20.46 起更名为 `stock_zh_a_hist_em`，不要照搬旧教程 |
+| 指数日线 | `index_zh_a_hist` 等当前指数接口 | 指数历史行情 | 需按具体指数确认代码、历史起始日期和成交量/成交额单位 |
+| 公司行为 | `stock_dividend_cninfo`、`stock_fhps_em` 等 | 分红送转方案和公告相关字段 | 不同接口覆盖阶段不同；需拆分预案、股东大会、实施、除权和派息状态 |
+| 财务报表 | `stock_financial_report_sina` 及当前利润表/资产负债表/现金流量表接口 | 三大报表及财务摘要 | 必须核公告日期、报告期、合并口径、更正版本和 PIT 可用时间 |
+| ST/退市 | `stock_info_sh_delist`、`stock_info_sz_delist` 等 | 交易所退市资料；可辅助建立退市事件 | 退市列表不是完整 ST 历史事件；北交所历史覆盖需单独确认 |
+| 股东行为 | `stock_zh_a_gdhs_detail_em`、股东增减持/质押/解禁相关接口 | 股东人数、增减持、质押、解禁候选数据 | 逐接口核验公告日期、执行日期、股东身份、数量单位和历史覆盖 |
+| 行业/概念 | `stock_board_industry_*`、`stock_board_concept_*` | 行业/概念板块列表、成分和历史行情候选 | 行业分类体系和版本不统一；概念板块不能等同于标准行业分类 |
+
+### 3.2 版本与接口名管理
+
+- AKShare 官方仓库说明，1.20.41–1.20.54 对大量接口统一命名，约 320 个接口发生重命名；例如 `stock_zh_a_hist` 更名为 `stock_zh_a_hist_em`。
+- 适配器实现前必须检查当前安装版本的接口名；可用 `ak.search(...)` 和 `ak.renamed_info(old_name)` 辅助发现变更。
+- 不允许仅凭旧教程复制接口名；将 AKShare 版本、接口名、参数和字段快照写入采集 Manifest。
+- AKShare 数据源可能依赖上游网站页面/API变化；接口存在不代表请求稳定或历史覆盖连续。
+
+## 4. BaoStock（参考来源）
+
+| 数据域 | 接口 | 已知能力 | 限制 |
+|---|---|---|---|
+| 证券主数据/生命周期 | `query_stock_basic` | 代码、名称、上市日期、退市日期、类型、状态 | 历史证券完整性和北交所覆盖需独立核验 |
+| 历史行情 | `query_history_k_data_plus` | 日/周/月及分钟 K 线；不复权/前复权/后复权 | 日线和分钟线字段集合不同；量额单位需核对 |
+| 交易日历 | `query_trade_dates` | 交易日历 | 市场范围和历史完整性待验证 |
+| 公司行为/复权 | `query_dividend_data`、`query_adjust_factor` | 分红和复权因子参考 | 不作为我方自算复权因子的唯一依据 |
+| 行业 | `query_stock_industry` | 股票所属行业 | 历史行业变更时间点未必完整 |
+
+BaoStock 的已有数据可用于交叉核验，但不能把返回行数当成全市场覆盖证明。
+
+## 5. P0/P1 数据域来源建议
+
+| 数据域 | 主来源建议 | 补充/核验 | 首个实测任务 |
+|---|---|---|---|
+| D01 证券主数据与生命周期 | TQCenter `get_stock_list` + AKShare 证券列表 | BaoStock、交易所退市资料 | 沪深北各抽样；含已退市证券；对齐上市/最后交易/终止上市/摘牌日期语义 |
+| D02 交易日历 | TQCenter `get_trading_dates` | AKShare、交易所官方日历 | 检查 SH/SZ/BJ 是否均可取；节假日和临时调整逐项核对 |
+| D03 股票日线 | TQCenter `get_market_data` | AKShare `stock_zh_a_hist_em` | 10 只股票、限定日期；核价、成交量单位、成交额万元换元、停牌日处理 |
+| D03 指数日线 | TQCenter `get_market_data` | AKShare 指数接口 | 沪深300、中证500、中证1000、上证指数、深证成指、创业板指、北证50 抽样 |
+| D04 公司行为 | TQCenter `get_divid_factors` + 公告证据 | AKShare、巨潮资讯、交易所 | 现金分红、送转、配股各抽样；核公告日/股权登记日/除权日 |
+| D05 ST/退市事件 | TQCenter 历史能力待验证 | AKShare、交易所公告、巨潮资讯 | ST/*ST 实施、撤销、变更、退市风险、终止上市分别抽样；不能用当前 ST 标记替代历史事件 |
+| D06 财务 | TQCenter 专业财务 + AKShare 报表接口 | 巨潮资讯公告 | 三表报告期、公告时间、更正版本和 PIT 字段对齐 |
+
+## 6. 需明确验证的问题
+
+1. TQCenter `get_market_data` 在当前 tqcenter 客户端模式下，沪深北股票、指数和板块日线的实际历史起始日期及下载缺口。
+2. TQCenter 成交量单位在当前版本中的实际返回口径（股/手）；成交额按万元转 CNY。
+3. `get_trading_dates` 是否仅能返回 SH；SZ/BJ 日历需由其他接口或官方日历补齐。
+4. TQCenter `get_stock_list` 能否返回已退市证券，以及不同分类参数对沪深北和基金/指数的筛选行为。
+5. TQCenter `get_divid_factors` 返回的字段、因子方向、除权日有效区间和修订处理。
+6. AKShare 当前安装版本的接口名与历史接口变更；不将旧文档中的接口名称直接用于新代码。
+7. AKShare 退市数据的北交所覆盖，以及 ST 实施/撤销历史是否存在可靠、连续的可机读接口。
+8. 财务和股东类接口的公告时间、单位、历史修订和缺失语义。
+
+## 7. 官方参考文档
+
+- 通达信 TQ 平台能力概览：https://help.tdx.com.cn/quant/docs/markdown/mindoc-1ctuhthaq5qmg/
+- TQCenter 历史行情 `get_market_data`：https://help.tdx.com.cn/quant/docs/markdown/mindoc-1ctuhthaq5qmg/mindoc-1h10g60jt68sc.html
+- TQCenter 交易日历 `get_trading_dates`：https://help.tdx.com.cn/quant/docs/markdown/ctx.stock.md/mindoc-1h10q7i3702rk.html
+- TQCenter 证券基本信息 `get_stock_info`：https://help.tdx.com.cn/quant/docs/markdown/mindoc-1ctuhthaq5qmg/mindoc-1h10jj7r7jol4.html
+- TQCenter 板块成分 `get_stock_list_in_sector`：https://help.tdx.com.cn/quant/docs/markdown/mindoc-1ctuhttn72svo/mindoc-1h10r92mchgug.html
+- TQCenter 专业财务 `get_financial_data`：https://help.tdx.com.cn/quant/docs/markdown/TdxQuant.md/mindoc-1h10m001ic888.html
+- TQCenter 更新说明：https://help.tdx.com.cn/quant/docs/markdown/mindoc-1cfsjkbf8f3is/TdxQuantVersion.html
+- AKShare 官方仓库及接口重命名说明：https://github.com/akfamily/akshare
+- AKShare 接口检索/旧名称迁移说明：https://github.com/akfamily/akshare/blob/main/docs/search.md
+- BaoStock Python API 文档：https://github.com/baostock/baostock/blob/master/docs/pythonAPI.md
+
+## 8. 本次盘点范围
+
+- **完成**：公开接口文档检索、接口候选整理、来源定位、已知限制和 P0/P1 首轮验证顺序。
+- **未执行**：未调用 TQCenter、AKShare、BaoStock 实际接口；未下载全市场数据；未将来源状态改为 validated；未触发数据采集工作流。
+- **下一步**：B1.2 证券主数据采集前，先用 TQCenter 和 AKShare 做有界证券列表样本测试；BaoStock 只作对照。
