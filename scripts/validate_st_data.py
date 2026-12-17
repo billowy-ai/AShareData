@@ -74,7 +74,7 @@ def validate() -> dict:
         "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "file": str(DAILY.relative_to(ROOT)),
         "rows": total,
-        "distinct_securities": sum(1 for _ in (DATA / ".cache" / "unused")) if False else None,
+        "distinct_securities": None,
         "first_date": first_date,
         "last_date": last_date,
         "duplicates": duplicates,
