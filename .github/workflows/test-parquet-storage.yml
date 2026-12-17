@@ -6,7 +6,7 @@ on:
       - future
     paths:
       - ".github/workflows/test-parquet-storage.yml"
-      - "src/ashare_data/**"
+      - "src/ashare_data/storage/parquet.py"
       - "tests/unit/test_parquet_storage.py"
       - "requirements.txt"
       - "requirements-dev.txt"
