@@ -23,8 +23,10 @@ def test_file_record_hashes_file_and_requires_root(tmp_path):
     assert record.path == "part.parquet"
     assert record.size_bytes == len(b"parquet fixture")
     assert len(record.sha256) == 64
+    other_root = tmp_path / "other"
+    other_root.mkdir()
     with pytest.raises(ValueError, match="inside"):
-        file_record(file, root=tmp_path)
+        file_record(file, root=other_root)
 
 
 def test_manifest_is_content_addressed_and_round_trips(tmp_path):
