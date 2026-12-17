@@ -1,0 +1,161 @@
+# AShareData core schema registry
+# Contract: docs/data-schema.md
+# Version: 1.0.0-draft
+# This file is a declarative contract. Runtime validation is scheduled in A1.8.
+
+schema_version: "1.0.0-draft"
+timezone:
+  exchange_local: Asia/Shanghai
+  storage: UTC
+storage:
+  normalized_format: parquet
+  compression: zstd
+naming:
+  dataset_and_field_case: snake_case
+null_policy: "null means unknown or unavailable; zero is a valid numeric value"
+units:
+  stock_price: CNY_per_share
+  stock_volume: share
+  stock_turnover: CNY
+  financial_amount: CNY
+  ratio: fraction
+  index_price: index_point
+interval_convention: "[valid_from, valid_to)"
+
+datasets:
+  security_master:
+    primary_key: [security_code]
+    fields:
+      security_code: {type: string, nullable: false}
+      security_name: {type: string, nullable: true}
+      exchange: {type: string, nullable: false, enum: [SH, SZ, BJ]}
+      security_type: {type: string, nullable: false, enum: [stock, index, fund, bond, other, unknown]}
+      security_subtype: {type: string, nullable: true}
+      currency: {type: string, nullable: true}
+      list_date: {type: date32, nullable: true}
+      last_trade_date: {type: date32, nullable: true}
+      delisting_date: {type: date32, nullable: true}
+      delist_reason: {type: string, nullable: true}
+      list_status: {type: string, nullable: false, enum: [listed, delisted, suspended, unknown]}
+      source: {type: string, nullable: false}
+      source_record_id: {type: string, nullable: true}
+      collected_at: {type: "timestamp[us, tz=UTC]", nullable: false}
+
+  trade_calendar:
+    primary_key: [exchange, trade_date]
+    fields:
+      exchange: {type: string, nullable: false, enum: [SH, SZ, BJ]}
+      trade_date: {type: date32, nullable: false}
+      is_open: {type: bool, nullable: false}
+      session_type: {type: string, nullable: false, enum: [normal, half_day, special, unknown]}
+      source: {type: string, nullable: false}
+      collected_at: {type: "timestamp[us, tz=UTC]", nullable: false}
+
+  stock_daily:
+    primary_key: [security_code, trade_date]
+    fields:
+      security_code: {type: string, nullable: false}
+      trade_date: {type: date32, nullable: false}
+      open: {type: "decimal128(20,8)", nullable: false, unit: CNY_per_share, adjusted: false}
+      high: {type: "decimal128(20,8)", nullable: false, unit: CNY_per_share, adjusted: false}
+      low: {type: "decimal128(20,8)", nullable: false, unit: CNY_per_share, adjusted: false}
+      close: {type: "decimal128(20,8)", nullable: false, unit: CNY_per_share, adjusted: false}
+      pre_close: {type: "decimal128(20,8)", nullable: true, unit: CNY_per_share}
+      volume: {type: int64, nullable: false, unit: share}
+      turnover: {type: "decimal128(24,4)", nullable: false, unit: CNY}
+      turnover_rate: {type: "decimal128(18,10)", nullable: true, unit: fraction}
+      source: {type: string, nullable: false}
+      source_record_id: {type: string, nullable: true}
+      collected_at: {type: "timestamp[us, tz=UTC]", nullable: false}
+
+  corporate_actions:
+    primary_key: [action_id, revision_id]
+    fields:
+      action_id: {type: string, nullable: false}
+      revision_id: {type: string, nullable: false}
+      security_code: {type: string, nullable: false}
+      action_type: {type: string, nullable: false}
+      announcement_date: {type: date32, nullable: true}
+      announced_at: {type: "timestamp[us, tz=UTC]", nullable: true}
+      record_date: {type: date32, nullable: true}
+      ex_date: {type: date32, nullable: true}
+      pay_date: {type: date32, nullable: true}
+      cash_dividend_per_share: {type: "decimal128(20,8)", nullable: true, unit: CNY_per_share}
+      bonus_share_ratio: {type: "decimal128(18,10)", nullable: true, unit: fraction}
+      transfer_share_ratio: {type: "decimal128(18,10)", nullable: true, unit: fraction}
+      rights_issue_ratio: {type: "decimal128(18,10)", nullable: true, unit: fraction}
+      rights_issue_price: {type: "decimal128(20,8)", nullable: true, unit: CNY_per_share}
+      available_at: {type: "timestamp[us, tz=UTC]", nullable: true}
+      source: {type: string, nullable: false}
+      source_record_id: {type: string, nullable: true}
+      collected_at: {type: "timestamp[us, tz=UTC]", nullable: false}
+
+  security_events:
+    primary_key: [event_id, revision_id]
+    fields:
+      event_id: {type: string, nullable: false}
+      revision_id: {type: string, nullable: false}
+      security_code: {type: string, nullable: false}
+      event_type: {type: string, nullable: false}
+      event_subtype: {type: string, nullable: true}
+      announcement_date: {type: date32, nullable: true}
+      announced_at: {type: "timestamp[us, tz=UTC]", nullable: true}
+      effective_date: {type: date32, nullable: true}
+      end_date: {type: date32, nullable: true}
+      available_at: {type: "timestamp[us, tz=UTC]", nullable: true}
+      reason: {type: string, nullable: true}
+      source: {type: string, nullable: false}
+      source_record_id: {type: string, nullable: true}
+      source_url: {type: string, nullable: true}
+      collected_at: {type: "timestamp[us, tz=UTC]", nullable: false}
+
+  financial_statements:
+    primary_key: [security_code, report_period, statement_type, revision_id]
+    fields:
+      security_code: {type: string, nullable: false}
+      report_period: {type: date32, nullable: false}
+      statement_type: {type: string, nullable: false, enum: [income, balance, cashflow]}
+      announcement_date: {type: date32, nullable: false}
+      announced_at: {type: "timestamp[us, tz=UTC]", nullable: true}
+      available_at: {type: "timestamp[us, tz=UTC]", nullable: false}
+      revision_id: {type: string, nullable: false}
+      consolidation_scope: {type: string, nullable: true}
+      currency: {type: string, nullable: false, default: CNY}
+      source: {type: string, nullable: false}
+      source_record_id: {type: string, nullable: true}
+      collected_at: {type: "timestamp[us, tz=UTC]", nullable: false}
+
+  industry_members:
+    primary_key: [classification_system, member_code, valid_from]
+    fields:
+      classification_system: {type: string, nullable: false}
+      classification_version: {type: string, nullable: true}
+      industry_code: {type: string, nullable: false}
+      member_code: {type: string, nullable: false}
+      valid_from: {type: date32, nullable: false}
+      valid_to: {type: date32, nullable: true}
+      announcement_date: {type: date32, nullable: true}
+      source: {type: string, nullable: false}
+      source_record_id: {type: string, nullable: true}
+
+  shareholder_events:
+    primary_key: [event_id, revision_id]
+    fields:
+      event_id: {type: string, nullable: false}
+      revision_id: {type: string, nullable: false}
+      security_code: {type: string, nullable: false}
+      shareholder_name: {type: string, nullable: true}
+      shareholder_role: {type: string, nullable: true}
+      event_stage: {type: string, nullable: false, enum: [plan, progress, completed, cancelled]}
+      direction: {type: string, nullable: false, enum: [increase, decrease, unknown]}
+      announcement_date: {type: date32, nullable: true}
+      effective_date: {type: date32, nullable: true}
+      shares_qty: {type: int64, nullable: true, unit: share}
+      price_amount: {type: "decimal128(20,8)", nullable: true, unit: CNY_per_share}
+      amount: {type: "decimal128(24,4)", nullable: true, unit: CNY}
+      holding_ratio_before: {type: "decimal128(18,10)", nullable: true, unit: fraction}
+      holding_ratio_after: {type: "decimal128(18,10)", nullable: true, unit: fraction}
+      available_at: {type: "timestamp[us, tz=UTC]", nullable: true}
+      source: {type: string, nullable: false}
+      source_record_id: {type: string, nullable: true}
+      collected_at: {type: "timestamp[us, tz=UTC]", nullable: false}
