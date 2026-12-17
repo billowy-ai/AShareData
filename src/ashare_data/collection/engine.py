@@ -94,7 +94,7 @@ class CollectionEngine:
         # A run_id is the idempotency key. A completed run is returned without re-fetching.
         request_payload = self._request_payload(request)
         request_fingerprint = hashlib.sha256(
-            json.dumps(request_payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+            json.dumps(request_payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"), default=_json_default).encode("utf-8")
         ).hexdigest()
         for existing in self.catalog.list_manifests(raw_dataset):
             if existing["run_id"] == request.run_id:
@@ -134,7 +134,7 @@ class CollectionEngine:
                 "start_date": request.start_date.isoformat() if request.start_date else None,
                 "end_date": request.end_date.isoformat() if request.end_date else None,
                 "security_codes": list(request.security_codes),
-                **dict(request.parameters),
+                "user_parameters": dict(request.parameters),
                 "request_fingerprint": request_fingerprint,
             },
         )
@@ -196,8 +196,15 @@ class CollectionEngine:
                         encoded = json.dumps(record, ensure_ascii=False, sort_keys=True, separators=(",", ":"), default=_json_default)
                         stream.write(encoded + "\n")
                         count += 1
+                        security_code = record.get("security_code")
+                        if request.security_codes and security_code is not None and security_code not in request.security_codes:
+                            raise ValueError(f"collector returned out-of-scope security: {security_code}")
                         value = _date_value(record.get("trade_date") or record.get("effective_date"))
                         if value is not None:
+                            if request.start_date and value < request.start_date:
+                                raise ValueError(f"collector returned date before requested range: {value}")
+                            if request.end_date and value > request.end_date:
+                                raise ValueError(f"collector returned date after requested range: {value}")
                             observed_dates.append(value)
                     stream.flush()
                     os.fsync(stream.fileno())
