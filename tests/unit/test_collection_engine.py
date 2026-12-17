@@ -107,7 +107,7 @@ def test_run_id_cannot_be_reused_for_different_request(tmp_path):
 
 
 def test_collection_retries_transient_connection_failure(tmp_path, caplog):
-
+    caplog.set_level("INFO")
     collector = FakeCollector(fail_first=True)
     engine, catalog = _engine(tmp_path, collector, max_retries=1)
     result = engine.run(_request())
