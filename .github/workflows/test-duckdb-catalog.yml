@@ -1,0 +1,61 @@
+name: A1.5 DuckDB catalog tests
+
+on:
+  push:
+    branches:
+      - future
+    paths:
+      - ".github/workflows/test-duckdb-catalog.yml"
+      - "src/ashare_data/storage/duckdb.py"
+      - "src/ashare_data/storage/__init__.py"
+      - "tests/unit/test_duckdb_catalog.py"
+      - "requirements.txt"
+      - "requirements-dev.txt"
+      - "docs/duckdb-catalog.md"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: a1-duckdb-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  duckdb-tests:
+    name: DuckDB catalog unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-dev.txt
+
+      - name: Run DuckDB catalog tests
+        env:
+          PYTHONPATH: src
+        run: |
+          mkdir -p test-results
+          python -m pytest tests/unit/test_duckdb_catalog.py -q --junitxml=test-results/junit.xml
+
+      - name: Upload test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: a1-5-duckdb-test-report
+          path: test-results/junit.xml
+          if-no-files-found: warn
+          retention-days: 14
