@@ -77,7 +77,17 @@ class DuckDBCatalog:
             if parameters is None
             else self._connection.execute(sql, parameters)
         )
-        return cursor.fetch_arrow_table()
+        # DuckDB 2.x exposes to_arrow_table(); older releases expose the
+        # fetch_arrow_table() spelling. Support both API generations.
+        to_arrow_table = getattr(cursor, "to_arrow_table", None)
+        if callable(to_arrow_table):
+            return to_arrow_table()
+        fetch_arrow_table = getattr(cursor, "fetch_arrow_table", None)
+        if callable(fetch_arrow_table):
+            return fetch_arrow_table()
+        raise RuntimeError(
+            "Installed DuckDB version does not expose an Arrow result conversion API"
+        )
 
     def execute(
         self,
