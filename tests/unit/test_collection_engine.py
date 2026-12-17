@@ -106,13 +106,16 @@ def test_run_id_cannot_be_reused_for_different_request(tmp_path):
     catalog.close()
 
 
-def test_collection_retries_transient_connection_failure(tmp_path):
+def test_collection_retries_transient_connection_failure(tmp_path, caplog):
+
     collector = FakeCollector(fail_first=True)
     engine, catalog = _engine(tmp_path, collector, max_retries=1)
     result = engine.run(_request())
 
     assert result.row_count == 2
     assert collector.calls == 2
+    assert "collection_retry" in caplog.text
+    assert "collection_completed" in caplog.text
     catalog.close()
 
 
@@ -157,6 +160,13 @@ def test_collection_refuses_orphan_raw_file(tmp_path):
         engine.run(_request())
     assert collector.calls == 0
     catalog.close()
+
+
+def test_request_rejects_invalid_date_type_and_version_type():
+    with pytest.raises(TypeError, match="start_date"):
+        CollectionRequest("akshare", "stock_daily", "run-1", start_date="2026-12-18")
+    with pytest.raises(ValueError, match="dataset_version"):
+        CollectionRequest("akshare", "stock_daily", "run-1", dataset_version=None)
 
 
 def test_registry_rejects_duplicate_collector():
