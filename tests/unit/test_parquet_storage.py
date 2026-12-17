@@ -101,3 +101,9 @@ def test_polars_lazy_scan_reads_parquet(tmp_path: Path) -> None:
     assert isinstance(result, pl.DataFrame)
     assert result.height == 2
     assert result["security_code"].to_list() == ["600000.SH", "000001.SZ"]
+
+
+def test_storage_package_lazy_parquet_export():
+    from ashare_data.storage import read_parquet as exported_read_parquet
+
+    assert exported_read_parquet is read_parquet
