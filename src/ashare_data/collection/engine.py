@@ -93,9 +93,11 @@ class CollectionEngine:
         raw_dataset = f"raw_{request.dataset_name}"
 
         # A run_id is the idempotency key. A completed run is returned without re-fetching.
-        request_payload = self._request_payload(request)
+        request_payload = json.loads(json.dumps(
+            self._request_payload(request), ensure_ascii=False, sort_keys=True, default=_json_default
+        ))
         request_fingerprint = hashlib.sha256(
-            json.dumps(request_payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"), default=_json_default).encode("utf-8")
+            json.dumps(request_payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
         ).hexdigest()
         for existing in self.catalog.list_manifests(raw_dataset):
             if existing["run_id"] == request.run_id:
@@ -138,7 +140,7 @@ class CollectionEngine:
                 "start_date": request.start_date.isoformat() if request.start_date else None,
                 "end_date": request.end_date.isoformat() if request.end_date else None,
                 "security_codes": list(request.security_codes),
-                "user_parameters": dict(request.parameters),
+                "user_parameters": request_payload["parameters"],
                 "request_fingerprint": request_fingerprint,
             },
         )
