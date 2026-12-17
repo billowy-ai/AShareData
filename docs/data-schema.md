@@ -1,7 +1,6 @@
 # AShareData 数据 Schema 与数据字典规范
 
-- 版本：1.0.0-draft
-- 状态：待验收（规范文档与机器可读核心 Schema 已提交；自动化解析/契约测试待 A1.8）
+- 版本：1.0.0\n- 状态：已完成（Registry YAML 解析、结构校验、Arrow 映射与表契约测试通过）
 - 适用范围：AShareData 全部 RAW / NORMALIZED / DERIVED 数据集
 - 原则：明确业务语义、时间语义、单位、主键和来源；不因数据源字段相似而假设语义相同。
 
@@ -176,7 +175,7 @@ event_type 初始枚举：risk_warning_applied、risk_warning_changed、risk_war
 
 ## 10. 机器可读 Schema Registry
 
-核心数据集的声明式字段契约同步维护于 [`configs/schemas/registry.yaml`](../configs/schemas/registry.yaml)。该文件与本文使用相同的数据集命名、证券代码、时间语义和单位口径；它是 A1.4/A1.8 实现 Arrow Schema 与自动化契约校验的输入，不代表运行时校验器已经实现。若文档与 Registry 出现冲突，以修订后的文档和 Registry 同步提交为准，禁止只改其中一份。
+核心数据集的声明式字段契约同步维护于 [`configs/schemas/registry.yaml`](../configs/schemas/registry.yaml)。该文件与本文使用相同的数据集命名、证券代码、时间语义和单位口径；它由 `ashare_data.schema.registry` 在运行时加载和校验，并可通过 `arrow_schema_for()` 生成 PyArrow Schema、通过 `validate_table()` 检查表字段和类型。若文档与 Registry 出现冲突，以修订后的文档和 Registry 同步提交为准，禁止只改其中一份。
 
 ## 11. A1.2 验收标准
 
@@ -188,6 +187,6 @@ event_type 初始枚举：risk_warning_applied、risk_warning_changed、risk_war
 - [ ] 公司行为和财务修订采用追加版本，不覆盖历史。
 - [ ] 旧字段映射中不确定的日期/单位明确标记待核验。
 - [ ] Schema 文档与机器可读 registry 一致。
-- [ ] Registry YAML 解析/结构检查纳入 A1.8 自动化测试。
+- [x] Registry YAML 解析/结构检查、Arrow 类型映射和表契约检查通过专项自动化测试。
 
 本规范是 Schema 设计基线。实际来源字段映射和接口可用性仍需后续小样本验证；不声称尚未实测的数据源已满足字段要求。
