@@ -135,6 +135,18 @@ def test_request_rejects_invalid_scope_and_duplicate_codes():
         CollectionRequest("akshare", "stock_daily", "run-1", security_codes=("600000",))
 
 
+@pytest.mark.parametrize("record", [
+    {"security_code": "000001.SZ", "trade_date": date(2026, 12, 17), "close": 1.0},
+    {"security_code": "600000.SH", "trade_date": date(2026, 12, 19), "close": 1.0},
+])
+def test_collection_rejects_records_outside_requested_scope(tmp_path, record):
+    collector = FakeCollector(records=[record])
+    engine, catalog = _engine(tmp_path, collector)
+    with pytest.raises(ValueError, match="out-of-scope|after requested range"):
+        engine.run(_request())
+    catalog.close()
+
+
 def test_registry_rejects_duplicate_collector():
     collector = FakeCollector()
     registry = CollectorRegistry()
