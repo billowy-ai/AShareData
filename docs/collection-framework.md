@@ -8,7 +8,7 @@ A1.7 提供可复用的 Python 采集执行层。每个数据源/数据集只实
 
 ## Collector 契约
 
-- `BaseCollector.collect(request)`：返回 source-native 字典记录的可迭代对象。
+- `BaseCollector.collect(request)`：返回 source-native Mapping 记录的可迭代对象。
 - `CollectorRegistry`：按 `(source_id, dataset_name)` 唯一注册和解析 Collector，禁止重复注册。
 - `CollectionRequest`：明确来源、数据集、唯一 run_id、起止日期、证券范围、参数和数据版本。
 - 日期范围为闭区间；证券代码必须携带 SH/SZ/BJ 后缀。
