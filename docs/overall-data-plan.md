@@ -260,7 +260,7 @@ AShareData 是数据资产和生产层；AShare 通过稳定的 Python API 消�
 | 项目 | 状态 | 说明 |
 |---|---|---|
 | 总体数据建设计划 | 已完成 | 本文已写入 future 分支 |
-| A 阶段数据基础设施 | 进行中 | A1.1–A1.7 已完成；A1.8–A1.9 未开始 |
+| A 阶段数据基础设施 | 进行中 | A1.1–A1.7 已完成；A1.8 进行中；A1.9 未开始 |
 | B 阶段基础证券与行情 | 未开始 | 需先完成基础设施和接口盘点 |
 | C 阶段公司行为与风险事件 | 未开始 | 现有部分 ST/生命周期资产需审计，不代表模块完成 |
 | D 阶段财务与市场结构 | 未开始 | 尚待 Schema 和来源验证 |
@@ -281,7 +281,7 @@ AShareData 是数据资产和生产层；AShare 通过稳定的 Python API 消�
 | A1.5 | 接入 DuckDB 并实现 Parquet 查询 | `src/ashare_data/storage/duckdb.py`、单元测试、查询说明 | 单文件/多文件及 Hive 分区 Parquet 查询通过 GitHub Actions；参数绑定和 Arrow 结果转换通过测试 | 已完成 |
 | A1.6 | 建立数据源登记、manifest、版本和血缘 | source registry、Manifest API、DuckDB metadata catalog、lineage | 来源可登记；Manifest 可校验和追溯文件；版本及父子血缘可查询；专项测试通过 | 已完成 |
 | A1.7 | 建立统一 Python 采集执行框架 | Collector 契约、注册表、CollectionEngine、JSONL RAW 归档、Manifest/Catalog 自动登记、结构化日志 | 有界请求、证券/日期范围检查、有限重试、run_id 幂等、失败不覆盖、专项 Actions 测试通过；真实来源适配器按 B/C/D/E 数据域逐步验收 | 已完成 |
-| A1.8 | 建立数据质量规则和测试框架 | validators、测试样例、质量报告 | 覆盖唯一性、空值、类型、范围、时间和来源检查 | 未开始 |
+| A1.8 | 建立数据质量规则和测试框架 | QualityValidator、quality rules、JSON 质量报告 | 覆盖 Schema、主键唯一性、空值、枚举、数值范围、日期范围、OHLC 关系；专项 Actions 通过 | 进行中 |
 | A1.9 | 建立轻量 CI 与手动数据任务策略 | workflow 文档/配置 | 不产生重复全量 CI；未经确认不启动大规模采集 | 未开始 |
 
 #### B 阶段：基础证券与行情
@@ -544,3 +544,17 @@ AShareData 是数据资产和生产层；AShare 通过稳定的 Python API 消�
 - **验收证据**：GitHub Actions [run 50125305154](https://github.com/billowy-ai/AShareData/actions/runs/50125305154) 成功，`11 passed in 0.67s`。
 - **文档**：`docs/collection-framework.md`。
 - **明确未完成**：TQCenter/AKShare/巨潮资讯/交易所真实 Collector、速率限制、并发任务队列、断点续采、PDF 原件归档和 NORMALIZED 标准化转换。真实来源能力必须在对应数据域通过小样本和有界采集验收，不能以 FakeCollector 测试替代。
+
+
+### 11.18 A1.8 数据质量规则与校验框架（开发中，2026-12-18）
+
+- **任务状态**：进行中；代码与测试已提交，等待专项 GitHub Actions 验收。
+- **实现**：`src/ashare_data/quality/validator.py` 提供 Arrow Table / Parquet 校验、逐项 QualityCheck 和 QualityReport；报告写入采用临时文件和硬链接原子发布，禁止不同内容覆盖同一 dataset/run_id。
+- **规则配置**：新增 `configs/quality/rules.yaml`，目前为 stock_daily、index_daily、trade_calendar、security_master 配置非空、日期、数值范围和 OHLC 规则。
+- **Schema 集成**：复用唯一 `configs/schemas/registry.yaml`，不重复定义字段、类型、主键和枚举。
+- **检查范围**：Schema/Arrow 类型/非空/枚举、主键唯一性、非空数据集、数值上下界、指定日期范围、OHLC 高低价及开收盘价关系；错误物理类型不会使质量校验器意外崩溃。
+- **测试**：新增 `tests/unit/test_quality_validator.py`，覆盖正常行情、主键重复、数值异常、OHLC 错误、日期越界、空数据集、Parquet 读取、报告不可覆盖和物理类型错误。
+- **目录**：`configs/storage-layout.yaml` 增加 `configs/quality`。
+- **文档/CI**：`docs/quality-validation.md`；新增 `.github/workflows/test-quality-validator.yml`，只安装 pytest、PyArrow、PyYAML 并运行 A1.8 专项测试。
+- **验收证据**：等待本轮专项 Actions 结果；当前不得标记完成。
+- **未完成范围**：跨交易日历缺失检测、跨源行情偏差、覆盖率基线、公司行为/复权一致性、PIT 泄漏、事件证据完整性，以及全市场真实数据质量验收。
