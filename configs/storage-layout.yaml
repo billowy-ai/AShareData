@@ -4,6 +4,7 @@ directories:
   - configs/sources
   - configs/schemas
   - configs/collection
+  - configs/quality
   - data/raw/tqcenter
   - data/raw/akshare
   - data/raw/cninfo
