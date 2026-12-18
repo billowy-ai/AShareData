@@ -335,3 +335,17 @@ Status distinction: adapter implementation and mocked tests are present. Real li
 - Schema/layout CI Run [50234233586](https://github.com/billowy-ai/AShareData/actions/runs/50234233586) 通过：**25 passed in 0.37s**。升级版本时首次发现测试仍固定断言 1.0.0，已同步更新为 1.1.0 后通过。
 - 同批次元数据注册、采集框架和既有安全主数据相关 CI 也通过：Runs [50233952899](https://github.com/billowy-ai/AShareData/actions/runs/50233952899)、[50233952905](https://github.com/billowy-ai/AShareData/actions/runs/50233952905)、[50234119572](https://github.com/billowy-ai/AShareData/actions/runs/50234119572)。
 - 以上均为代码/测试验证；没有触发全市场采集。真实 AKShare 26 条样本仍需重新运行逐行质量审计，BaoStock 仍需单证券小样本对照，TQCenter 仍需 Windows 本机核验。
+
+
+## D04 TQCenter Type=1 标准化与三源复权防重（2026-12-18）
+
+- 根据 TQCenter `get_divid_factors` 字段说明补齐 Type=1 映射：`Bonus` 每 10 股现金分红 /10；`ShareBonus` 每 10 股合计送转数 /10，写入独立的 `share_bonus_ratio`，不擅自拆成送股/转增；`Allotment` 每 10 股配股数 /10；`AllotPrice` 作为 CNY/share 配股价。
+- Type=11（扩缩股）和 Type=15（重新调整）尚未取得足以定义统一经济含义的规则，仍完整保存 RAW，不进入普通公司行为 NORMALIZED 层。
+- Schema Registry 升级到 **1.2.0**，新增 `share_bonus_ratio`，单位为 share/share。复权公式将其纳入新增股份总比例，避免丢失 TQCenter 未区分送股/转增的合计口径。
+- `publish_corporate_action_batch()` 对 TQCenter 支持部分标准化：Type=1 写入 NORMALIZED，Type=11/15 只留 RAW；Manifest 参数记录 mapping_version 和 raw/normalized 行数，并保留 RAW → NORMALIZED 父 Manifest 血缘。
+- 新增 Windows 本机脚本 `scripts/smoke_tqcenter_corporate_actions.py`：显式单证券+日期区间，打印 Type 分布和少量标准化数值，不写文件。GitHub Actions 不启动 TQCenter 客户端。
+- 更新 `scripts/smoke_corporate_actions.py`：AKShare/BaoStock 有界真实样本现在会执行实际 source mapping 和 canonical normalization，并打印最多 10 条标准化字段样本，不只验证原始字段形状。
+- 修正 CNINFO 质量审计：`报告时间` 是报告期标签（例如“2015年报”），不再误当成日期解析；真实日期字段若出现 1970 年等不可能的 A 股事件日期则标记为异常。
+- 复权计算增加跨源防重保护：同一证券/除权日混入多个来源时默认拒绝计算，可显式指定单一 source；新增 `compare_corporate_action_sources()` 输出 matched、partial_match、conflict、ambiguous 等对账状态，不自动合并冲突记录。
+- 专项 CI Run [50235076740](https://github.com/billowy-ai/AShareData/actions/runs/50235076740) 在 `future` 分支通过：**71 passed in 2.53s**。覆盖公司行为映射/复权、RAW 与 NORMALIZED 发布、Manifest/Catalog、schema 1.2.0、quality、storage layout、CNINFO 审计和 TQCenter 类型处理。
+- 真实数据边界仍需明确：AKShare 600000.SH 已有 26 条历史接口返回，但旧 smoke 未执行新映射审计；BaoStock 真实小样本尚未复核；TQCenter Type=1 规则已有文档依据但尚未在 Windows 本机执行新 smoke。CI 全部是 mock/结构测试，不做全市场采集。
