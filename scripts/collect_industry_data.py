@@ -155,7 +155,7 @@ def main():
             registry_path=ROOT / "configs/sources/registry.yaml",
             raw_root=raw_root, manifest_root=manifest_root, catalog=catalog,
             collectors=registry, code_version=args.code_version,
-            schema_registry_version="1.6.0", max_retries=0,
+            schema_registry_version="1.7.0", max_retries=0,
         )
         raw_result = engine.run(request)
         raw_rows = [
