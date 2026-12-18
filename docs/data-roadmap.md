@@ -801,3 +801,24 @@ Still open:
 - Add industry history coverage and membership PIT reports after provider history capability is established.
 
 See [industry data guide](industry-data.md). This is a code foundation milestone, not a real-data acceptance.
+
+
+## D1.7 行业历史成分与 PIT 基础（2026-12-19）
+
+已实现代码基础：
+- 新增 `industry_member_snapshots` NORMALIZED Schema，主键隔离分类体系、分类版本、行业、证券、快照日期和来源。
+- 重构 `industry_members` 为来源明确生效日期的有效区间表，采用左闭右开 `[valid_from, valid_to)`，复合主键包含分类体系/版本、行业、证券、生效起始日和来源。
+- 新增 DERIVED `industry_membership_observations`，明确标记 `snapshot_only`，不将两次观测差异推断为精确生效日期。
+- 新增 AKShare 当前行业成分快照适配器（`stock_board_industry_cons_em`）及 TQCenter 注入式采集器；采集要求显式快照日期、行业代码和最大行数。
+- 新增有效区间标准化、快照观察记录归并、按分类体系/版本/行业/日期查询 PIT 的 helper；支持 knowledge cutoff，过滤当时尚不可用的信息。
+- 重叠有效区间会明确报歧义，不静默选择来源。
+- 新增 Schema/quality rules 和单元测试，覆盖版本隔离、快照不能冒充有效日期、PIT knowledge cutoff、重复和区间边界。
+- 更新真实验收台账 RT-085/RT-086；真实数据状态仍为未验证。
+
+未完成：
+- 将行业成分快照 collector 接入完整本地 RAW JSONL → NORMALIZED Parquet → Manifest → DuckDB Catalog 发布 CLI。
+- 基于多个完整快照建立可靠的观测变化报告，并验证快照完整性与来源一致性。
+- BaoStock 行业归属能力核实；TQCenter Windows 原生接口验证。
+- 真实历史有效期证据、覆盖率和 PIT L3/L4 验收。
+
+本阶段离线 CI 通过前不得标记 D1.7 完成。自动 CI 仅在本批代码与文档集中完成后更新一次 `.github/ci/batch-ready`。
