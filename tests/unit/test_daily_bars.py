@@ -216,7 +216,7 @@ def test_raw_daily_bars_collector_preserves_source_fields_and_adds_scope_identit
         "收盘": "10.5", "成交量": "12", "成交额": "12345",
     }
     collector = RawDailyBarsCollector(
-        "akshare", lambda *_: [dict(source_row], date_marker="untouched"),
+        "akshare", lambda *_: [dict(source_row, date_marker="untouched")],
         date_column="日期",
     )
     rows = list(collector.collect(request("akshare")))
