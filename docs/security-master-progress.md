@@ -110,3 +110,14 @@ data is committed to the repository.
 - No full-market endpoint, symbol-list expansion, multi-code loop, or bulk
   historical range is permitted in this workflow. Ordinary unit CI remains
   mocked/offline.
+
+
+## Repository-wide CI boundary clarification
+
+The policy in [data-source-integration-policy.md](data-source-integration-policy.md)
+is authoritative for **all data sources and all data domains**, not just the
+security-master adapters. GitHub Actions may run bounded live integration
+checks, but must never perform full-market, full-history, or bulk collection.
+Full data acquisition is intended to run locally after the adapters and data
+pipeline are ready. A successful one-symbol test validates only that specific
+endpoint and sample scope.
