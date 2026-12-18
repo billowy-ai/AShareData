@@ -19,6 +19,59 @@ def _contains_sensitive_key(value: Any) -> bool:
     return False
 
 
+def _require_independent_references(test_id: str, evidence: dict[str, Any]) -> None:
+    references = evidence.get("independent_references")
+    if not isinstance(references, list) or not references:
+        raise ValueError(f"{test_id} L2 result requires independent_references")
+    for item in references:
+        if not isinstance(item, dict) or not all(
+            isinstance(item.get(key), str) and item[key].strip()
+            for key in ("source", "reference", "method", "checked_at")
+        ):
+            raise ValueError(f"{test_id} independent reference requires source/reference/method/checked_at")
+        try:
+            checked_at = datetime.fromisoformat(item["checked_at"])
+        except ValueError as exc:
+            raise ValueError(f"{test_id} independent reference checked_at must be ISO-8601") from exc
+        if checked_at.tzinfo is None or checked_at.utcoffset() is None:
+            raise ValueError(f"{test_id} independent reference checked_at must include timezone")
+        count = item.get("sample_count")
+        if isinstance(count, bool) or not isinstance(count, int) or count <= 0:
+            raise ValueError(f"{test_id} independent reference sample_count must be positive")
+
+
+def _require_coverage_evidence(test_id: str, evidence: dict[str, Any]) -> None:
+    coverage = evidence.get("coverage")
+    if not isinstance(coverage, dict):
+        raise ValueError(f"{test_id} L3 result requires coverage evidence")
+    expected, observed = coverage.get("expected_count"), coverage.get("observed_count")
+    if (isinstance(expected, bool) or not isinstance(expected, int) or expected <= 0 or
+            isinstance(observed, bool) or not isinstance(observed, int) or
+            not 0 <= observed <= expected):
+        raise ValueError(f"{test_id} L3 coverage counts are invalid")
+    if not all(isinstance(coverage.get(key), str) and coverage[key].strip()
+               for key in ("denominator_reference", "numerator_reference", "measured_at")):
+        raise ValueError(f"{test_id} L3 coverage requires denominator/numerator references and measured_at")
+    try:
+        measured_at = datetime.fromisoformat(coverage["measured_at"])
+    except ValueError as exc:
+        raise ValueError(f"{test_id} L3 measured_at must be ISO-8601") from exc
+    if measured_at.tzinfo is None or measured_at.utcoffset() is None:
+        raise ValueError(f"{test_id} L3 measured_at must include timezone")
+
+
+def _require_business_checks(test_id: str, evidence: dict[str, Any]) -> None:
+    checks = evidence.get("business_checks")
+    if not isinstance(checks, list) or not checks:
+        raise ValueError(f"{test_id} L4 result requires business_checks")
+    for check in checks:
+        if not isinstance(check, dict) or not all(
+            isinstance(check.get(key), str) and check[key].strip()
+            for key in ("check_id", "result", "reference", "ruleset_version")
+        ):
+            raise ValueError(f"{test_id} L4 business check requires check_id/result/reference/ruleset_version")
+
+
 def register_validation_evidence(
     catalog: Any, payload: dict[str, Any], ledger: dict[str, Any],
 ) -> dict[str, int]:
@@ -59,6 +112,12 @@ def register_validation_evidence(
         if (not isinstance(evidence, dict) or not evidence.get("report") or
                 not any(evidence.get(key) for key in ("raw", "manifest_id", "run_id"))):
             raise ValueError(f"{test_id} requires report and raw/manifest_id/run_id references")
+        if levels.get("L2") in {"passed", "partial", "failed"}:
+            _require_independent_references(test_id, evidence)
+        if levels.get("L3") in {"passed", "partial", "failed"}:
+            _require_coverage_evidence(test_id, evidence)
+        if levels.get("L4") in {"passed", "partial", "failed"}:
+            _require_business_checks(test_id, evidence)
         if _contains_sensitive_key(record):
             raise ValueError(f"{test_id} evidence must not contain credential fields")
         provider, api = record.get("provider"), record.get("api")
