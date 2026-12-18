@@ -35,13 +35,15 @@ def _baostock_rows(result: Any, max_rows: int | None = None) -> list[dict[str, A
     return rows
 
 
-def fetch_baostock_dividend_year(code: str, year: int, *, year_type: str = "operate") -> list[dict[str, Any]]:
+def fetch_baostock_dividend_year(code: str, year: int, *, year_type: str = "operate",\n                                max_rows: int | None = None) -> list[dict[str, Any]]:
     """Local annual collection only: BaoStock's dividend endpoint has year granularity."""
     base, exchange = _code_parts(code)
     if not isinstance(year, int) or not 1990 <= year <= 2100:
         raise ValueError("year must be an integer between 1990 and 2100")
     if year_type not in {"report", "operate"}:
         raise ValueError("year_type must be report or operate")
+    if max_rows is not None and (isinstance(max_rows, bool) or not isinstance(max_rows, int) or max_rows <= 0):
+        raise ValueError("max_rows must be a positive integer")
     try:
         import baostock as bs
     except ImportError as exc:
@@ -51,18 +53,20 @@ def fetch_baostock_dividend_year(code: str, year: int, *, year_type: str = "oper
         raise RuntimeError(f"BaoStock login failed: {login.error_code} {login.error_msg}")
     try:
         result = bs.query_dividend_data(code=f"{exchange.lower()}.{base}", year=str(year), yearType=year_type)
-        return _baostock_rows(result)
+        return _baostock_rows(result, max_rows=max_rows)
     finally:
         bs.logout()
 
 
-def fetch_akshare_dividend_detail(code: str, ex_date: date, *, indicator: str = "分红") -> list[dict[str, Any]]:
+def fetch_akshare_dividend_detail(code: str, ex_date: date, *, indicator: str = "分红",\n                                 max_rows: int | None = None) -> list[dict[str, Any]]:
     """AKShare detail query for one security and one already-known ex-date."""
     base, exchange = _code_parts(code)
     if type(ex_date) is not date:
         raise TypeError("ex_date must be datetime.date")
     if indicator not in {"分红", "配股"}:
         raise ValueError("indicator must be 分红 or 配股")
+    if max_rows is not None and (isinstance(max_rows, bool) or not isinstance(max_rows, int) or max_rows <= 0):
+        raise ValueError("max_rows must be a positive integer")
     try:
         import akshare as ak
     except ImportError as exc:
@@ -73,9 +77,12 @@ def fetch_akshare_dividend_detail(code: str, ex_date: date, *, indicator: str = 
         raise RuntimeError(f"AKShare dividend detail failed: {type(exc).__name__}: {exc}") from exc
     if frame is None or getattr(frame, "empty", False):
         return []
+    records = frame.to_dict(orient="records")
+    if max_rows is not None and len(records) > max_rows:
+        raise ValueError(f"AKShare returned more than {max_rows} dividend rows")
     return [{"security_code": f"{base}.{exchange}", "requested_ex_date": ex_date.isoformat(),
              "indicator": indicator, "source_payload": row}
-            for row in frame.to_dict(orient="records")]
+            for row in records]
 
 
 
@@ -140,7 +147,8 @@ class BaoStockDividendYearCollector(BaseCollector):
         for code in request.security_codes:
             rows.extend({"security_code": code, **row} for row in fetch_baostock_dividend_year(
                 code, request.parameters.get("year"),
-                year_type=request.parameters.get("year_type", "operate")))
+                year_type=request.parameters.get("year_type", "operate"),
+                max_rows=request.parameters.get("max_rows")))
         return rows
 
 
@@ -173,7 +181,8 @@ class AKShareDividendDetailCollector(BaseCollector):
         rows = []
         for code in request.security_codes:
             rows.extend(fetch_akshare_dividend_detail(code, ex_date,
-                indicator=request.parameters.get("indicator", "分红")))
+                indicator=request.parameters.get("indicator", "分红"),
+                max_rows=request.parameters.get("max_rows")))
         return rows
 
 
