@@ -39,7 +39,7 @@ def reconcile_market_trade_calendar(source_records:Mapping[str,Iterable[Mapping[
                 current=observations.get(day)
                 if current is None: observations[day]={"is_open":True,"sources":{source}}
                 elif current["is_open"]: current["sources"].add(source)
-                else: warnings.append({"market":market.upper(),"trade_date":day,"warning":"supplementary_open_conflicts_with_primary_closed","primary_source":primary_source,"supplementary_source":source})
+                else: warnings.append({"market":market.upper(),"trade_date":day.isoformat(),"warning":"supplementary_open_conflicts_with_primary_closed","primary_source":primary_source,"supplementary_source":source})
     rows=[{"market":market.upper(),"trade_date":day,"is_open":v["is_open"],"source":"+ ".join(sorted(v["sources"])).replace("+ ","+"),"collected_at":collected_at.astimezone(timezone.utc)} for day,v in sorted(observations.items())]
     return rows,warnings
 def is_market_open(calendar_rows:Iterable[Mapping[str,Any]],market:str,trade_date:date)->bool|None:

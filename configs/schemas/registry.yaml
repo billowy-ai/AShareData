@@ -1,6 +1,6 @@
 schema_registry_version: "1.4.0"
 default_timezone: "UTC"
-date_semantics: "exchange_local_date"
+date_semantics: "market_local_date"
 interval_convention: "[valid_from, valid_to)"
 unknown_value: null
 naming: snake_case
@@ -14,6 +14,9 @@ identifiers:
   security_type:
     type: string
     enum: [stock, index, fund, bond, other, unknown]
+  market:
+    type: string
+    enum: [CN, HK, US]
 
 units:
   stock_price: "CNY/share"
@@ -26,7 +29,7 @@ units:
   adjustment_factor: "dimensionless"
 
 time_fields:
-  trade_date: "exchange_local_date"
+  trade_date: "market_local_date"
   announcement_date: "public_announcement_date"
   announced_at: "UTC_timestamp"
   effective_date: "business_effective_date"
