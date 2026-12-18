@@ -72,3 +72,27 @@ def test_noncanonical_security_code_rejected():
         reconcile_index_constituent_snapshots({
             "baostock": [row("baostock", "600000.XX", date(2026, 12, 18))],
         })
+
+def test_reconciliation_cli_reads_parquet_and_writes_json(tmp_path, monkeypatch):
+    import json
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+    import sys
+    from scripts.reconcile_index_constituent_snapshots import main
+
+    source = tmp_path / "baostock.parquet"
+    pq.write_table(pa.Table.from_pylist([{
+        "index_code": "000300.SH", "snapshot_date": date(2026, 12, 18),
+        "source_update_date": None, "security_code": "600000.SH",
+        "security_name": "浦发银行", "weight": Decimal("1.2"),
+        "weight_unit": "provider_native", "source": "baostock",
+    }]), source)
+    output = tmp_path / "report.json"
+    monkeypatch.setattr(sys, "argv", [
+        "reconcile_index_constituent_snapshots.py",
+        "--input", f"baostock={source}", "--output", str(output),
+    ])
+    main()
+    report = json.loads(output.read_text(encoding="utf-8"))
+    assert report["counts"]["single_source"] == 1
+    assert report["semantics"]["snapshot_date_is_effective_date"] is False
