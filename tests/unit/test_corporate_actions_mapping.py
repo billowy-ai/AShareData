@@ -11,6 +11,7 @@ from ashare_data.quality.validator import QualityValidator
 from ashare_data.corporate_actions_mapping import (
     normalize_corporate_action_source_rows,
     prepare_corporate_actions_raw_rows,
+    publish_corporate_action_batch,
     map_akshare_cninfo_dividend_row,
     map_akshare_cninfo_dividend_rows,
     map_baostock_dividend_row,
@@ -205,3 +206,65 @@ def test_tqcenter_is_retained_raw_but_not_falsely_mapped_as_action():
             "tqcenter", [{"security_code": "600000.SH", "source_payload": {"Date": "2025-06-10"}}],
             collected_at=NOW, start_date=date(2025, 1, 1), end_date=date(2025, 12, 31),
         )
+
+
+
+def test_batch_publisher_publishes_raw_and_normalized_with_manifest_lineage(tmp_path):
+    root = __import__("pathlib").Path(__file__).resolve().parents[2]
+    with MetadataCatalog(tmp_path / "catalog.duckdb") as catalog:
+        catalog.register_source_registry(
+            load_source_registry(root / "configs/sources/registry.yaml")
+        )
+        result = publish_corporate_action_batch(
+            "akshare",
+            [{
+                "security_code": "600000.SH",
+                "source_endpoint": "stock_dividend_cninfo",
+                "source_payload": {
+                    "实施方案公告日期": "2025-06-01",
+                    "除权日": "2025-06-10",
+                    "派息比例": 1.0,
+                },
+            }],
+            collected_at=NOW, start_date=date(2025, 1, 1),
+            end_date=date(2025, 12, 31), run_id="ca-batch",
+            data_root=str(tmp_path / "data"),
+            manifest_root=str(tmp_path / "manifests"), catalog=catalog,
+            schema_registry_path=str(root / "configs/schemas/registry.yaml"),
+            quality_rules_path=str(root / "configs/quality/rules.yaml"),
+            code_version="test",
+        )
+        assert result["status"] == "raw_and_normalized_published"
+        assert result["raw_manifest"].layer == "RAW"
+        assert result["normalized_manifest"].layer == "NORMALIZED"
+        assert result["normalized_manifest"].parent_manifest_ids == (
+            result["raw_manifest"].manifest_id,
+        )
+        assert result["raw_manifest_path"].exists()
+        assert result["normalized_manifest_path"].exists()
+
+
+def test_batch_publisher_keeps_unverified_tqcenter_in_raw_only(tmp_path):
+    root = __import__("pathlib").Path(__file__).resolve().parents[2]
+    with MetadataCatalog(tmp_path / "catalog.duckdb") as catalog:
+        catalog.register_source_registry(
+            load_source_registry(root / "configs/sources/registry.yaml")
+        )
+        result = publish_corporate_action_batch(
+            "tqcenter",
+            [{
+                "security_code": "600000.SH",
+                "source_payload": {"Date": "2025-06-10", "Type": 1, "Bonus": 5.0},
+            }],
+            collected_at=NOW, start_date=date(2025, 1, 1),
+            end_date=date(2025, 12, 31), run_id="tq-ca-batch",
+            data_root=str(tmp_path / "data"),
+            manifest_root=str(tmp_path / "manifests"), catalog=catalog,
+            schema_registry_path=str(root / "configs/schemas/registry.yaml"),
+            quality_rules_path=str(root / "configs/quality/rules.yaml"),
+            code_version="test",
+        )
+        assert result["status"] == "raw_only_unverified_source_semantics"
+        assert result["raw_manifest"].layer == "RAW"
+        assert result["normalized_manifest"] is None
+        assert result["raw_manifest_path"].exists()
