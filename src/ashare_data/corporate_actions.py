@@ -52,7 +52,11 @@ def normalize_corporate_actions(records: Iterable[Mapping[str, Any]], *, source:
             "bonus_share_listing_date": optional_date(raw.get("bonus_share_listing_date")),
             "revision_id": revision_id,
             "currency": raw.get("currency", "CNY"),
-            "source": source, "source_record_id": source_record_id,
+            "source": source,
+            "source_ids_json": raw.get("source_ids_json"),
+            "source_record_ids_json": raw.get("source_record_ids_json"),
+            "reconciliation_status": raw.get("reconciliation_status"),
+            "source_record_id": source_record_id,
             "collected_at": collected_at.astimezone(timezone.utc)}
         for field in ("cash_dividend_per_share","bonus_share_ratio","transfer_share_ratio","share_bonus_ratio","rights_issue_ratio","rights_issue_price"):
             # Unknown is null, never silently coerced to zero. Calculations treat
