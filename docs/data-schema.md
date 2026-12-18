@@ -204,10 +204,14 @@ RAW 数据集 `corporate_actions_raw` 以 raw_record_id 为主键，保存 secur
 | BaoStock | dividCashPsBeforeTax | cash_dividend_per_share | 已是每股税前现金分红，不缩放 |
 | BaoStock | dividStocksPs | bonus_share_ratio | 已是每股送股数，不缩放 |
 | BaoStock | dividReserveToStockPs | transfer_share_ratio | 已是每股转增数，不缩放 |
+| TQCenter Type=1 | Bonus | cash_dividend_per_share | 源值为每 10 股现金分红，除以 10 |
+| TQCenter Type=1 | ShareBonus | share_bonus_ratio | 源值为每 10 股合计送转股数，除以 10；不擅自拆分送股/转增 |
+| TQCenter Type=1 | Allotment | rights_issue_ratio | 源值为每 10 股配股数，除以 10 |
+| TQCenter Type=1 | AllotPrice | rights_issue_price | 配股价，CNY/share，不缩放 |
 
 AKShare 的“实施方案公告日期”映射 announcement_date 和 implementation_announcement_date；“股权登记日/除权日/派息日/股份到账日”分别映射 record_date/ex_date/pay_date/share_credit_date。BaoStock 的 dividPlanAnnounceDate、dividPlanDate、dividRegistDate、dividOperateDate、dividPayDate、dividStockMarketDate 分别映射 plan_announcement_date、implementation_announcement_date、record_date、ex_date、pay_date、bonus_share_listing_date；announcement_date 保持为 implementation_announcement_date 的通用兼容字段。BaoStock 的 dividCashPsAfterTax 不替代税前现金分红字段；dividCashStock 只作为 RAW 描述保留。
 
-TQCenter Type=1 的字段语义已有文档依据并映射到统一模型：Bonus/10 为每股现金分红，ShareBonus/10 为合计送转股比例，Allotment/10 为配股比例，AllotPrice 为配股价；Type=11 扩缩股和 Type=15 重新调整仍只保留 RAW，待独立规则核验。Type=1 的 Windows 实际返回值和数值仍需本机小样本核验。
+TQCenter Type=1 的字段语义已有文档依据并映射到统一模型（参考 [TQCenter 接口说明](https://cms.hxquant.com/?id=63) 与 [字段参考](https://github.com/nickliqian/tdxquant/blob/master/references/market-data.md)）：Bonus/10 为每股现金分红，ShareBonus/10 为合计送转股比例，Allotment/10 为配股比例，AllotPrice 为配股价；Type=11 扩缩股和 Type=15 重新调整仍只保留 RAW，待独立规则核验。Type=1 的 Windows 实际返回值和数值仍需本机小样本核验。
 
 每条标准化记录以源记录内容指纹生成 source_record_id/revision_id，保留来源修订；原始 source_payload 必须留在 RAW 层，不以标准化结果替代。空值保留 null。缺失 ex_date 的计划可入 NORMALIZED，但不得进入 adjustment_factors 计算。
 
