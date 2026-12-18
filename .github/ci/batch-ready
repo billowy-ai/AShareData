@@ -1,11 +1,12 @@
-batch_id: 2026-12-19-d1.7-industry-membership-pit
+batch_id: 2026-12-19-d1.7-industry-membership-pit-final
 branch: future
 scope:
   - industry member snapshot and effective-interval normalized schemas
   - taxonomy/version/source isolation and standardized security codes
   - bounded AKShare current constituent and injected TQCenter snapshot collectors
-  - local RAW-to-NORMALIZED Parquet/Manifest/DuckDB membership publication CLI
+  - local RAW-to-NORMALIZED Parquet/Manifest/DuckDB membership publication CLI with idempotency
   - snapshot observation intervals kept separate from business-effective intervals
   - PIT query with knowledge cutoff and overlapping-interval conflict rejection
   - schema, quality, regression tests and D1.7 documentation
-summary: "Consolidated offline D1.7 industry membership implementation and regression batch. No live provider requests, no Windows TQCenter access, no full-market or full-history collection."
+  - fix collector base/security normalizer imports found in initial batch run
+summary: "Final consolidated offline D1.7 membership implementation batch. Includes the import fix from initial CI feedback. No live provider requests, no Windows TQCenter access, no full-market or full-history collection."
