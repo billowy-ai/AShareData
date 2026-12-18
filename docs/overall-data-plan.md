@@ -750,3 +750,21 @@ python scripts/collect_index_daily.py --source akshare \
 - 后续统一保存来源快照和 `source_update_date`，不将请求日期直接当作生效日；历史区间需基于核实后的实际更新日期构建。
 
 - 指数多源对账拒绝所有来源均为空的输入，避免空报告被误判为无冲突通过。
+
+
+### B1.7 指数数据采集阶段验收状态（2026-12-18）
+
+| 子项 | 实现状态 | 验证状态 |
+|---|---|---|
+| 三源指数日线适配 | BaoStock、AKShare、TQCenter 已实现 | 首轮 fixture CI 通过；AKShare 最新接口和 TQ 原生路径后续改动待复测 |
+| 指数主数据 | 8 个重要指数配置、Schema、Parquet/Manifest/Catalog 发布脚本 | 新增测试待 CI |
+| 指数日线 RAW/NORMALIZED | RAW JSONL、Parquet、Manifest、DuckDB Catalog | 首轮 E2E CI 通过；幂等、注册表指纹和 TQ 原生路径待复测 |
+| 多源对账 | matched/mismatch/single_source/coverage_gap、DERIVED 血缘 | 首轮对账 CI 通过；全空输入拒绝待复测 |
+| 有界真实样本 | BaoStock 单指数、最多 10 个自然日 smoke 脚本已加入专项 workflow | 尚未执行成功；后续 workflow job 未分配 runner |
+| TQCenter Windows 实测 | 原生 `tq.get_market_data` 路径已实现 | 待本地 Windows 客户端验证 |
+| AKShare 指数在线实测 | 已切换最新 `index_zh_hist_em`，保留旧名兼容 | 待手动有界验证，不在 CI 自动重试 |
+| 历史指数成分 | TQCenter、BaoStock、AKShare 能力已盘点 | 适配器与快照 Schema 尚未开始 |
+
+**CI 说明：** 初版指数 RAW→Parquet 流水线 run [50308888153](https://github.com/billowy-ai/AShareData/actions/runs/50308888153) 通过；初版指数多源对账 run [50309200360](https://github.com/billowy-ai/AShareData/actions/runs/50309200360) 通过。之后新增 smoke、主数据发布、幂等和最新来源适配的工作流运行出现 job 无 runner 分配（`runner_id=0`、无执行 steps），属于 GitHub Actions runner 启动问题，不能据此判断代码测试失败，也不能宣称后续改动已通过 CI。
+
+本阶段没有执行全市场或全历史数据下载，也没有把 fixture 结果当成真实来源验收。
