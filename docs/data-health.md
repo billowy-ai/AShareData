@@ -276,3 +276,24 @@ PYTHONPATH=src python scripts/run_real_data_smoke.py \
 - Python 3.12 compileall 通过；完整测试 **379 passed、0 failed、3 warnings**。
 - Live Smoke skipped；没有请求 BaoStock 或 AKShare 公司行为真实接口。
 - RT-051/RT-052 仅证明单证券、单年度/单除权日、最大行数约束和 RAW 证据流程。公司行为经济字段映射尚未由本 Smoke runner 验收，L2-L4 保持 not_tested。
+
+
+## D3.5 ST/退市事件 Smoke 的来源阻断项
+
+当前没有足够依据开放 ST/停复牌/退市事件 Smoke：
+- AKShare 当前 ST 名单属于当前状态快照，不能证明历史实施/撤销日期。
+- BaoStock 行情中的 `isST` 是日频辅助标记，不等价于公告事件，也不能可靠区分完整的 ST/*ST 生命周期。
+- 交易所退市名单可辅助终止上市事件，但不覆盖 ST 实施、撤销和风险警示变更。
+- TQCenter 历史事件能力尚未完成 Windows 原生验证。
+
+因此暂不将上述快照或日频标记包装成历史事件。只有找到带公告日期/生效日期、可追溯来源的事件接口或公告证据链后，才增加 RT-060～RT-068 Smoke。
+
+## D3.6 L2-L4 独立验收证据门禁
+
+证据导入器进一步约束层级声明：
+- L2 的 passed/partial/failed 必须带独立来源 reference：来源、引用、比较方法、带时区核验时间和样本量。
+- L3 的 passed/partial/failed 必须带分子/分母计数、分母和分子证据引用、带时区测量时间；观测数不能超过分母。
+- L4 的 passed/partial/failed 必须带业务规则检查 ID、结果、证据引用和规则集版本。
+- 缺少对应证据时拒绝导入，不允许仅凭本地 Schema/quality 通过宣称 L2-L4 通过。
+- 即使证据导入成功，也只追加 Catalog 记录，不修改 RT Markdown 状态；人工审阅后才更新台账。
+
