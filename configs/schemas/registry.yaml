@@ -179,9 +179,13 @@ datasets:
       security_code: {type: string, nullable: false}
       action_type: {type: string, nullable: false}
       announcement_date: {type: date, nullable: true}
+      plan_announcement_date: {type: date, nullable: true}
+      implementation_announcement_date: {type: date, nullable: true}
       record_date: {type: date, nullable: true}
       ex_date: {type: date, nullable: true}
       pay_date: {type: date, nullable: true}
+      share_credit_date: {type: date, nullable: true}
+      bonus_share_listing_date: {type: date, nullable: true}
       cash_dividend_per_share: {type: decimal, unit: "CNY/share", nullable: true}
       bonus_share_ratio: {type: decimal, unit: fraction, nullable: true}
       transfer_share_ratio: {type: decimal, unit: fraction, nullable: true}
