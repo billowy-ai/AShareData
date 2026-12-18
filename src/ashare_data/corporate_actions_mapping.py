@@ -377,6 +377,43 @@ def reconcile_corporate_action_facts(
                               "observations": len(observations),
                               "sources": sorted(by_source)})
             continue
+        if len(by_source) > 1:
+            # A shared ex-date alone is not enough evidence to merge different
+            # provider events. Require at least one additional shared date or
+            # comparable economic component across all providers. Treat
+            # TQCenter's aggregate share_bonus as the same comparison concept
+            # as AKShare/BaoStock bonus + transfer ratios.
+            source_rows = [rows[0] for rows in by_source.values()]
+            shared_date_fields = (
+                "announcement_date", "record_date", "pay_date",
+                "plan_announcement_date", "implementation_announcement_date",
+                "share_credit_date", "bonus_share_listing_date",
+            )
+            has_shared_identity = any(
+                all(row.get(field) is not None for row in source_rows)
+                for field in shared_date_fields
+            )
+            cash_values = [row.get("cash_dividend_per_share") for row in source_rows]
+            has_shared_cash = all(value is not None for value in cash_values)
+            share_totals = []
+            for row in source_rows:
+                components = [
+                    row.get("bonus_share_ratio"), row.get("transfer_share_ratio"),
+                    row.get("share_bonus_ratio"),
+                ]
+                share_totals.append(
+                    sum((value for value in components if value is not None), Decimal("0"))
+                    if any(value is not None for value in components) else None
+                )
+            has_shared_shares = all(value is not None for value in share_totals)
+            rights_values = [row.get("rights_issue_ratio") for row in source_rows]
+            has_shared_rights = all(value is not None for value in rights_values)
+            if not (has_shared_identity or has_shared_cash or has_shared_shares or has_shared_rights):
+                conflicts.append({
+                    "business_key": key, "status": "insufficient_overlap",
+                    "observations": len(observations), "sources": sorted(by_source),
+                })
+                continue
         merged: dict[str, Any] = {
             "security_code": observations[0]["security_code"],
             "ex_date": optional_date(observations[0].get("ex_date")),

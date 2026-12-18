@@ -911,3 +911,17 @@ def test_load_previous_closes_from_parquet_uses_prior_trading_session(tmp_path):
     }])
     assert closes == {("600000.SH", date(2025, 6, 10)): Decimal("10.2")}
 
+def test_cross_source_same_ex_date_without_shared_identity_or_economics_is_quarantined():
+    ak = map_akshare_cninfo_dividend_row("600000.SH", {
+        "除权日": "2025-06-10", "派息比例": 2.5,
+    })
+    bs = map_baostock_dividend_row("600000.SH", {
+        "dividOperateDate": "2025-06-10", "dividStocksPs": "0.12",
+    })
+    ak["source"] = "akshare"
+    bs["source"] = "baostock"
+    result = reconcile_corporate_action_facts([ak, bs])
+    assert result["canonical_records"] == []
+    assert len(result["conflicts"]) == 1
+    assert result["conflicts"][0]["status"] == "insufficient_overlap"
+

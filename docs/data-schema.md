@@ -253,3 +253,5 @@ NORMALIZED `corporate_actions` is published as a complete current snapshot, not 
 - 首次正式入库从空 Catalog 和空 NORMALIZED 快照开始。之前测试运行产生的临时数据不迁移、不导入。
 
 本次 1.3.0 版本新增公司行为冲突隔离数据集 corporate_actions_quarantine；其数据只用于质量审计和人工复核，不进入复权计算。
+
+多源事件归并不能只依赖证券代码和除权日。若多个来源只有相同除权日、但没有可交叉确认的日期字段或经济字段，记录必须进入 insufficient_overlap 隔离，不能把现金分红与送转等不同事件错误拼成一条事实。TQCenter 合计送转比例与其他来源送股/转增比例之和可作为同一经济比较项。
