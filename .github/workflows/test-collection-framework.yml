@@ -7,7 +7,7 @@ on:
     paths:
       - ".github/workflows/test-collection-framework.yml"
       - "src/ashare_data/collection/engine.py"
-      - "src/ashare_data/collection/protocol.py"
+      - "src/ashare_data/collection/protocol.py"\n      - "src/ashare_data/collection/calendar.py"\n      - "src/ashare_data/collection/daily_bars.py"\n      - "src/ashare_data/calendar.py"\n      - "src/ashare_data/market_data.py"\n      - "src/ashare_data/dataset_pipeline.py"\n      - "scripts/collect_daily_bars.py"\n      - "tests/unit/test_calendar_adapter.py"\n      - "tests/unit/test_calendar_market_data.py"\n      - "tests/unit/test_daily_bars.py"\n      - "tests/unit/test_dataset_pipeline.py"\n      - "configs/schemas/registry.yaml"\n      - "configs/quality/rules.yaml"
       - "src/ashare_data/metadata/**"
       - "tests/unit/test_collection_engine.py"
       - "configs/sources/registry.yaml"
@@ -40,7 +40,7 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          python -m pip install "pytest>=8.0.0" "duckdb>=1.2.0" "PyYAML>=6.0.2"
+          python -m pip install -r requirements.txt\n          python -m pip install -r requirements-dev.txt
 
       - name: Run A1.7 collection tests
         env:
