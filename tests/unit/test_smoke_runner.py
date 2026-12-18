@@ -26,6 +26,13 @@ def test_calendar_smoke_writes_raw_normalized_report_and_rt_evidence(tmp_path):
         "L1": "passed", "L2": "not_tested", "L3": "not_tested", "L4": "not_tested"
     }
     assert evidence["evidence_records"][0]["test_id"] == "RT-008"
+    from ashare_data.metadata import MetadataCatalog
+    from ashare_data.real_data_validation import parse_real_data_validation_ledger
+    from ashare_data.validation_evidence import register_validation_evidence
+    ledger = parse_real_data_validation_ledger("| RT-008 | AKShare calendar | CN | L1-L2 | 未验证 |")
+    with MetadataCatalog(tmp_path / "evidence-catalog.duckdb") as catalog:
+        result = register_validation_evidence(catalog, evidence, ledger)
+        assert result["registered_evidence_count"] == 1
 
 
 def test_daily_bars_smoke_requires_one_security_and_is_bounded(tmp_path):
