@@ -42,10 +42,13 @@ def register_validation_evidence(
         if tested_at.tzinfo is None or tested_at.utcoffset() is None:
             raise ValueError(f"{test_id} tested_at must include a timezone")
         scope = record.get("scope")
-        if not isinstance(scope, dict) or not any(
-            key in scope for key in ("max_rows", "max_requests", "max_items")
-        ):
+        if not isinstance(scope, dict):
             raise ValueError(f"{test_id} requires an explicit bounded scope")
+        limits = [scope.get(key) for key in ("max_rows", "max_requests", "max_items")
+                  if key in scope]
+        if not limits or any(isinstance(value, bool) or not isinstance(value, int) or value <= 0
+                             for value in limits):
+            raise ValueError(f"{test_id} requires positive integer scope limits")
         levels = record.get("levels")
         if not isinstance(levels, dict) or not levels:
             raise ValueError(f"{test_id} requires level results")
