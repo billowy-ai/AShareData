@@ -876,3 +876,13 @@ See [industry data guide](industry-data.md). This is a code foundation milestone
 - 运行历史仅覆盖通过 CollectionEngine 执行的任务；未接入 CollectionEngine 的专用 CLI/外部运行仍不会被虚构为有历史记录。
 - 集中回归 CI [Run #12](https://github.com/billowy-ai/AShareData/actions/runs/50351386686) 通过：Python 3.12 compileall 成功，完整测试 **327 passed、0 failed、3 warnings**；真实 Smoke skipped。
 - 本阶段不触发真实数据请求；RT-001–RT-114 状态不变。
+
+
+### D1.9 集中回归最终结果（2026-12-19）
+
+- 首轮健康度基础回归 [Run #11](https://github.com/billowy-ai/AShareData/actions/runs/50350658918)：**324 passed，0 failed，3 warnings**。
+- 运行历史与来源可靠性回归 [Run #12](https://github.com/billowy-ai/AShareData/actions/runs/50351386686)：**327 passed，0 failed，3 warnings**。
+- 全局评分治理回归 [Run #13](https://github.com/billowy-ai/AShareData/actions/runs/50351705186)：**328 passed，0 failed，3 warnings**。
+- 小样本可靠性保护回归 [Run #14](https://github.com/billowy-ai/AShareData/actions/runs/50352025904)：**329 passed，0 failed，3 warnings**。
+- 所有批次 Python 3.12 compileall 均通过；真实数据 Smoke 均 skipped，没有请求 AKShare/BaoStock，没有启动 TQCenter Windows 客户端，没有全市场或全历史采集。
+- D1.9 元数据健康度基础与 CollectionEngine 来源运行可靠性离线实现完成。真实数据健康验收仍未完成；RT-001–RT-114 状态不变。
