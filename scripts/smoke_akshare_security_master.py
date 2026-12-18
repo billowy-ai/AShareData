@@ -26,7 +26,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def main() -> None:
     parser = argparse.ArgumentParser(description="Fetch exactly one security record.")
     parser.add_argument("--security-code", required=True, help="One explicit code, e.g. 600000.SH")
-    parser.add_argument("--source", choices=("akshare", "baostock"), default="akshare")
+    parser.add_argument("--source", choices=("akshare", "baostock"), default="baostock")
     args = parser.parse_args()
 
     code = args.security_code.strip().upper()
