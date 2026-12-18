@@ -210,3 +210,6 @@ AKShare 的“实施方案公告日期”映射 announcement_date 和 implementa
 TQCenter 当前适配结果仅保留供应商原始除权因子行。因尚未完成实际 Windows API 返回字段、因子方向、计算基准及单位核验，不将其伪装成公司行为分项，也不直接写入 corporate_actions。它后续应作为独立复权因子来源用于交叉校验，或在能够取得完整公司行为分项后再映射。
 
 每条标准化记录以源记录内容指纹生成 source_record_id/revision_id，保留来源修订；原始 source_payload 必须留在 RAW 层，不以标准化结果替代。空值保留 null。缺失 ex_date 的计划可入 NORMALIZED，但不得进入 adjustment_factors 计算。
+
+
+公司行为复权计算必须使用单一来源或先经过明确的跨源事件对账。当前 `calculate_adjustment_factors()` 在同一证券、同一除权日检测到多个来源时默认拒绝计算；调用方可显式指定 source 选用单一来源。此保护用于防止 AKShare 与 BaoStock 同一分红事件被相加两次。跨源一致性报告与自动事件合并尚未完成，不能把来源记录简单 union 后直接计算复权。
