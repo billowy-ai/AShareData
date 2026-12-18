@@ -447,3 +447,13 @@ Added `corporate_actions_pipeline.py` as the application-service abstraction (`C
 - The factor E2E fixture confirms the previous close is taken from 2025-06-09 (10.20), not the ex-date close on 2025-06-10 (9.95), and checks the calculated theoretical ex-price and factor.
 - Remaining hardening: add a dedicated repeated factor-publication test to define and verify derived-output idempotency; verify missing prior-close and invalid/conflicting event behavior; rerun the bounded live AKShare row audit and BaoStock sample mapping check when appropriate. These are distinct from the now-passing mock/fixture CI.
 - TQCenter CI acceptance uses injected deterministic responses through the full pipeline. Windows desktop execution remains optional and is not a blocker. GitHub Actions must remain limited to code tests and small, bounded live samples; no full-history or market-wide collection.
+
+### D04 复权因子幂等与安全边界验收（2026-12-18）
+
+- 在复权因子发布器中增加内容级幂等检查：同一 canonical corporate_actions 父快照已发布且计算结果未变化时，返回 `already_published`，不重复创建 DERIVED snapshot；不同 run_id 重试也保持幂等。
+- 增加缺少前一交易日收盘价的拒绝发布测试：即使行情目录中存在其他证券的 Parquet，目标证券缺少除权日前收盘价仍会报错，且不会创建 adjustment_factors Manifest。
+- 增加冲突公司行为安全测试：冲突进入 quarantine，不会覆盖 canonical 事实；复权因子只消费 latest canonical snapshot。
+- 修正缺前收测试夹具，明确区分“完全没有行情 Parquet”与“存在行情文件但目标证券没有前收”两种错误路径。
+- 最新专项 CI：commit `fcf60c11d04493d5f80890250201bdde06fd6927`，Run [50288101830](https://github.com/billowy-ai/AShareData/actions/runs/50288101830)，**96 passed in 9.53s**；本地正式采集 CLI 的 `py_compile` 与 `--help` 检查也通过。
+- 此次 CI 为 mock/fixture 与本地 CLI 验证，不代表已完成 AKShare/BaoStock 历史公司行为全量采集，也不代表 TQCenter Windows 客户端已做现场验证。GitHub Actions 仍只执行代码测试和有界接入测试。
+
