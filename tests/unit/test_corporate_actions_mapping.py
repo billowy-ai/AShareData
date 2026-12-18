@@ -665,8 +665,20 @@ def test_reconciled_publisher_writes_source_raw_and_one_normalized_dataset(tmp_p
         assert result["normalized_manifest"].row_count == 1
         assert result["normalized_manifest"].source_id is None
         assert len(result["normalized_manifest"].parent_manifest_ids) == 2
-        assert len(catalog.list_manifests("corporate_actions_raw")) == 2
+        assert len(catalog.list_manifests("corporate_actions_raw")) == 3
         assert len(catalog.list_manifests("corporate_actions")) == 1
+        normalized = catalog.list_manifests("corporate_actions")[0]
+        file_record = catalog.list_files(normalized["manifest_id"])[0]
+        import json
+        import pyarrow.parquet as pq
+        canonical_rows = pq.read_table(
+            tmp_path / "data" / file_record["file_path"]
+        ).to_pylist()
+        assert len(canonical_rows) == 1
+        assert set(json.loads(canonical_rows[0]["source_ids_json"])) == {
+            "akshare", "baostock", "tqcenter"
+        }
+        assert len(json.loads(canonical_rows[0]["source_record_ids_json"])) == 3
 
 
 def test_application_pipeline_abstraction_normalizes_a_multi_source_batch():
@@ -778,6 +790,14 @@ def test_pipeline_collect_and_publish_runs_all_sources_into_one_snapshot(tmp_pat
         def collect(self, security_codes, *, start_date, end_date, run_id):
             return [self.row]
 
+    from ashare_data.corporate_actions_pipeline import TQCenterCorporateActionAdapter
+
+    tq_adapter = TQCenterCorporateActionAdapter(
+        lambda code, start, end: [{
+            "Date": "2025-06-10", "Type": 1, "Bonus": "2.5",
+            "ShareBonus": "0", "Allotment": "0", "AllotPrice": "0",
+        }]
+    )
     adapters = {
         "akshare": Adapter("akshare", {
             "security_code": "600000.SH",
@@ -792,13 +812,14 @@ def test_pipeline_collect_and_publish_runs_all_sources_into_one_snapshot(tmp_pat
             "dividRegistDate": "2025-06-09", "dividOperateDate": "2025-06-10",
             "dividCashPsBeforeTax": "0.25",
         }),
+        "tqcenter": tq_adapter,
     }
     with MetadataCatalog(tmp_path / "catalog.duckdb") as catalog:
         catalog.register_source_registry(
             load_source_registry(root / "configs/sources/registry.yaml")
         )
         pipeline = CorporateActionReconciliationPipeline(
-            source_priority={"akshare": 1, "baostock": 2}
+            source_priority={"akshare": 1, "baostock": 2, "tqcenter": 3}
         )
         result = pipeline.collect_and_publish(
             adapters, ["600000.SH"], start_date=date(2025, 1, 1),
@@ -814,9 +835,9 @@ def test_pipeline_collect_and_publish_runs_all_sources_into_one_snapshot(tmp_pat
             },
         )
         assert result["status"] == "canonical_published"
-        assert result["collected_sources"] == ["akshare", "baostock"]
+        assert result["collected_sources"] == ["akshare", "baostock", "tqcenter"]
         assert result["security_count"] == 1
-        assert result["source_observation_count"] == 2
+        assert result["source_observation_count"] == 3
         assert result["canonical_event_count"] == 1
         assert result["normalized_manifest"].row_count == 1
         assert result["normalized_manifest"].source_id is None

@@ -63,3 +63,14 @@ python scripts/collect_corporate_actions.py \
 ```
 
 若本地已有对应 stock_daily Parquet，并希望同步生成复权因子，追加 `--publish-adjustment-factors`。Windows TQCenter 需额外传入 `--sources akshare,baostock,tqcenter --tqcenter-callable your_module:your_wrapper`。
+
+
+## TQCenter CI and acceptance policy (2026-12-18)
+
+TQCenter is validated as a data-flow adapter in this repository; Windows desktop execution is not a development or CI prerequisite.
+
+- Use injected deterministic mock/fixture callables to exercise provider-shaped rows. Do not launch, install, or connect to the Windows desktop application in GitHub Actions.
+- The required test path is adapter/collector -> source-scoped RAW -> canonical multi-source reconciliation -> quarantine for conflicts or unsupported types -> one source-neutral NORMALIZED Parquet snapshot -> manifests, DuckDB catalog and complete source lineage.
+- Test supported Type=1 normalization and unsupported Type preservation in RAW, plus date validation, ratio/unit mapping, duplicate handling, conflict isolation and idempotent re-runs.
+- A native Windows smoke may be added later when convenient, but it is optional and must not block development, CI, or acceptance.
+- The TQCenter callable injection remains a production integration seam; the mock fixture proves the application data path, not the availability of a particular installed desktop client.

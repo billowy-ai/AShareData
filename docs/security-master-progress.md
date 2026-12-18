@@ -424,3 +424,12 @@ Added `corporate_actions_pipeline.py` as the application-service abstraction (`C
 - Run [50244300013](https://github.com/billowy-ai/AShareData/actions/runs/50244300013) 成功：93 passed in 4.68s。
 - 复核并修复 Decimal 不同 scale（如 0.25 与 0.2500000000）被误判为来源冲突的问题；跨源数值按 Decimal 数值比较，日期按规范化日期比较。
 - 增量来源补充会合并 source_ids_json 和 source_record_ids_json，且仅当来源血缘或 canonical 事实变化时发布新快照；revision_id 仍只代表业务事实内容。
+
+
+## 2026-12-18 company-action acceptance clarification
+
+- TQCenter is not blocked on a Windows desktop environment. The current acceptance target is the injected adapter and its complete data flow using deterministic mock/fixture responses in CI: adapter -> RAW -> canonical reconciliation -> conflict quarantine (when applicable) -> NORMALIZED Parquet -> Manifest/Catalog and lineage.
+- CI must not start the Windows client, import a native desktop runtime, or require a Windows runner. A later native-client smoke is optional operational verification only, not a release gate.
+- The production collection CLI already invokes `CorporateActionReconciliationPipeline.collect_and_publish()`; the adjustment-factor publisher reads only the latest canonical `corporate_actions` snapshot and records its manifest as the DERIVED factor dataset parent.
+- The remaining acceptance work is a three-provider pipeline E2E fixture (AKShare + BaoStock + TQCenter) and one consolidated CI run after the documentation/test updates. The latest prior focused run is 93 passed in Run 50244300013; it predates this acceptance clarification.
+- Historical notes elsewhere in this file describing Windows verification as pending are historical status snapshots. They do not represent a current blocker or a required acceptance step.
