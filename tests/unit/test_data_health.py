@@ -105,3 +105,23 @@ def test_global_score_is_not_a_simple_average_across_unlike_datasets():
     report = analyze_data_health(EmptyCatalog())
     assert report["aggregate_score"] is None
     assert report["aggregate_score_status"] == "not_calculated"
+
+
+def test_small_failure_sample_is_warning_not_false_source_failure(tmp_path):
+    now = datetime.now(timezone.utc)
+    with MetadataCatalog(tmp_path / "small-sample.duckdb") as catalog:
+        catalog.register_source_registry({"sources": [
+            {"source_id": "tqcenter", "name": "TQ", "source_type": "desktop",
+             "status": "configured", "priority": 1, "domains": [], "notes": ""}
+        ]})
+        manifest = _manifest(layer="RAW")
+        catalog.register_manifest(manifest)
+        catalog.record_collection_attempt(
+            source_id="tqcenter", dataset_name="stock_daily", run_id="failed-once",
+            started_at=now - __import__("datetime").timedelta(minutes=2),
+            finished_at=now - __import__("datetime").timedelta(minutes=1),
+            status="failed", error_type="TimeoutError", error_message="sample failure",
+        )
+        report = analyze_data_health(catalog, as_of=now)
+    assert report["datasets"][0]["dimensions"]["reliability"]["status"] == "warning"
+    assert report["sources"][0]["runtime_reliability"] == 0.0
