@@ -409,3 +409,8 @@ Added `corporate_actions_pipeline.py` as the application-service abstraction (`C
 - Windows TQCenter 通过 module:attribute 方式注入真实客户端 wrapper；GitHub Actions 不启动桌面程序。
 - 该 CLI 不设证券数量或行数硬上限；大规模任务由本地调用者按证券批次执行。CI 继续使用小样本单测和显式 smoke。
 - adjustment_factors 发布接口可从本地 stock_daily Parquet 自动读取除权日前最近一个交易日收盘价；CLI 的 --publish-adjustment-factors 显式开启此步骤，缺少前收数据时拒绝发布。
+
+### 有界真实多源 E2E 验证
+
+- 新增手动触发的 Manual multi-source corporate-action E2E smoke：每次只允许一只证券，日期范围必须位于同一自然年，同时调用 AKShare 与 BaoStock，执行真实 RAW → 对账 → quarantine / canonical NORMALIZED → Manifest / Catalog 发布。
+- 所有输出仅写入 GitHub runner 临时目录，不提交、不上传真实数据文件；该流程不采集全市场数据。TQCenter 仍由 Windows 本机单独验证。
