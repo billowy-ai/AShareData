@@ -29,10 +29,10 @@ class CollectionRequest:
             raise ValueError("dataset_name must be snake_case")
         if not isinstance(self.run_id, str) or not _RUN_ID.fullmatch(self.run_id):
             raise ValueError("run_id must be 1-80 safe characters")
-        if self.start_date is not None and not isinstance(self.start_date, date):
-            raise TypeError("start_date must be a datetime.date")
-        if self.end_date is not None and not isinstance(self.end_date, date):
-            raise TypeError("end_date must be a datetime.date")
+        if self.start_date is not None and type(self.start_date) is not date:
+            raise TypeError("start_date must be a datetime.date value, not datetime")
+        if self.end_date is not None and type(self.end_date) is not date:
+            raise TypeError("end_date must be a datetime.date value, not datetime")
         if self.start_date and self.end_date and self.start_date > self.end_date:
             raise ValueError("start_date cannot be later than end_date")
         if len(set(self.security_codes)) != len(self.security_codes):
