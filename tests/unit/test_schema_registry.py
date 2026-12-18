@@ -106,3 +106,14 @@ def test_arrow_schema_maps_index_constituent_snapshot_contract():
     assert schema.field("source_update_date").nullable is True
     assert schema.field("weight").type == pa.decimal128(38, 10)
     assert schema.field("collected_at").type == pa.timestamp("us", tz="UTC")
+
+
+def test_arrow_schema_maps_concept_snapshot_contract():
+    schema = arrow_schema_for(load_registry(REGISTRY_PATH), "concept_member_snapshots")
+    assert schema.names == [
+        "taxonomy", "taxonomy_version", "concept_code", "member_code",
+        "snapshot_date", "source_update_date", "source", "source_record_id",
+        "available_at", "collected_at",
+    ]
+    assert schema.field("snapshot_date").type == pa.date32()
+    assert schema.field("available_at").type == pa.timestamp("us", tz="UTC")
