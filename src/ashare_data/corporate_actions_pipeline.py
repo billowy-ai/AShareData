@@ -23,6 +23,70 @@ class CorporateActionSourceAdapter(Protocol):
         ...
 
 
+class AKShareCorporateActionAdapter:
+    """AKShare CNINFO historical dividend adapter."""
+
+    source_id = "akshare"
+
+    def collect(self, security_codes, *, start_date, end_date, run_id):
+        from .collection.corporate_actions import AKShareDividendHistoryCollector
+        from .collection.protocol import CollectionRequest
+
+        request = CollectionRequest(
+            source_id=self.source_id, dataset_name="corporate_actions_raw",
+            run_id=run_id, security_codes=tuple(security_codes),
+        )
+        return AKShareDividendHistoryCollector().collect(request)
+
+
+class BaoStockCorporateActionAdapter:
+    """BaoStock annual dividend adapter; annual calls are an API constraint."""
+
+    source_id = "baostock"
+
+    def __init__(self, year_type: str = "operate"):
+        if year_type not in {"operate", "report"}:
+            raise ValueError("year_type must be operate or report")
+        self.year_type = year_type
+
+    def collect(self, security_codes, *, start_date, end_date, run_id):
+        from .collection.corporate_actions import BaoStockDividendYearCollector
+        from .collection.protocol import CollectionRequest
+
+        collector = BaoStockDividendYearCollector()
+        rows = []
+        for year in range(start_date.year, end_date.year + 1):
+            request = CollectionRequest(
+                source_id=self.source_id, dataset_name="corporate_actions_raw",
+                run_id=f"{run_id}-{year}", security_codes=tuple(security_codes),
+                parameters={"year": year, "year_type": self.year_type},
+            )
+            rows.extend(collector.collect(request))
+        return rows
+
+
+class TQCenterCorporateActionAdapter:
+    """Injected TQCenter Windows-client adapter; no desktop process is started here."""
+
+    source_id = "tqcenter"
+
+    def __init__(self, get_divid_factors):
+        if not callable(get_divid_factors):
+            raise TypeError("get_divid_factors must be callable")
+        self.get_divid_factors = get_divid_factors
+
+    def collect(self, security_codes, *, start_date, end_date, run_id):
+        from .collection.corporate_actions import TQCenterDividendCollector
+        from .collection.protocol import CollectionRequest
+
+        request = CollectionRequest(
+            source_id=self.source_id, dataset_name="corporate_actions_raw",
+            run_id=run_id, start_date=start_date, end_date=end_date,
+            security_codes=tuple(security_codes),
+        )
+        return TQCenterDividendCollector(self.get_divid_factors).collect(request)
+
+
 @dataclass(frozen=True)
 class CorporateActionBatch:
     """Immutable multi-provider input batch."""
