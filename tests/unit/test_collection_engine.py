@@ -175,3 +175,28 @@ def test_registry_rejects_duplicate_collector():
     registry.register(collector)
     with pytest.raises(ValueError, match="already registered"):
         registry.register(collector)
+
+
+
+def test_collection_attempt_history_measures_success_and_excludes_reuse(tmp_path):
+    collector = FakeCollector()
+    engine, catalog = _engine(tmp_path, collector)
+    first = engine.run(_request())
+    second = engine.run(_request())
+    assert second.reused is True
+    stats = {item["source_id"]: item for item in catalog.source_run_health()}
+    assert stats["akshare"]["measured_attempt_count"] == 1
+    assert stats["akshare"]["success_count"] == 1
+    assert stats["akshare"]["reused_count"] == 1
+    catalog.close()
+
+
+def test_failed_collection_is_recorded_for_source_health(tmp_path):
+    collector = FakeCollector(records=["invalid"])
+    engine, catalog = _engine(tmp_path, collector, max_retries=0)
+    with pytest.raises(TypeError):
+        engine.run(_request())
+    stats = {item["source_id"]: item for item in catalog.source_run_health()}
+    assert stats["akshare"]["measured_attempt_count"] == 1
+    assert stats["akshare"]["failure_count"] == 1
+    catalog.close()
