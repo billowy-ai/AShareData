@@ -899,8 +899,17 @@ def test_adjustment_factor_publisher_consumes_only_latest_canonical_snapshot(tmp
             quality_rules_path=str(root / "configs/quality/rules.yaml"),
             code_version="test",
         )
+        import pyarrow as pa
+        import pyarrow.parquet as pq
+        daily_dir = tmp_path / "data" / "normalized" / "market" / "stock_daily" / "year=2025"
+        daily_dir.mkdir(parents=True)
+        pq.write_table(pa.Table.from_pylist([
+            {"security_code": "600000.SH", "trade_date": date(2025, 6, 6), "close": 9.8},
+            {"security_code": "600000.SH", "trade_date": date(2025, 6, 9), "close": 10.2},
+            {"security_code": "600000.SH", "trade_date": date(2025, 6, 10), "close": 9.95},
+        ]), daily_dir / "part.parquet")
         result = publish_corporate_action_adjustment_factors(
-            {("600000.SH", date(2025, 6, 10)): Decimal("10")},
+            None,
             collected_at=NOW, run_id="factor-derived",
             data_root=str(tmp_path / "data"),
             manifest_root=str(tmp_path / "manifests"), catalog=catalog,
@@ -914,6 +923,18 @@ def test_adjustment_factor_publisher_consumes_only_latest_canonical_snapshot(tmp
         assert catalog.lineage(result["manifest"].manifest_id) == [
             canonical["normalized_manifest"].manifest_id
         ]
+        factor_files = catalog.list_files(result["manifest"].manifest_id)
+        assert len(factor_files) == 1
+        factor_rows = pq.read_table(
+            tmp_path / "data" / factor_files[0]["file_path"]
+        ).to_pylist()
+        assert len(factor_rows) == 1
+        assert factor_rows[0]["previous_close"] == Decimal("10.2000000000")
+        assert factor_rows[0]["theoretical_ex_price"] == Decimal("9.9500000000")
+        assert factor_rows[0]["adjustment_factor"] == (
+            Decimal("10.2") / Decimal("9.95")
+        ).quantize(Decimal("0.0000000001"))
+        assert factor_rows[0]["source_action_ids"]
 
 def test_load_previous_closes_from_parquet_uses_prior_trading_session(tmp_path):
     import pyarrow as pa
