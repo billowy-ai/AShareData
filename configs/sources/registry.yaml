@@ -20,7 +20,7 @@ sources:
     status: validated
     priority: 3
     domains: [security, lifecycle, market]
-    notes: One-symbol security-master endpoint and normalized publication validated; other domains remain unverified.
+    notes: One-symbol security-master endpoint and normalized publication validated. Daily-bars adapter and mocked API-call contract tests are implemented; live daily-bars endpoint remains unverified.
   - source_id: efinance
     name: efinance
     source_type: python_library

@@ -691,3 +691,11 @@ Added integration tests that publish a small trade-calendar sample into temporar
 - 结果：**51 passed in 1.17s**，其中新增 3 项日线适配器 mock/契约测试。
 - 该结果仅代表单元测试和 mock 验证。独立的日线真实接口 workflow 仅手动触发，尚未执行；因此 BaoStock 和 AKShare 日线接口都尚未标记为真实数据验证通过。
 - 单位口径：BaoStock 历史日线成交量为股、成交额为元；AKShare 东方财富历史日线成交量为手、成交额为元。该口径不可直接套用到其他 AKShare 实时行情接口。
+
+
+## 日线数据源调用层测试补强（2026-12-18）
+
+- 日期范围校验现在只接受纯 `date`，拒绝 `datetime`，避免时区和时分秒造成交易日边界歧义。
+- 在 collector 边界锁定各数据源单位：BaoStock = 股/元；AKShare 东方财富历史日线 = 手/元，不能被调用方静默覆盖。
+- 新增 provider API 调用契约测试：BaoStock 登录、请求参数、登出、证券代码不匹配及异常时登出；AKShare 股票代码、日期、不复权参数及最大返回行数；TQCenter 注入式映射。
+- 这些是确定性的 mock API 调用测试，不等同于真实网络接口验证。真实接口仍由单独的手动 smoke workflow 验证。

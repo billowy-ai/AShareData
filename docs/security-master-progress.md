@@ -219,3 +219,11 @@ Status distinction: adapter implementation and mocked tests are present. Real li
 - Result: **51 passed in 1.17s**, including three new daily-bars adapter contract tests.
 - This is unit/mock evidence only. The dedicated daily-bars live workflow is manual-dispatch only and has not yet been executed; therefore neither BaoStock nor AKShare daily-history endpoints are marked live-verified.
 - BaoStock daily-history mapping uses volume in shares and amount in CNY. AKShare Eastmoney historical mapping uses volume in lots and amount in CNY; this differs from other AKShare endpoints and must not be reused for spot snapshots.
+
+
+## Daily-bars provider-call contract tests (2026-12-18)
+
+- Tightened the live scope validator to accept plain exchange-local `date` values only (not `datetime`), preventing timezone/time-of-day ambiguity.
+- Enforced provider-specific unit contracts in the collector factory boundary: BaoStock = shares/CNY; AKShare Eastmoney history = lots/CNY. These units cannot be silently overridden for those providers.
+- Added API-call contract tests with stubbed provider modules: BaoStock login/query/logout lifecycle, exact daily/unadjusted arguments, wrong-security rejection and logout-on-error; AKShare symbol/date/adjust arguments and response-size cap; injected TQCenter mapping.
+- These are deterministic mocked provider-call tests, not live endpoint validation. The manual live smoke workflow remains the separate real-network check.
