@@ -259,3 +259,12 @@ PYTHONPATH=src python scripts/run_real_data_smoke.py \
 - Python 3.12 compileall 通过；完整测试 **375 passed、0 failed、3 warnings**。
 - Live Smoke skipped；没有请求 BaoStock 或 AKShare 的真实指数成分接口。
 - 离线测试确认 RT-038/RT-039 都输出 snapshot-only 语义；RT-039 不允许历史日期，首批执行器只开放 CSI 50（000016.SH）并限制 50～100 行。
+
+
+### D3.4 公司行为 Smoke 扩展（离线实现，待 CI）
+
+新增两个严格受限入口：
+- RT-051 BaoStock：单只证券、单个自然年度、year_type=operate/report、最大行数默认 10 且不超过 100。BaoStock 接口本身按年查询；执行器在 API 读取时就传入 max_rows，超限即停止。
+- RT-052 AKShare：单只证券、一个已知 ex_date、一个 indicator（分红/配股）、单次请求、最大行数默认 10 且不超过 100。
+
+不调用 AKShare 全历史 `stock_dividend_cninfo`，不遍历证券列表。当前仅保留 provider-native RAW；公司行为经济字段的统一映射属于 L2，必须独立核验后另行完成，因此 NORMALIZED 结果为空且 L2-L4 均为 not_tested。该阶段只证明接口请求和有界响应能力。
