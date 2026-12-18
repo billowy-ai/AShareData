@@ -169,7 +169,7 @@ def test_industry_collectors_enforce_request_contract():
                  "close": "c", "volume": "v", "turnover": "a"},
         volume_unit="share", turnover_unit="CNY",
     )
-    result = collector.collect(request)
+    result = list(collector.collect(request))
     assert result[0]["industry_code"] == "BK0475"
     assert result[0]["trade_date"] == "2026-12-02"
 
@@ -204,10 +204,9 @@ def test_industry_daily_collector_rejects_duplicate_codes_and_datetime_bounds():
     )
     with pytest.raises(ValueError, match="unique"):
         list(collector.collect(duplicate))
-    invalid_date = CollectionRequest(
-        source_id="tqcenter", dataset_name="industry_daily", run_id="industry-datetime",
-        start_date=datetime(2026, 12, 1), end_date=END,
-        parameters={"industry_codes": ["BK0475"]},
-    )
-    with pytest.raises(TypeError, match="pure date"):
-        list(collector.collect(invalid_date))
+    with pytest.raises(TypeError, match="start_date must be a datetime.date"):
+        CollectionRequest(
+            source_id="tqcenter", dataset_name="industry_daily", run_id="industry-datetime",
+            start_date=datetime(2026, 12, 1), end_date=END,
+            parameters={"industry_codes": ["BK0475"]},
+        )
