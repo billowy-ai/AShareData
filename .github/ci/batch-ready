@@ -1,13 +1,12 @@
-batch_id: 2026-12-19-d1.9-data-health-runtime-evidence
+batch_id: 2026-12-19-d1.9-data-health-score-governance
 branch: future
 scope:
   - metadata-only six-dimension data health assessment
-  - collection attempt history in DuckDB catalog
-  - CollectionEngine success/failure/reused attempt instrumentation
-  - rolling source reliability rates excluding idempotent reuse
-  - minimum sample thresholds for source reliability status
-  - manifest file registration completeness reconciliation
+  - collection attempt history and measured source reliability
+  - manifest declared versus registered file completeness reconciliation
   - dataset and dimension assessment coverage ratios
   - configurable freshness and reliability windows and dimension weights
-  - health report CLI, documentation and unit tests
-summary: "Consolidated D1.9 offline regression for metadata health and CollectionEngine run evidence. No Parquet payload scans, live provider requests, TQCenter Windows client, full-market or full-history collection. Real-data validation RT-001 through RT-114 remains unchanged.";
+  - critical findings and explicit no-global-average governance
+  - source and dataset score evidence with unknown-state preservation
+  - docs and regression tests
+summary: "Final D1.9 health-score governance regression. Do not average unlike datasets into a misleading global score; expose coverage and critical findings. Offline-only; no live provider requests, no Parquet scans, no TQCenter Windows client, no full-market or full-history collection. RT-001 through RT-114 unchanged.";
