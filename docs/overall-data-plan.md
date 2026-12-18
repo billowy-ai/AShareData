@@ -686,3 +686,5 @@ AShareData 是数据资产和生产层；AShare 通过稳定的 Python API 消�
 - 新增 `scripts/publish_index_master.py`，将受版本控制的 `configs/indexes/cn_important.yaml` 发布为 Parquet，并登记 Manifest、质量报告和 DuckDB Catalog。
 - 指数日线采集入口支持从注册表选择指数：默认 P0，支持 P1、ALL 或显式 `--index-codes`；注册表版本和名称映射写入采集 Manifest 参数。
 - 主数据清单与行情采集解耦；新增指数不需要修改采集器，只需更新并验证注册表。
+
+- 指数日线完整流水线支持 `run_id` 级幂等：同一请求重复执行复用 RAW 和 NORMALIZED Manifest，不重复访问来源；若请求参数不同或已发布文件哈希不一致则拒绝复用。

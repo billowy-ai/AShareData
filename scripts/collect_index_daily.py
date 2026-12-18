@@ -20,7 +20,7 @@ from ashare_data.collection.index_daily import (
 )
 from ashare_data.collection.protocol import CollectionRequest, CollectorRegistry
 from ashare_data.dataset_pipeline import build_dataset_table, publish_dataset
-from ashare_data.metadata import MetadataCatalog
+from ashare_data.metadata import MetadataCatalog, file_record, read_manifest
 from ashare_data.quality.validator import QualityValidator
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -176,6 +176,41 @@ def main() -> None:
             collectors=registry, code_version=args.code_version,
         )
         raw_result = engine.run(request)
+        existing = [item for item in catalog.list_manifests("index_daily") if item["run_id"] == args.run_id]
+        if existing:
+            if len(existing) != 1:
+                raise RuntimeError(f"multiple normalized index_daily manifests found for run_id={args.run_id}")
+            existing_manifest = read_manifest(existing[0]["manifest_path"])
+            expected_parameters = {
+                "index_codes":list(codes),
+                "requested_start_date":start.isoformat(),
+                "requested_end_date":end.isoformat(),
+                "index_registry_version":index_registry["index_registry_version"],
+                "max_rows":args.max_rows,
+            }
+            if existing_manifest.source_id != args.source or existing_manifest.parent_manifest_ids != (raw_result.manifest_id,):
+                raise ValueError("run_id already has an index_daily publication with different source or RAW lineage")
+            for key, value in expected_parameters.items():
+                if existing_manifest.parameters.get(key) != value:
+                    raise ValueError(f"run_id already has an index_daily publication with different {key}")
+            if existing_manifest.quality_status != "passed" or not raw_result.raw_file.is_file():
+                raise RuntimeError("existing index_daily publication or its RAW parent is incomplete")
+            for file in existing_manifest.files:
+                actual_path = data_root / file.path
+                if file_record(actual_path, root=data_root) != file:
+                    raise RuntimeError(f"existing index_daily publication file failed integrity check: {file.path}")
+            print(json.dumps({
+                "source":args.source, "index_count":len(codes),
+                "raw_row_count":raw_result.row_count, "normalized_row_count":existing_manifest.row_count,
+                "min_date":existing_manifest.min_date.isoformat() if existing_manifest.min_date else None,
+                "max_date":existing_manifest.max_date.isoformat() if existing_manifest.max_date else None,
+                "adjustment":"none", "quality_passed":True,
+                "raw_manifest_id":raw_result.manifest_id,
+                "normalized_manifest_id":existing_manifest.manifest_id,
+                "normalized_manifest_path":existing[0]["manifest_path"],
+                "catalog_path":str(catalog_path), "reused":True,
+            }, ensure_ascii=False, indent=2))
+            return
         raw_by_code: dict[str, list[dict[str, Any]]] = defaultdict(list)
         with raw_result.raw_file.open("r", encoding="utf-8") as stream:
             for line in stream:
@@ -232,7 +267,7 @@ def main() -> None:
         "adjustment":"none", "quality_passed":report.passed,
         "raw_manifest_id":raw_result.manifest_id,
         "normalized_manifest_id":manifest.manifest_id,
-        "normalized_manifest_path":str(manifest_path), "catalog_path":str(catalog_path),
+        "normalized_manifest_path":str(manifest_path), "catalog_path":str(catalog_path), "reused":False,
     }, ensure_ascii=False, indent=2))
     if not report.passed:
         raise SystemExit("quality validation failed")

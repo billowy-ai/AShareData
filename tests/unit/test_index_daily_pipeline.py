@@ -79,7 +79,19 @@ def test_collect_index_daily_cli_publishes_raw_normalized_manifest_and_catalog(t
     assert parquet_path.exists()
     rows = pq.read_table(parquet_path).to_pylist()
     assert {row["index_code"] for row in rows} == {"000001.SH","399001.SZ"}
-    assert all(row["adjustment"] if "adjustment" in row else True for row in rows)
+    assert result["reused"] is False
+    repeated = subprocess.run([
+        sys.executable, str(root / "scripts/collect_index_daily.py"),
+        "--source","tqcenter","--index-codes","000001.SH,399001.SZ",
+        "--start-date","2026-12-10","--end-date","2026-12-18",
+        "--run-id","index-pipeline-e2e","--data-root",str(tmp_path/"data"),
+        "--manifest-root",str(tmp_path/"manifests"),"--catalog-path",str(tmp_path/"catalog.duckdb"),
+        "--tqcenter-callable","fake_index_source:fetch",
+        "--tqcenter-columns",'{\"trade_date\":\"d\",\"open\":\"o\",\"high\":\"h\",\"low\":\"l\",\"close\":\"c\",\"volume\":\"v\",\"turnover\":\"a\"}',
+        "--tqcenter-volume-unit","share","--tqcenter-turnover-unit","CNY",
+    ], cwd=root, env={**__import__("os").environ,"PYTHONPATH":f"{root/'src'}:{tmp_path}"}, capture_output=True, text=True)
+    assert repeated.returncode == 0, repeated.stdout + repeated.stderr
+    assert json.loads(repeated.stdout)["reused"] is True
 
 
 def test_index_registry_selects_p0_by_default_and_all_priorities():
