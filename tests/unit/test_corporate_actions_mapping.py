@@ -1040,3 +1040,117 @@ def test_snapshot_enrichment_preserves_all_source_record_lineage(tmp_path):
         assert len(json.loads(row["source_record_ids_json"])) == 2
         assert row["reconciliation_status"] == "multi_source_confirmed"
 
+
+
+def test_adjustment_factor_publication_is_content_idempotent_across_run_ids(tmp_path):
+    from ashare_data.corporate_actions_mapping import publish_corporate_action_adjustment_factors
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    root = __import__("pathlib").Path(__file__).resolve().parents[2]
+    with MetadataCatalog(tmp_path / "catalog.duckdb") as catalog:
+        catalog.register_source_registry(load_source_registry(root / "configs/sources/registry.yaml"))
+        canonical = publish_reconciled_corporate_action_batch(
+            {"akshare": [{
+                "security_code": "600000.SH", "source_endpoint": "stock_dividend_cninfo",
+                "source_payload": {"实施方案公告日期": "2025-06-01", "除权日": "2025-06-10", "派息比例": 2.5},
+            }]},
+            collected_at=NOW, start_date=date(2025, 1, 1), end_date=date(2025, 12, 31),
+            run_id="factor-idempotent-input", data_root=str(tmp_path / "data"),
+            manifest_root=str(tmp_path / "manifests"), catalog=catalog,
+            schema_registry_path=str(root / "configs/schemas/registry.yaml"),
+            quality_rules_path=str(root / "configs/quality/rules.yaml"), code_version="test",
+        )
+        daily = tmp_path / "data/normalized/market/stock_daily/year=2025"
+        daily.mkdir(parents=True)
+        pq.write_table(pa.Table.from_pylist([
+            {"security_code": "600000.SH", "trade_date": date(2025, 6, 9), "close": 10.2},
+        ]), daily / "part.parquet")
+        kwargs = dict(
+            previous_closes=None, collected_at=NOW, data_root=str(tmp_path / "data"),
+            manifest_root=str(tmp_path / "manifests"), catalog=catalog,
+            schema_registry_path=str(root / "configs/schemas/registry.yaml"),
+            quality_rules_path=str(root / "configs/quality/rules.yaml"), code_version="test",
+        )
+        first = publish_corporate_action_adjustment_factors(run_id="factor-idempotent-one", **kwargs)
+        second = publish_corporate_action_adjustment_factors(run_id="factor-idempotent-retry", **kwargs)
+        assert first["status"] == "adjustment_factors_published"
+        assert second["status"] == "already_published"
+        assert second["parent_manifest_id"] == canonical["normalized_manifest"].manifest_id
+        assert second["existing_manifest_id"] == first["manifest"].manifest_id
+        assert len(catalog.list_manifests("adjustment_factors")) == 1
+
+
+def test_adjustment_factor_publisher_rejects_missing_previous_close_without_publishing(tmp_path):
+    from ashare_data.corporate_actions_mapping import publish_corporate_action_adjustment_factors
+
+    root = __import__("pathlib").Path(__file__).resolve().parents[2]
+    with MetadataCatalog(tmp_path / "catalog.duckdb") as catalog:
+        catalog.register_source_registry(load_source_registry(root / "configs/sources/registry.yaml"))
+        publish_reconciled_corporate_action_batch(
+            {"akshare": [{
+                "security_code": "600000.SH", "source_endpoint": "stock_dividend_cninfo",
+                "source_payload": {"实施方案公告日期": "2025-06-01", "除权日": "2025-06-10", "派息比例": 2.5},
+            }]},
+            collected_at=NOW, start_date=date(2025, 1, 1), end_date=date(2025, 12, 31),
+            run_id="factor-missing-close-input", data_root=str(tmp_path / "data"),
+            manifest_root=str(tmp_path / "manifests"), catalog=catalog,
+            schema_registry_path=str(root / "configs/schemas/registry.yaml"),
+            quality_rules_path=str(root / "configs/quality/rules.yaml"), code_version="test",
+        )
+        with pytest.raises(ValueError, match="previous trading close missing"):
+            publish_corporate_action_adjustment_factors(
+                None, collected_at=NOW, run_id="factor-no-close",
+                data_root=str(tmp_path / "data"), manifest_root=str(tmp_path / "manifests"),
+                catalog=catalog, schema_registry_path=str(root / "configs/schemas/registry.yaml"),
+                quality_rules_path=str(root / "configs/quality/rules.yaml"), code_version="test",
+            )
+        assert catalog.list_manifests("adjustment_factors") == []
+
+
+def test_conflicting_quarantined_action_does_not_change_published_adjustment_factor(tmp_path):
+    from ashare_data.corporate_actions_mapping import publish_corporate_action_adjustment_factors
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    root = __import__("pathlib").Path(__file__).resolve().parents[2]
+    with MetadataCatalog(tmp_path / "catalog.duckdb") as catalog:
+        catalog.register_source_registry(load_source_registry(root / "configs/sources/registry.yaml"))
+        options = {
+            "collected_at": NOW, "start_date": date(2025, 1, 1), "end_date": date(2025, 12, 31),
+            "data_root": str(tmp_path / "data"), "manifest_root": str(tmp_path / "manifests"),
+            "catalog": catalog, "schema_registry_path": str(root / "configs/schemas/registry.yaml"),
+            "quality_rules_path": str(root / "configs/quality/rules.yaml"), "code_version": "test",
+        }
+        canonical = publish_reconciled_corporate_action_batch(
+            {"akshare": [{
+                "security_code": "600000.SH", "source_endpoint": "stock_dividend_cninfo",
+                "source_payload": {"实施方案公告日期": "2025-06-01", "除权日": "2025-06-10", "派息比例": 2.5},
+            }]}, run_id="factor-conflict-canonical", **options,
+        )
+        conflict = publish_reconciled_corporate_action_batch(
+            {"baostock": [{
+                "security_code": "600000.SH", "dividPlanDate": "2025-06-01",
+                "dividOperateDate": "2025-06-10", "dividCashPsBeforeTax": "0.30",
+            }]}, run_id="factor-conflict-incoming", **options,
+        )
+        assert conflict["normalized_manifest"] is None
+        assert conflict["quarantined_conflict_count"] == 1
+        daily = tmp_path / "data/normalized/market/stock_daily/year=2025"
+        daily.mkdir(parents=True)
+        pq.write_table(pa.Table.from_pylist([
+            {"security_code": "600000.SH", "trade_date": date(2025, 6, 9), "close": 10.2},
+        ]), daily / "part.parquet")
+        result = publish_corporate_action_adjustment_factors(
+            None, collected_at=NOW, run_id="factor-after-conflict",
+            data_root=str(tmp_path / "data"), manifest_root=str(tmp_path / "manifests"),
+            catalog=catalog, schema_registry_path=str(root / "configs/schemas/registry.yaml"),
+            quality_rules_path=str(root / "configs/quality/rules.yaml"), code_version="test",
+        )
+        assert result["status"] == "adjustment_factors_published"
+        factor_files = [item for item in catalog.list_files(result["manifest"].manifest_id)
+                        if item["file_path"].endswith(".parquet")]
+        rows = pq.read_table(tmp_path / "data" / factor_files[0]["file_path"]).to_pylist()
+        assert len(rows) == 1
+        assert rows[0]["theoretical_ex_price"] == Decimal("9.9500000000")
+        assert rows[0]["previous_close"] == Decimal("10.2000000000")
