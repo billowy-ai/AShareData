@@ -667,3 +667,30 @@ def test_reconciled_publisher_writes_source_raw_and_one_normalized_dataset(tmp_p
         assert len(result["normalized_manifest"].parent_manifest_ids) == 2
         assert len(catalog.list_manifests("corporate_actions_raw")) == 2
         assert len(catalog.list_manifests("corporate_actions")) == 1
+
+
+def test_application_pipeline_abstraction_normalizes_a_multi_source_batch():
+    from ashare_data.corporate_actions_pipeline import (
+        CorporateActionBatch, CorporateActionReconciliationPipeline,
+    )
+    batch = CorporateActionBatch({
+        "akshare": [{
+            "security_code": "600000.SH", "source_endpoint": "stock_dividend_cninfo",
+            "source_payload": {"除权日": "2025-06-10", "派息比例": 2.5},
+        }],
+        "baostock": [{
+            "security_code": "600000.SH", "dividOperateDate": "2025-06-10",
+            "dividCashPsBeforeTax": "0.25",
+        }],
+    })
+    pipeline = CorporateActionReconciliationPipeline(
+        source_priority={"akshare": 1, "baostock": 2}
+    )
+    result = pipeline.normalize(
+        batch, collected_at=NOW, start_date=date(2025, 1, 1),
+        end_date=date(2025, 12, 31),
+    )
+    assert batch.observation_count == 2
+    assert batch.sources == ("akshare", "baostock")
+    assert len(result["canonical_records"]) == 1
+    assert result["canonical_records"][0]["reconciliation_status"] == "multi_source_confirmed"
