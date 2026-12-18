@@ -128,3 +128,49 @@ def test_akshare_index_daily_smoke_normalizes_eastmoney_fields(tmp_path):
     assert report["provider"] == "akshare"
     assert report["normalized_row_count"] == 1
     assert report["quality"]["quality_passed"] is True
+
+
+
+def test_baostock_index_constituent_smoke_is_one_historical_snapshot(tmp_path):
+    snapshot = date(2026, 12, 18)
+    raw = [{
+        "code": "sh.600000", "code_name": "浦发银行",
+        "weight": "1.2", "updateDate": "2026-12-18",
+    }]
+    report = run_bounded_real_data_smoke(
+        test_id="RT-038", start_date=snapshot, end_date=snapshot,
+        index_code="000016.SH", snapshot_date=snapshot, output_dir=tmp_path,
+        fetch_index_constituents=lambda code, day: raw,
+        provider_version="test", branch="future", commit_sha="a" * 40,
+    )
+    assert report["provider"] == "baostock"
+    assert report["normalized_row_count"] == 1
+    assert report["quality"]["quality_passed"] is True
+    assert report["scope"]["temporal_semantics"] == "snapshot_only"
+
+
+def test_akshare_index_constituent_smoke_marks_current_snapshot_only(tmp_path):
+    snapshot = date(2026, 12, 19)
+    raw = [{
+        "成分券代码": "600000", "成分券名称": "浦发银行", "权重": "1.2%",
+    }]
+    report = run_bounded_real_data_smoke(
+        test_id="RT-039", start_date=snapshot, end_date=snapshot,
+        index_code="000016.SH", snapshot_date=snapshot, output_dir=tmp_path,
+        fetch_index_constituents=lambda code, day: raw,
+        provider_version="test", branch="future", commit_sha="a" * 40,
+    )
+    assert report["provider"] == "akshare"
+    assert report["normalized_row_count"] == 1
+    assert report["quality"]["quality_passed"] is True
+    assert report["scope"]["temporal_semantics"] == "snapshot_only"
+
+
+def test_constituent_smoke_requires_snapshot_date_to_match_bounds(tmp_path):
+    with pytest.raises(ValueError, match="snapshot_date"):
+        run_bounded_real_data_smoke(
+            test_id="RT-038", start_date=date(2026, 12, 17), end_date=date(2026, 12, 18),
+            index_code="000016.SH", snapshot_date=date(2026, 12, 18),
+            output_dir=tmp_path, provider_version="test", branch="future",
+            commit_sha="a" * 40,
+        )
