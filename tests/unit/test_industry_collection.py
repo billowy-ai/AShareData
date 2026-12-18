@@ -172,3 +172,17 @@ def test_industry_collectors_enforce_request_contract():
     result = collector.collect(request)
     assert result[0]["industry_code"] == "BK0475"
     assert result[0]["trade_date"] == "2026-12-02"
+
+def test_industry_master_collector_returns_provider_native_raw_rows():
+    from ashare_data.collection.protocol import CollectionRequest
+    collector = IndustryMasterCollector(
+        "tqcenter", lambda: master_rows(), classification_system="tqcenter_sw",
+        classification_version="v1",
+        columns={"industry_code": "code", "industry_name": "name"},
+    )
+    request = CollectionRequest(
+        source_id="tqcenter", dataset_name="industry_master", run_id="industry-master-raw",
+        parameters={"max_rows": 10},
+    )
+    rows = list(collector.collect(request))
+    assert rows == master_rows()
