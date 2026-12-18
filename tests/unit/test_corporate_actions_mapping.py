@@ -850,3 +850,47 @@ def test_reconciliation_keeps_same_security_ex_date_ambiguous_instead_of_merging
     assert len(result["conflicts"]) == 1
     assert result["conflicts"][0]["status"] == "ambiguous_same_source"
 
+def test_adjustment_factor_publisher_consumes_only_latest_canonical_snapshot(tmp_path):
+    from ashare_data.corporate_actions_mapping import (
+        publish_corporate_action_adjustment_factors,
+    )
+
+    root = __import__("pathlib").Path(__file__).resolve().parents[2]
+    with MetadataCatalog(tmp_path / "catalog.duckdb") as catalog:
+        catalog.register_source_registry(
+            load_source_registry(root / "configs/sources/registry.yaml")
+        )
+        canonical = publish_reconciled_corporate_action_batch(
+            {"akshare": [{
+                "security_code": "600000.SH",
+                "source_endpoint": "stock_dividend_cninfo",
+                "source_payload": {
+                    "实施方案公告日期": "2025-06-01",
+                    "除权日": "2025-06-10",
+                    "派息比例": 2.5,
+                },
+            }]},
+            collected_at=NOW, start_date=date(2025, 1, 1),
+            end_date=date(2025, 12, 31), run_id="factor-canonical-input",
+            data_root=str(tmp_path / "data"),
+            manifest_root=str(tmp_path / "manifests"), catalog=catalog,
+            schema_registry_path=str(root / "configs/schemas/registry.yaml"),
+            quality_rules_path=str(root / "configs/quality/rules.yaml"),
+            code_version="test",
+        )
+        result = publish_corporate_action_adjustment_factors(
+            {("600000.SH", date(2025, 6, 10)): Decimal("10")},
+            collected_at=NOW, run_id="factor-derived",
+            data_root=str(tmp_path / "data"),
+            manifest_root=str(tmp_path / "manifests"), catalog=catalog,
+            schema_registry_path=str(root / "configs/schemas/registry.yaml"),
+            quality_rules_path=str(root / "configs/quality/rules.yaml"),
+            code_version="test",
+        )
+        assert result["status"] == "adjustment_factors_published"
+        assert result["factor_count"] == 1
+        assert result["parent_manifest_id"] == canonical["normalized_manifest"].manifest_id
+        assert catalog.lineage(result["manifest"].manifest_id) == [
+            canonical["normalized_manifest"].manifest_id
+        ]
+
