@@ -251,3 +251,11 @@ PYTHONPATH=src python scripts/run_real_data_smoke.py \
 PYTHONPATH=src python scripts/run_real_data_smoke.py \
   --test-id RT-038 --index-code 000016.SH --snapshot-date 2026-12-18 --max-rows 100
 ```
+
+
+### D3.3 指数成分快照 Smoke 回归结果（2026-12-19）
+
+- Batch CI [Run #26](https://github.com/billowy-ai/AShareData/actions/runs/50360428173)：**success**。
+- Python 3.12 compileall 通过；完整测试 **375 passed、0 failed、3 warnings**。
+- Live Smoke skipped；没有请求 BaoStock 或 AKShare 的真实指数成分接口。
+- 离线测试确认 RT-038/RT-039 都输出 snapshot-only 语义；RT-039 不允许历史日期，首批执行器只开放 CSI 50（000016.SH）并限制 50～100 行。
