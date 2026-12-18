@@ -92,4 +92,14 @@ The helper module `ashare_data.collection.industry_members` provides snapshot no
 - TQCenter is supported through an injected callable with explicit member-code field mapping. Native Windows validation remains outstanding.
 - BaoStock has not been promoted to an industry-membership history source. Its security-to-industry fields must be independently verified before adding a provider adapter.
 
-The snapshot collector requires an explicit `snapshot_date`, industry-code list and row cap. It does not run in automatic CI. Historical interval completeness and source correctness remain open under RT-085/RT-086; offline tests do not constitute live data acceptance.
+The local entry point `scripts/collect_industry_members.py` publishes bounded member snapshots through RAW JSONL/Manifest and NORMALIZED Parquet/Manifest with DuckDB lineage. Example:
+
+```bash
+PYTHONPATH=src python scripts/collect_industry_members.py \\
+  --source akshare --classification-system eastmoney_industry \\
+  --classification-version provider_current --snapshot-date 2026-12-18 \\
+  --industry-codes BK0475 --industry-names '{"BK0475":"银行"}' \\
+  --run-id industry-members-bank-20261218 --max-rows 10000
+```
+
+For TQCenter, pass an importable callable and exact member-code field with `--tqcenter-callable` and `--member-code-column`. Member codes are normalized to the project's `NNNNNN.EXCHANGE` format. The snapshot collector does not run in automatic CI. Historical interval completeness and source correctness remain open under RT-085/RT-086; offline tests do not constitute live data acceptance.
