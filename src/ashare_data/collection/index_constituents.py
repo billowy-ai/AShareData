@@ -182,6 +182,13 @@ def fetch_baostock_index_constituents(index_code: str, snapshot_date: date):
 def fetch_akshare_current_index_constituents(index_code: str, snapshot_date: date):
     """Fetch latest CSI constituent snapshot; snapshot_date is collection/query date only."""
     canonical = _index_code(index_code)
+    from zoneinfo import ZoneInfo
+    market_today = datetime.now(ZoneInfo("Asia/Shanghai")).date()
+    if snapshot_date != market_today:
+        raise ValueError(
+            "AKShare constituent API is current-snapshot-only; snapshot_date must be "
+            "today in Asia/Shanghai and cannot be used for historical backfill"
+        )
     base, _ = canonical.rsplit(".", 1)
     try:
         import akshare as ak
