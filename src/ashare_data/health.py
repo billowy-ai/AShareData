@@ -321,6 +321,76 @@ def analyze_data_health(
     }
 
 
+def audit_pit_records(
+    records: list[dict[str, Any]],
+    *,
+    as_of_date: date,
+    knowledge_cutoff: datetime,
+) -> dict[str, Any]:
+    """Audit supplied bounded PIT rows without fetching or scanning external datasets."""
+    if type(as_of_date) is not date:
+        raise TypeError("as_of_date must be datetime.date")
+    if knowledge_cutoff.tzinfo is None or knowledge_cutoff.utcoffset() is None:
+        raise ValueError("knowledge_cutoff must be timezone-aware")
+    cutoff = knowledge_cutoff.astimezone(timezone.utc)
+    counts = {
+        "missing_availability_timestamp": 0, "future_information": 0,
+        "snapshot_only_in_effective_query": 0, "invalid_effective_interval": 0,
+    }
+    examples: dict[str, list[dict[str, Any]]] = {key: [] for key in counts}
+    eligible = 0
+    for index, row in enumerate(records):
+        if not isinstance(row, dict):
+            raise TypeError("PIT records must be dictionaries")
+        available = row.get("available_at")
+        if available is None:
+            key = "missing_availability_timestamp"
+            counts[key] += 1
+            if len(examples[key]) < 10:
+                examples[key].append({"row_index": index, "record_id": row.get("record_id")})
+        elif not isinstance(available, datetime) or available.tzinfo is None or available.utcoffset() is None:
+            raise ValueError(f"row {index} available_at must be timezone-aware datetime")
+        elif available.astimezone(timezone.utc) > cutoff:
+            key = "future_information"
+            counts[key] += 1
+            if len(examples[key]) < 10:
+                examples[key].append({"row_index": index, "record_id": row.get("record_id"),
+                                      "available_at": available.isoformat()})
+        elif row.get("temporal_precision") == "snapshot_only":
+            key = "snapshot_only_in_effective_query"
+            counts[key] += 1
+            if len(examples[key]) < 10:
+                examples[key].append({"row_index": index, "record_id": row.get("record_id")})
+        else:
+            start, end = row.get("valid_from"), row.get("valid_to")
+            if row.get("temporal_precision") == "effective_interval":
+                if type(start) is not date or (end is not None and type(end) is not date) or (
+                    end is not None and end <= start
+                ):
+                    key = "invalid_effective_interval"
+                    counts[key] += 1
+                    if len(examples[key]) < 10:
+                        examples[key].append({"row_index": index, "record_id": row.get("record_id"),
+                                              "valid_from": _iso(start), "valid_to": _iso(end)})
+                    continue
+                if start <= as_of_date and (end is None or as_of_date < end):
+                    eligible += 1
+            else:
+                eligible += 1
+    return {
+        "as_of_date": as_of_date.isoformat(), "knowledge_cutoff": cutoff.isoformat(),
+        "input_count": len(records), "eligible_count": eligible,
+        "excluded_count": len(records) - eligible, "finding_counts": counts,
+        "findings": [{"finding_type": key, "finding_count": count,
+                      "severity": "error" if key in {"future_information",
+                                                       "snapshot_only_in_effective_query",
+                                                       "invalid_effective_interval"} and count else
+                                  "warning" if count else "info",
+                      "examples": examples[key]}
+                     for key, count in counts.items()],
+    }
+
+
 def write_health_report(report: dict[str, Any], output_path: str | Path) -> Path:
     target = Path(output_path)
     target.parent.mkdir(parents=True, exist_ok=True)
