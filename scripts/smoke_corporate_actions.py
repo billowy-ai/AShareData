@@ -24,7 +24,8 @@ from ashare_data.collection.corporate_actions import (
 _CODE = re.compile(r"^\d{6}\.(SH|SZ|BJ)$")
 
 
-_DATE_FIELDS = ("实施方案公告日期", "报告时间", "股权登记日", "除权日", "派息日", "股份到账日")
+_DATE_FIELDS = ("实施方案公告日期", "股权登记日", "除权日", "派息日", "股份到账日")
+_LABEL_FIELDS = ("报告时间", "分红类型", "实施方案分红说明")
 _RATIO_FIELDS = ("派息比例", "送股比例", "转增比例")
 
 
@@ -38,8 +39,10 @@ def _valid_source_date(value: object) -> bool:
         return True
     for fmt in ("%Y-%m-%d", "%Y/%m/%d", "%Y-%m-%d %H:%M:%S", "%Y/%m/%d %H:%M:%S"):
         try:
-            datetime.strptime(text, fmt)
-            return True
+            parsed = datetime.strptime(text, fmt)
+            # A-share companies did not exist in 1970; epoch dates often mean
+            # a source-side timestamp conversion defect, not a real event date.
+            return parsed.year >= 1990
         except ValueError:
             pass
     return False
@@ -68,6 +71,13 @@ def audit_cninfo_dividend_rows(rows: list[dict[str, object]]) -> dict[str, objec
         }
         for field in _DATE_FIELDS
     }
+    label_checks = {
+        field: {
+            "present": sum(field in payload for payload in payloads),
+            "non_empty": sum(field in payload and not _is_blank(payload.get(field)) for payload in payloads),
+        }
+        for field in _LABEL_FIELDS
+    }
     ratio_checks = {
         field: {
             "present": sum(field in payload for payload in payloads),
@@ -87,6 +97,7 @@ def audit_cninfo_dividend_rows(rows: list[dict[str, object]]) -> dict[str, objec
         "duplicate_source_rows": duplicate_count,
         "source_fields": present_fields,
         "date_field_checks": date_checks,
+        "label_field_checks": label_checks,
         "ratio_field_checks": ratio_checks,
         "invalid_non_empty_values": invalid_count,
         "quality_status": "pass" if invalid_count == 0 and duplicate_count == 0 else "fail",
