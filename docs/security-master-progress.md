@@ -178,3 +178,10 @@ Still open: provider-specific announcement/report adapters, official evidence re
 - Added focused unit tests for membership transitions, overlap rejection, classification versions and shareholder event stages.
 
 Still open: provider adapters, history coverage audits, source evidence, and publication/manifest pipeline integration. A current constituent list or current shareholder snapshot is not historical membership evidence.
+
+
+## Shared dataset publication pipeline (2026-12-18)
+
+Added `src/ashare_data/dataset_pipeline.py` to remove the security-master-only publication bottleneck. It builds Arrow tables from normalized records using the registered schema, applies the common quality validator, enforces a configurable row cap, publishes immutable Parquet and quality evidence, creates a manifest, and registers it in DuckDB. It never collects data itself. Existing security-master publication remains backward-compatible; new domains should use the generic pipeline.
+
+Added integration tests that publish a small trade-calendar sample into temporary storage and verify the manifest/catalog registration, plus row-cap and report-scope rejection.
