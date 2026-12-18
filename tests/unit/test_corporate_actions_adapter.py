@@ -190,3 +190,22 @@ def test_cninfo_live_row_audit_flags_invalid_nonempty_values_and_duplicates():
     assert audit["duplicate_source_rows"] == 1
     assert audit["date_field_checks"]["除权日"]["invalid"] == 2
     assert audit["ratio_field_checks"]["派息比例"]["invalid"] == 2
+
+
+
+def test_cninfo_audit_treats_report_time_as_label_and_flags_epoch_dates():
+    from pathlib import Path
+    from runpy import run_path
+    audit = run_path(str(Path(__file__).resolve().parents[2] / "scripts" / "smoke_corporate_actions.py"))["audit_cninfo_dividend_rows"]
+    result = audit([{
+        "source_payload": {
+            "实施方案公告日期": "1970-01-01",
+            "报告时间": "2015年报",
+            "分红类型": "年度分红",
+            "实施方案分红说明": "10派1元（含税）",
+            "派息比例": "1",
+        }
+    }])
+    assert result["date_field_checks"]["实施方案公告日期"]["invalid"] == 1
+    assert result["label_field_checks"]["报告时间"]["non_empty"] == 1
+    assert result["quality_status"] == "fail"
