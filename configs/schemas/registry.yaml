@@ -1,4 +1,4 @@
-schema_registry_version: "1.3.0"
+schema_registry_version: "1.4.0"
 default_timezone: "UTC"
 date_semantics: "exchange_local_date"
 interval_convention: "[valid_from, valid_to)"
@@ -108,12 +108,11 @@ datasets:
       source_record_id: {type: string, nullable: true}
   trade_calendar:
     layer: NORMALIZED
-    primary_key: [exchange, trade_date]
+    primary_key: [market, trade_date]
     fields:
-      exchange: {type: string, enum: [SH, SZ, BJ], nullable: false}
+      market: {type: string, enum: [CN, HK, US], nullable: false}
       trade_date: {type: date, nullable: false}
       is_open: {type: bool, nullable: false}
-      session_type: {type: string, enum: [normal, half_day, special, unknown], nullable: true}
       source: {type: string, nullable: false}
       collected_at: {type: timestamp_us_utc, nullable: false}
   trading_status_events:

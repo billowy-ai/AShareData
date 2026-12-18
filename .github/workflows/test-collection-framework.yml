@@ -13,10 +13,10 @@ on:
       - "src/ashare_data/calendar.py"
       - "src/ashare_data/market_data.py"
       - "src/ashare_data/dataset_pipeline.py"
-      - "scripts/collect_daily_bars.py"
+      - "scripts/collect_daily_bars.py"\n      - "scripts/collect_trade_calendar.py"
       - "tests/unit/test_collection_engine.py"
       - "tests/unit/test_calendar_adapter.py"
-      - "tests/unit/test_calendar_market_data.py"
+      - "tests/unit/test_calendar_market_data.py"\n      - "tests/unit/test_calendar_adapter.py"
       - "tests/unit/test_daily_bars.py"
       - "tests/unit/test_dataset_pipeline.py"
       - "configs/sources/registry.yaml"
@@ -61,7 +61,7 @@ jobs:
           PYTHONPATH: src
         run: |
           python -m py_compile scripts/collect_daily_bars.py
-          python scripts/collect_daily_bars.py --help
+          python scripts/collect_daily_bars.py --help\n          python -m py_compile scripts/collect_trade_calendar.py\n          python scripts/collect_trade_calendar.py --help
 
       - name: Run collection and market-data tests
         env:

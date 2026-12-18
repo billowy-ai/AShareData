@@ -3,7 +3,7 @@ from datetime import date, datetime, timezone
 import pytest
 
 from ashare_data.calendar import (
-    is_exchange_open, is_security_suspended, normalize_trade_calendar,
+    is_market_open, reconcile_market_trade_calendar, is_security_suspended, normalize_trade_calendar,
     normalize_trading_status_events,
 )
 from ashare_data.market_data import normalize_stock_daily
@@ -15,16 +15,16 @@ def test_calendar_is_bounded_sorted_and_parses_boolean():
     rows = normalize_trade_calendar([
         {"d": "2026-01-05", "open": "1"},
         {"d": "2026-01-02", "open": "0"},
-    ], exchange="SH", source="fixture", collected_at=NOW,
+    ], market="CN", source="fixture", collected_at=NOW,
        start_date=date(2026, 1, 1), end_date=date(2026, 1, 10),
        date_column="d", open_column="open")
     assert [r["trade_date"] for r in rows] == [date(2026, 1, 2), date(2026, 1, 5)]
-    assert is_exchange_open(rows, "SH", date(2026, 1, 5)) is True
+    assert is_market_open(rows, "CN", date(2026, 1, 5)) is True
     assert is_exchange_open(rows, "SH", date(2026, 1, 3)) is None
 
 
 def test_calendar_rejects_out_of_range_duplicate_and_ambiguous_boolean():
-    args = dict(exchange="SZ", source="fixture", collected_at=NOW,
+    args = dict(market="CN", source="fixture", collected_at=NOW,
                 start_date=date(2026, 1, 1), end_date=date(2026, 1, 5))
     with pytest.raises(ValueError, match="outside"):
         normalize_trade_calendar([{"trade_date": "2025-12-31", "is_open": True}], **args)
@@ -88,3 +88,14 @@ def test_stock_daily_rejects_bad_ohlc_and_dates():
             "low": 8, "close": 9, "volume": 1, "turnover": 1}], **args)
     with pytest.raises(ValueError, match="outside"):
         normalize_stock_daily([{"trade_date": "2025-12-31"}], **args)
+
+def test_market_calendar_merge_conflict_and_supplementary_open():
+    rows,warnings=reconcile_market_trade_calendar({
+      "baostock":[{"calendar_date":"2026-01-02","is_trading_day":"0"}],
+      "akshare":[{"calendar_date":"2026-01-02","is_trading_day":"1"},{"calendar_date":"2026-01-05","is_trading_day":"1"}],
+      "tqcenter":[{"calendar_date":"2026-01-05","is_trading_day":"1"}]},
+      market="CN",collected_at=NOW,start_date=date(2026,1,1),end_date=date(2026,1,10))
+    by_date={r["trade_date"]:r for r in rows}
+    assert by_date[date(2026,1,2)]["is_open"] is False
+    assert by_date[date(2026,1,5)]["source"]=="akshare+tqcenter"
+    assert len(warnings)==1

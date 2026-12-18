@@ -8,7 +8,7 @@ from ashare_data.quality.validator import QualityValidator
 ROOT=Path(__file__).resolve().parents[2]
 def test_generic_dataset_pipeline_publishes_calendar(tmp_path):
  validator=QualityValidator(ROOT/"configs/schemas/registry.yaml",ROOT/"configs/quality/rules.yaml")
- rows=[{"exchange":"SH","trade_date":date(2026,1,2),"is_open":True,"session_type":"normal","source":"fixture","collected_at":datetime(2026,1,3,tzinfo=timezone.utc)}]
+ rows=[{"market":"CN","trade_date":date(2026,1,2),"is_open":True,"source":"fixture","collected_at":datetime(2026,1,3,tzinfo=timezone.utc)}]
  table,report=build_dataset_table(rows,dataset_name="trade_calendar",registry_path=ROOT/"configs/schemas/registry.yaml",validator=validator,run_id="calendar-test",expected_start_date=date(2026,1,1),expected_end_date=date(2026,1,5))
  data=tmp_path/"data"; target=data/"normalized"/"trade_calendar"/"sample.parquet"
  with MetadataCatalog(tmp_path/"catalog.duckdb") as catalog:
