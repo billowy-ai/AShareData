@@ -167,3 +167,37 @@ D2 报告 Schema 升级为 `1.2.0`，包含：
 - 最终报告 Schema：`1.2.0`。
 
 D2 完成的是“真实数据验收证据接入、组织和健康度呈现能力”，不代表 114 项真实数据验收已经完成。真实接口、字段正确性、历史覆盖和业务一致性仍按 RT 台账分批有界验证。
+
+
+## D3.1 初始有界 Smoke 执行器
+
+新增手动命令 `scripts/run_real_data_smoke.py`，当前只开放以下明确映射：
+
+| RT ID | 来源 | 接口 | 约束 |
+|---|---|---|---|
+| RT-007 | BaoStock | `query_trade_dates` | 单次请求，最多 10 个日历日 |
+| RT-008 | AKShare Sina calendar | `calendar_trade_date_hist_sina` | 单次请求，最多 10 个目标日；该接口本身无日期参数，返回轻量日期列表后本地过滤 |
+| RT-017 | BaoStock | `query_history_k_data_plus` | 单只证券、最多 10 个日历日、未复权 |
+| RT-018 | AKShare Eastmoney | `stock_zh_a_hist_em` | 单只证券、最多 10 个日历日、未复权 |
+
+示例：
+
+```bash
+PYTHONPATH=src python scripts/run_real_data_smoke.py \
+  --test-id RT-018 \
+  --security-code 600000.SH \
+  --start-date 2026-12-01 \
+  --end-date 2026-12-10 \
+  --max-rows 10
+```
+
+执行器不重试；将 provider-native RAW、NORMALIZED 样本、报告和 D2 兼容 evidence.json 保存到独立 run 目录。失败也保留空/已返回 RAW、错误类型和证据报告，不把异常文本或凭证写入证据。默认只把 L1 标为 passed（响应结构/规范化链路通过），L2-L4 保持 not_tested；本地质量规则结果单独记录，不等价于独立数据正确性核验。
+
+导入证据：
+
+```bash
+PYTHONPATH=src python scripts/import_real_data_validation_evidence.py \
+  --input metadata/real_data_smoke/<run-id>/evidence.json
+```
+
+当前未开放 TQCenter RT-009/RT-019：需要 Windows + 已授权客户端。其他 RT 编号也不能通过参数绕过白名单。此执行器仅供人工手动运行，不接入自动 CI，不执行全市场/全历史请求。
