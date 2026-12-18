@@ -53,3 +53,12 @@ datasets:
       volume: {min: 0}
       turnover: {min: 0}
     ohlc_consistency: true
+  industry_member_snapshots:
+    allow_empty: false
+    date_field: snapshot_date
+  industry_members:
+    allow_empty: false
+    date_field: valid_from
+  industry_membership_observations:
+    allow_empty: false
+    date_field: observed_from
