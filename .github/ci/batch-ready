@@ -1,11 +1,10 @@
-batch_id: 2026-12-19-d1.9-coverage-reconciliation-pit-final
+batch_id: 2026-12-19-d1.9-health-completeness-final
 branch: future
 scope:
-  - explicit dataset coverage denominators and measured observations
-  - independent cross-source comparison evidence and mismatch thresholds
-  - industry and concept membership reconciliation evidence
-  - bounded PIT audit and persisted PIT findings
-  - single-source quality status does not imply independent accuracy pass
-  - report schema version 1.1.0
-  - health CLI, documentation and offline regression tests
-summary: "Final D1.9 coverage, reconciliation and PIT batch. Metadata and bounded caller-supplied evidence only; no full Parquet scans, live provider requests, full-market or full-history collection. RT-001 through RT-114 unchanged.";
+  - coverage percentage thresholds and conservative minimum-scope aggregation
+  - independent source comparisons and membership reconciliation including unmatched scopes
+  - PIT checks for missing/future availability, snapshot-only contamination, invalid and overlapping intervals
+  - persisted audit evidence and dataset blocking status
+  - report schema 1.1.0 and CLI
+  - expanded regression tests and documentation
+summary: "Final D1.9 data health implementation regression. Offline-only, bounded fixture/caller-supplied evidence; no Parquet full scans, no live providers, no full-market or full-history collection. RT-001 through RT-114 unchanged.";
