@@ -125,3 +125,72 @@ def test_akshare_live_adapter_requires_explicit_exchange():
     from ashare_data.collection.security_master import fetch_akshare_security
     with pytest.raises(ValueError, match="exchange"):
         fetch_akshare_security("600000")
+
+
+def test_baostock_adapter_queries_only_requested_symbol_and_logs_out(monkeypatch):
+    import sys
+    from types import SimpleNamespace
+    from ashare_data.collection.security_master import fetch_baostock_security
+
+    calls = []
+    class Result:
+        error_code = "0"
+        error_msg = ""
+        fields = ["code", "code_name", "ipoDate", "outDate", "type", "status"]
+        def __init__(self):
+            self.index = -1
+        def next(self):
+            self.index += 1
+            return self.index == 0
+        def get_row_data(self):
+            return ["sh.600000", "浦发银行", "1999-11-10", "", "1", "1"]
+
+    def query_stock_basic(*, code):
+        calls.append(code)
+        return Result()
+
+    module = SimpleNamespace(
+        login=lambda: SimpleNamespace(error_code="0", error_msg=""),
+        query_stock_basic=query_stock_basic,
+        logout=lambda: calls.append("logout"),
+    )
+    monkeypatch.setitem(sys.modules, "baostock", module)
+
+    row = fetch_baostock_security("600000.SH")
+    assert calls == ["sh.600000", "logout"]
+    assert row["代码"] == "600000"
+    assert row["名称"] == "浦发银行"
+    assert row["上市时间"] == "1999-11-10"
+    assert row["状态"] == "1"
+
+
+def test_baostock_single_symbol_runs_through_normalized_pipeline():
+    from ashare_data.collection.security_master import SecurityMasterCollector, fetch_baostock_security
+
+    collector = SecurityMasterCollector(
+        "baostock", lambda code: {
+            "代码": code.split(".")[0], "名称": "浦发银行",
+            "上市时间": "1999-11-10", "退市时间": "", "状态": "1",
+        },
+        {"code": "代码"},
+    )
+    req = CollectionRequest(
+        "baostock", "security_master", "baostock-sample",
+        security_codes=("600000.SH",),
+    )
+    rows = list(collector.collect(req))
+    validator = QualityValidator(ROOT / "configs/schemas/registry.yaml", ROOT / "configs/quality/rules.yaml")
+    columns = {
+        "code": "代码", "name": "名称", "list_date": "上市时间",
+        "delisting_date": "退市时间", "status": "状态",
+    }
+    table, report = build_security_table(
+        rows, source="baostock", columns=columns,
+        registry_path=ROOT / "configs/schemas/registry.yaml",
+        validator=validator, run_id="baostock-sample", collected_at=NOW,
+    )
+    assert report.passed
+    assert table.num_rows == 1
+    assert table["security_code"][0].as_py() == "600000.SH"
+    assert table["security_name"][0].as_py() == "浦发银行"
+    assert table["list_status"][0].as_py() == "listed"
