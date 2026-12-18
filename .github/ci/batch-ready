@@ -1,10 +1,13 @@
-batch_id: 2026-12-19-d2.1-rt-ledger-health-integration
+batch_id: 2026-12-19-d2.2-collection-evidence-and-rt-ledger
 branch: future
 scope:
-  - parse authoritative RT-001 through RT-114 Markdown ledger
-  - report status counts, L1-L4 coverage and per-item evidence descriptors
-  - classify offline-only progress as real-data not-tested
-  - reject duplicate RT identifiers and unknown statuses
-  - integrate ledger summary into Data Health CLI and report
-  - add parser, full-ledger and health integration regression tests
-summary: "D2.1 implementation batch. Ledger remains the sole status source; no RT status upgrades, no live provider calls, no Parquet scans, no full-market or full-history collection." 
+  - RT-001 through RT-114 authoritative ledger parser and health report integration
+  - conservative mapping of offline-only progress to real-data not-tested
+  - duplicate and unknown ledger state rejection
+  - collection attempt retry_count schema migration and validation
+  - CollectionEngine success/failure retry count persistence
+  - source-level and dataset-level collection health aggregates
+  - bounded per-run evidence with run_id, Manifest, row count, duration and data-date boundaries
+  - safe health report serialization without raw error messages
+  - parser, migration, engine retry and health report regression tests
+summary: "D2.1-D2.2 implementation batch. Offline-only CI; no live providers, no Parquet scans, no full-market or full-history collection. RT statuses remain unchanged."
