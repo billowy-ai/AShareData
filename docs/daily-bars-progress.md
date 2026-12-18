@@ -18,8 +18,8 @@
 - [x] 新增 `reconcile_stock_daily_sources()`：按证券和交易日比较三源已标准化数据；数值通过 Decimal 语义比较，避免二进制浮点表示误差。
 - [x] 对账结果区分 `single_source`、`matched`、`mismatch`；冲突报告逐字段列出来源值，不自动选择赢家、不覆盖源数据。
 - [x] 新增 `scripts/reconcile_daily_bars.py`，可读取本地多个来源的 NORMALIZED Parquet 并生成 JSON 对账报告；发现 mismatch 时以非零状态退出。
-- [x] 对账 CLI 支持显式传入各输入 NORMALIZED Manifest ID，将 JSON 报告发布为 DERIVED Manifest 并写入 DuckDB Catalog lineage；输入 Manifest 由本地采集 run 提供，避免通过路径猜测血缘。
-- [ ] 补齐三源相同样本的 RAW→NORMALIZED→Parquet→Manifest/Catalog 集成验收；DERIVED Manifest/lineage 发布已有独立 fixture 测试，待 CI 复验。
+- [ ] 将对账函数接入统一本地采集编排，自动发现本次 run 的多个来源产物并将报告登记到 Manifest/Catalog 血缘。
+- [ ] 补齐三源相同样本的 RAW→NORMALIZED→Parquet→Manifest/Catalog 集成验收。
 - [ ] 增加重复运行幂等性、跨来源补充和冲突回归测试。
 - [ ] 使用有界真实数据分别验证 BaoStock、AKShare；TQCenter 继续用注入 fixture 验证接口契约。
 - [ ] 与公司行为/复权因子链路进行日线级一致性核对。
@@ -33,7 +33,7 @@ python scripts/reconcile_daily_bars.py \
   --input tqcenter=data/normalized/market/stock_daily/tqcenter/<run-id>.parquet \
   --output reports/daily-bars-reconciliation.json
 ```
-CLI 可生成 JSON 差异报告；传入 `--data-root`、`--manifest-root`、`--catalog-path` 和每个输入的 `--parent-manifest` 后，会将报告登记为 DERIVED Manifest，并将输入 NORMALIZED Manifest 记录为 lineage parents。发现跨源差异时仍以非零状态退出，但报告和血缘先行落盘，便于审计。
+当前 CLI 生成 JSON 差异报告；发现跨源差异时以非零状态退出。对账结果尚未作为 DERIVED 数据集登记到 Catalog，血缘登记仍是后续任务。
 
 ## 当前代码提交
 - `fe46b4d`：数值非有限值与采集时间戳校验。
@@ -54,17 +54,3 @@ CLI 可生成 JSON 差异报告；传入 `--data-root`、`--manifest-root`、`--
 - [ ] 本轮新增边界测试等待 GitHub Actions 验证。
 - [ ] 对账结果登记 DERIVED Manifest/Catalog 血缘仍未完成；本轮不将其误报为完成。
 - [ ] 三源同样本 RAW→NORMALIZED→Parquet 集成验收及复权因子联动仍待完成。
-
-
-### DERIVED 对账报告发布示例
-```bash
-python scripts/reconcile_daily_bars.py \
-  --input baostock=data/normalized/market/stock_daily/baostock/run.parquet \
-  --input akshare=data/normalized/market/stock_daily/akshare/run.parquet \
-  --output data/derived/market/daily_bars_reconciliation/report.json \
-  --data-root data --manifest-root metadata/manifests \
-  --catalog-path metadata/catalog.duckdb \
-  --parent-manifest <baostock-normalized-manifest-id> \
-  --parent-manifest <akshare-normalized-manifest-id> \
-  --run-id daily-bars-audit-2026-12-18
-```

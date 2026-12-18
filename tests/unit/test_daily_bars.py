@@ -397,7 +397,12 @@ def test_daily_bars_reconciliation_cli_exits_nonzero_on_conflicts(tmp_path, monk
     import sys
     import pyarrow as pa
     import pyarrow.parquet as pq
-    from scripts.reconcile_daily_bars import main
+    import importlib.util
+    script_path = __import__("pathlib").Path(__file__).resolve().parents[2] / "scripts/reconcile_daily_bars.py"
+    spec = importlib.util.spec_from_file_location("reconcile_daily_bars_conflict_script", script_path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    main = module.main
 
     base = {
         "security_code":"600000.SH", "trade_date":date(2026,12,14),
