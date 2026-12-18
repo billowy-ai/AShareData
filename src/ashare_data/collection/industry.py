@@ -38,7 +38,8 @@ def normalize_industry_master(
     columns: Mapping[str, str] | None = None, max_rows: int = 5000,
 ) -> list[dict[str, Any]]:
     """Normalize one taxonomy snapshot without assigning historical validity."""
-    if not classification_system or not classification_version or not source:
+    if any(not isinstance(value, str) or not value.strip() for value in
+           (classification_system, classification_version, source)):
         raise ValueError("classification_system, classification_version and source are required")
     if max_rows < 1:
         raise ValueError("max_rows must be positive")
@@ -88,6 +89,9 @@ def normalize_industry_daily(
     turnover_unit: str = "CNY", max_rows: int = 10000,
 ) -> list[dict[str, Any]]:
     """Normalize one industry's daily index bars to shares and CNY."""
+    if any(not isinstance(value, str) or not value.strip() for value in
+           (classification_system, classification_version, source)):
+        raise ValueError("classification_system, classification_version and source are required")
     if type(start_date) is not date or type(end_date) is not date:
         raise TypeError("start_date and end_date must be datetime.date values")
     if start_date > end_date:
