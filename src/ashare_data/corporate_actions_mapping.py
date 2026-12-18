@@ -13,6 +13,15 @@ from typing import Any, Mapping
 
 from .security_master import optional_date
 
+CORPORATE_ACTION_MAPPING_VERSION = "1.0.0"
+_ECONOMIC_FIELDS = (
+    "cash_dividend_per_share", "bonus_share_ratio", "transfer_share_ratio",
+    "rights_issue_ratio", "rights_issue_price",
+)
+_COMPARISON_DATE_FIELDS = (
+    "announcement_date", "record_date", "pay_date",
+)
+
 
 def _value(payload: Mapping[str, Any], key: str) -> Any:
     value = payload.get(key)
@@ -147,6 +156,103 @@ def map_baostock_dividend_rows(
         output.append(map_baostock_dividend_row(row["security_code"], payload))
     return output
 
+
+
+def compare_corporate_action_sources(
+    records: list[Mapping[str, Any]],
+) -> dict[str, Any]:
+    """Compare overlapping provider facts without merging or choosing a winner.
+
+    Events are grouped by security and ex-date. Ambiguous multiple rows from one
+    provider are reported, not summed. Missing fields are partial coverage;
+    conflicting non-null values are explicit conflicts.
+    """
+    from itertools import combinations
+
+    grouped: dict[tuple[str, date], list[Mapping[str, Any]]] = {}
+    unmatched_no_ex_date = 0
+    for row in records:
+        ex_date = optional_date(row.get("ex_date"))
+        if ex_date is None:
+            unmatched_no_ex_date += 1
+            continue
+        key = (str(row.get("security_code") or ""), ex_date)
+        grouped.setdefault(key, []).append(row)
+
+    events = []
+    for (security_code, ex_date), group in sorted(grouped.items()):
+        by_source: dict[str, list[Mapping[str, Any]]] = {}
+        for row in group:
+            by_source.setdefault(str(row.get("source") or "unknown"), []).append(row)
+        if len(by_source) < 2:
+            continue
+        if any(len(rows) != 1 for rows in by_source.values()):
+            events.append({
+                "security_code": security_code, "ex_date": ex_date,
+                "status": "ambiguous_multiple_rows",
+                "sources": sorted(by_source),
+                "source_record_ids": sorted(
+                    str(row.get("source_record_id") or "") for row in group
+                ),
+                "compared_fields": [], "missing_values": [], "conflicts": [],
+            })
+            continue
+
+        compared_fields: set[str] = set()
+        missing_values: list[str] = []
+        conflicts: list[dict[str, Any]] = []
+        source_pairs = list(combinations(sorted(by_source), 2))
+        for left_source, right_source in source_pairs:
+            left, right = by_source[left_source][0], by_source[right_source][0]
+            for field in (*_ECONOMIC_FIELDS, *_COMPARISON_DATE_FIELDS):
+                lv, rv = left.get(field), right.get(field)
+                if lv is None and rv is None:
+                    continue
+                if lv is None or rv is None:
+                    missing_values.append(f"{field}:{left_source if lv is None else right_source}")
+                    continue
+                compared_fields.add(field)
+                if field in _ECONOMIC_FIELDS:
+                    try:
+                        equal = Decimal(str(lv)) == Decimal(str(rv))
+                    except (InvalidOperation, ValueError):
+                        equal = False
+                else:
+                    equal = optional_date(lv) == optional_date(rv)
+                if not equal:
+                    conflicts.append({
+                        "field": field, left_source: str(lv), right_source: str(rv)
+                    })
+
+        status = (
+            "conflict" if conflicts else
+            "partial_match" if missing_values else
+            "matched" if compared_fields else "insufficient_overlap"
+        )
+        events.append({
+            "security_code": security_code, "ex_date": ex_date,
+            "status": status, "sources": sorted(by_source),
+            "source_record_ids": sorted(
+                str(row.get("source_record_id") or "") for row in group
+            ),
+            "compared_fields": sorted(compared_fields),
+            "missing_values": sorted(set(missing_values)),
+            "conflicts": conflicts,
+        })
+
+    counts = {
+        status: sum(1 for event in events if event["status"] == status)
+        for status in (
+            "matched", "partial_match", "conflict",
+            "ambiguous_multiple_rows", "insufficient_overlap",
+        )
+    }
+    return {
+        "events": events,
+        "event_count": len(events),
+        "unmatched_no_ex_date": unmatched_no_ex_date,
+        "counts": counts,
+    }
 
 
 def prepare_corporate_actions_raw_rows(
@@ -309,7 +415,10 @@ def publish_corporate_action_batch(
         parent_manifest_ids=(raw_manifest.manifest_id,),
         min_date=min(dates) if dates else None,
         max_date=max(dates) if dates else None,
-        parameters={"source_mapping_status": "verified_mapping"},
+        parameters={
+            "source_mapping_status": "verified_mapping",
+            "mapping_version": CORPORATE_ACTION_MAPPING_VERSION,
+        },
     )
     return {
         "status": "raw_and_normalized_published",
