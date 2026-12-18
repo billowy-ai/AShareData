@@ -257,3 +257,17 @@ NORMALIZED `corporate_actions` is published as a complete current snapshot, not 
 多源事件归并不能只依赖证券代码和除权日。若多个来源只有相同除权日、但没有可交叉确认的日期字段或经济字段，记录必须进入 insufficient_overlap 隔离，不能把现金分红与送转等不同事件错误拼成一条事实。TQCenter 合计送转比例与其他来源送股/转增比例之和可作为同一经济比较项。
 
 跨来源送转归一化规则：AKShare/BaoStock 分别提供送股与转增比例，TQCenter 可能只提供合计送转比例。跨源对账先比较每股送转总比例；一致时保留可区分送股/转增的拆分字段，并清空聚合字段，避免下游复权重复累计；总比例不一致则隔离。
+
+
+## D1.8 概念板块数据
+
+概念板块与行业分类是不同的数据域，必须使用独立的 `taxonomy` / `taxonomy_version`，不得把概念代码写入 `industry_code` 或复用行业分类版本。
+
+| 数据集 | 层 | 主键语义 | 时间语义 |
+|---|---|---|---|
+| `concept_master` | NORMALIZED | taxonomy + version + concept + source | 当前主数据观测，保留 collected_at |
+| `concept_member_snapshots` | NORMALIZED | taxonomy + version + concept + member + snapshot_date + source | 来源快照日期、available_at、collected_at |
+| `concept_members` | NORMALIZED | taxonomy + version + concept + member + valid_from + source | 仅来源明确的左闭右开业务有效区间 |
+| `concept_membership_observations` | DERIVED | taxonomy + version + concept + member + observed_from + source | 从完整快照归并的 snapshot_only 观测区间 |
+
+AKShare Eastmoney 当前概念接口只能生成当前列表和当前成分快照；采集入口强制使用 Asia/Shanghai 当日作为 snapshot_date。不能用查询时指定的任意历史日期给当前成分回填日期。TQCenter 原生接口需 Windows 授权客户端实测。快照差异不能推断精确调入/调出日，PIT 仅返回 `temporal_precision=effective_interval` 的来源证据区间，并按 knowledge cutoff 过滤未来信息。
