@@ -4,7 +4,9 @@ from decimal import Decimal
 import pytest
 
 from ashare_data.corporate_actions import calculate_adjustment_factors, normalize_corporate_actions
-from ashare_data.dataset_pipeline import build_dataset_table
+from ashare_data.dataset_pipeline import build_dataset_table, publish_dataset
+from ashare_data.metadata import MetadataCatalog
+from ashare_data.metadata.source_registry import load_source_registry
 from ashare_data.quality.validator import QualityValidator
 from ashare_data.corporate_actions_mapping import (
     normalize_corporate_action_source_rows,
@@ -135,6 +137,7 @@ def test_akshare_raw_to_normalized_arrow_dataset_pipeline(tmp_path):
             "股权登记日": "2025-06-09",
             "除权日": "2025-06-10",
             "派息日": "2025-06-10",
+            "股份到账日": "2025-06-11",
             "派息比例": 1.0,
             "送股比例": 0.5,
             "转增比例": 0,
@@ -158,6 +161,35 @@ def test_akshare_raw_to_normalized_arrow_dataset_pipeline(tmp_path):
     assert table.column("cash_dividend_per_share")[0].as_py() == Decimal("0.1")
     assert table.column("bonus_share_ratio")[0].as_py() == Decimal("0.05")
     assert table.column("currency")[0].as_py() == "CNY"
+    assert table.column("share_credit_date")[0].as_py() == date(2025, 6, 11)
+
+    data_root = tmp_path / "data"
+    with MetadataCatalog(tmp_path / "catalog.duckdb") as catalog:
+        catalog.register_source_registry(
+            load_source_registry(root / "configs/sources/registry.yaml")
+        )
+        raw_manifest, raw_manifest_path = publish_dataset(
+            raw_table, dataset_name="corporate_actions_raw",
+            path=data_root / "raw/corporate_actions_raw/sample.parquet",
+            data_root=data_root, manifest_root=tmp_path / "manifests",
+            catalog=catalog, source_id="akshare", run_id="ca-raw-test",
+            dataset_version="1.0.0", schema_registry_path=registry,
+            code_version="test", quality_report=raw_report,
+        )
+        normalized_manifest, normalized_manifest_path = publish_dataset(
+            table, dataset_name="corporate_actions",
+            path=data_root / "normalized/corporate_actions/sample.parquet",
+            data_root=data_root, manifest_root=tmp_path / "manifests",
+            catalog=catalog, source_id="akshare", run_id="ca-normalized-test",
+            dataset_version="1.0.0", schema_registry_path=registry,
+            code_version="test", quality_report=report,
+            min_date=date(2025, 6, 10), max_date=date(2025, 6, 10),
+        )
+        assert raw_manifest.layer == "RAW" and raw_manifest.row_count == 1
+        assert normalized_manifest.layer == "NORMALIZED" and normalized_manifest.row_count == 1
+        assert raw_manifest_path.exists() and normalized_manifest_path.exists()
+        assert len(catalog.list_manifests("corporate_actions_raw")) == 1
+        assert len(catalog.list_manifests("corporate_actions")) == 1
 
 
 def test_tqcenter_is_retained_raw_but_not_falsely_mapped_as_action():
