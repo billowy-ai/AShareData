@@ -44,8 +44,13 @@ def normalize_corporate_actions(records: Iterable[Mapping[str, Any]], *, source:
         seen.add(action_id)
         row = {"action_id": action_id, "security_code": code, "action_type": action_type,
             "announcement_date": optional_date(raw.get("announcement_date")),
+            "plan_announcement_date": optional_date(raw.get("plan_announcement_date")),
+            "implementation_announcement_date": optional_date(raw.get("implementation_announcement_date")),
             "record_date": optional_date(raw.get("record_date")), "ex_date": ex_date,
-            "pay_date": optional_date(raw.get("pay_date")), "revision_id": revision_id,
+            "pay_date": optional_date(raw.get("pay_date")),
+            "share_credit_date": optional_date(raw.get("share_credit_date")),
+            "bonus_share_listing_date": optional_date(raw.get("bonus_share_listing_date")),
+            "revision_id": revision_id,
             "currency": raw.get("currency", "CNY"),
             "source": source, "source_record_id": source_record_id,
             "collected_at": collected_at.astimezone(timezone.utc)}
