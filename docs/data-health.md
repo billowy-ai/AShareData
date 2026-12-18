@@ -227,3 +227,11 @@ PYTHONPATH=src python scripts/run_real_data_smoke.py \
 ```
 
 这两项只扩展离线执行器和 mock 测试覆盖；真实数据 Smoke 仍需人工运行，L2-L4 不自动通过。
+
+
+### D3.2 指数日线 Smoke 回归结果（2026-12-19）
+
+- Batch CI [Run #25](https://github.com/billowy-ai/AShareData/actions/runs/50359819509)：**success**。
+- Python 3.12 compileall 通过；完整测试 **371 passed、0 failed、3 warnings**。
+- Live Smoke skipped；没有调用真实指数行情接口。
+- RT-032/RT-033 的执行器离线契约和质量校验通过；真实 L1-L4 状态仍以台账为准。
