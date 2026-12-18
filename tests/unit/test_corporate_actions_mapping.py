@@ -728,3 +728,23 @@ def test_later_disjoint_source_conflict_is_quarantined_against_current_snapshot(
         assert any(item["status"] == "conflict_with_existing_snapshot"
                    for item in second["conflicts"])
         assert len(catalog.list_manifests("corporate_actions")) == 1
+
+
+def test_pipeline_collects_all_registered_source_adapters_into_one_batch():
+    from ashare_data.corporate_actions_pipeline import CorporateActionReconciliationPipeline
+
+    class Adapter:
+        def __init__(self, source_id):
+            self.source_id = source_id
+        def collect(self, security_codes, *, start_date, end_date, run_id):
+            return [{"security_code": security_codes[0], "source_run_id": run_id}]
+
+    pipeline = CorporateActionReconciliationPipeline()
+    batch = pipeline.collect(
+        {"akshare": Adapter("akshare"), "baostock": Adapter("baostock")},
+        ["600000.SH"], start_date=date(2025, 1, 1),
+        end_date=date(2025, 12, 31), run_id="all-sources",
+    )
+    assert batch.sources == ("akshare", "baostock")
+    assert batch.observation_count == 2
+    assert batch.records_by_source["akshare"][0]["source_run_id"] == "all-sources-akshare"
