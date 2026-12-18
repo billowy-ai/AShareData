@@ -150,3 +150,56 @@ def test_tqcenter_adapter_is_injected_without_desktop_client():
     rows = collector.collect(request("tqcenter"))
     assert rows[0]["source"] == "tqcenter"
     assert len(calls) == 1 and calls[0][0] == "600000.SH"
+
+
+def test_daily_bars_normalization_publishes_parquet_manifest_and_duckdb(tmp_path):
+    from pathlib import Path
+    from datetime import datetime, timezone
+    from ashare_data.dataset_pipeline import build_dataset_table, publish_dataset
+    from ashare_data.metadata import MetadataCatalog
+    from ashare_data.metadata.source_registry import load_source_registry
+    from ashare_data.quality.validator import QualityValidator
+    from ashare_data.market_data import normalize_stock_daily
+
+    root = Path(__file__).resolve().parents[2]
+    raw = [{
+        "date": "2026-12-14", "open": "10", "high": "11", "low": "9",
+        "close": "10.5", "volume": "1200", "amount": "12345",
+    }]
+    rows = normalize_stock_daily(
+        raw, security="600000.SH", source="baostock",
+        collected_at=datetime(2026, 12, 18, tzinfo=timezone.utc),
+        start_date=date(2026, 12, 14), end_date=date(2026, 12, 14),
+        columns={"trade_date":"date","open":"open","high":"high","low":"low",
+                 "close":"close","volume":"volume","turnover":"amount"},
+        volume_unit="share", turnover_unit="CNY", adjustment="none", max_rows=10,
+    )
+    validator = QualityValidator(
+        root / "configs/schemas/registry.yaml",
+        root / "configs/quality/rules.yaml",
+    )
+    table, report = build_dataset_table(
+        rows, dataset_name="stock_daily",
+        registry_path=root / "configs/schemas/registry.yaml",
+        validator=validator, run_id="daily-bars-publish-test", max_rows=10,
+        expected_start_date=date(2026, 12, 14),
+        expected_end_date=date(2026, 12, 14),
+    )
+    data_root = tmp_path / "data"
+    target = data_root / "normalized/market/stock_daily/sample.parquet"
+    with MetadataCatalog(tmp_path / "catalog.duckdb") as catalog:
+        catalog.register_source_registry(
+            load_source_registry(root / "configs/sources/registry.yaml")
+        )
+        manifest, manifest_path = publish_dataset(
+            table, dataset_name="stock_daily", path=target,
+            data_root=data_root, manifest_root=tmp_path / "manifests",
+            catalog=catalog, source_id="baostock",
+            run_id="daily-bars-publish-test", dataset_version="1.0.0",
+            schema_registry_path=root / "configs/schemas/registry.yaml",
+            code_version="test", quality_report=report,
+            min_date=date(2026, 12, 14), max_date=date(2026, 12, 14),
+        )
+        assert target.exists() and manifest_path.exists()
+        assert manifest.layer == "NORMALIZED" and manifest.row_count == 1
+        assert catalog.list_manifests("stock_daily")[0]["manifest_id"] == manifest.manifest_id
