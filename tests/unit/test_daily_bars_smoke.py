@@ -1,4 +1,5 @@
 import json
+import sys
 
 from scripts import smoke_daily_bars
 
@@ -14,7 +15,7 @@ def test_akshare_push2_rate_limit_is_reported_as_deferred_without_retry(monkeypa
     summary = tmp_path / "summary.md"
     monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
     monkeypatch.setattr(smoke_daily_bars, "akshare_collector", lambda: Collector())
-    monkeypatch.setattr(smoke_daily_bars.sys, "argv", [
+    monkeypatch.setattr(sys, "argv", [
         "smoke_daily_bars.py", "--source", "akshare", "--security-code", "600000.SH",
         "--start-date", "2026-12-10", "--end-date", "2026-12-18",
     ])
