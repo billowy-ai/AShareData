@@ -108,3 +108,49 @@ def test_concept_collector_limits_selected_concepts_and_total_rows():
     rows = list(collector.collect(Request()))
     assert rows[0]["concept_code"] == "BK1001"
     assert rows[0]["member_code"] == "600000.SH"
+
+
+def test_akshare_concept_adapters_call_current_endpoints(monkeypatch):
+    import sys
+    from types import SimpleNamespace
+    from ashare_data.collection.concepts import (
+        fetch_akshare_concept_members, fetch_akshare_concept_names,
+    )
+    calls = []
+    class Frame:
+        empty = False
+        def __init__(self, rows): self.rows = rows
+        def to_dict(self, orient):
+            assert orient == "records"
+            return self.rows
+    def names():
+        calls.append(("names", {}))
+        return Frame([{"板块代码": "BK1001", "板块名称": "机器人"}])
+    def members(**kwargs):
+        calls.append(("members", kwargs))
+        return Frame([{"代码": "600000", "名称": "浦发银行"}])
+    monkeypatch.setitem(sys.modules, "akshare", SimpleNamespace(
+        stock_board_concept_name_em=names,
+        stock_board_concept_cons_em=members,
+    ))
+    assert fetch_akshare_concept_names()[0]["板块代码"] == "BK1001"
+    assert fetch_akshare_concept_members("机器人")[0]["代码"] == "600000"
+    assert calls == [("names", {}), ("members", {"symbol": "机器人"})]
+
+
+def test_concept_pit_rejects_overlapping_source_intervals():
+    rows = []
+    for source in ("source_a", "source_b"):
+        rows.append({
+            "taxonomy": "official", "taxonomy_version": "v1",
+            "concept_code": "C1", "member_code": "600000.SH",
+            "valid_from": date(2020, 1, 1), "valid_to": None,
+            "temporal_precision": "effective_interval",
+            "available_at": STAMP, "source": source,
+        })
+    with pytest.raises(ValueError, match="ambiguous"):
+        query_concept_members_as_of(
+            rows, taxonomy="official", taxonomy_version="v1",
+            concept_code="C1", as_of_date=date(2024, 1, 1),
+            knowledge_cutoff=STAMP,
+        )
