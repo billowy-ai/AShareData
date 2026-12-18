@@ -79,43 +79,77 @@ def normalize_industry_member_snapshot(
 def reconcile_membership_snapshots(
     snapshots: Iterable[Mapping[str, Any]],
 ) -> list[dict[str, Any]]:
-    """Return observation intervals from snapshots, explicitly not effective intervals.
+    """Derive observed-presence intervals from complete dated snapshots.
 
-    observed_to is the first later snapshot date on which the member is absent;
-    it is an observation boundary, not a business-effective end date.
+    observed_to is the first later complete snapshot date where the member is
+    absent. This is an observation boundary, never a business-effective date.
     """
-    grouped: dict[tuple, list[tuple[date, Mapping[str, Any]]]] = defaultdict(list)
+    taxonomies: dict[tuple, dict[date, set[str]]] = defaultdict(lambda: defaultdict(set))
+    metadata: dict[tuple, list[Mapping[str, Any]]] = defaultdict(list)
     for row in snapshots:
         required = ("classification_system", "classification_version",
                     "industry_code", "member_code", "snapshot_date", "source")
         missing = [name for name in required if row.get(name) is None]
         if missing:
             raise ValueError(f"snapshot row missing fields: {missing}")
-        key = tuple(row[name] for name in required[:4]) + (row["source"],)
-        grouped[key].append((_day(row["snapshot_date"], "snapshot_date"), row))
+        taxonomy = (row["classification_system"], row["classification_version"],
+                    row["industry_code"], row["source"])
+        day = _day(row["snapshot_date"], "snapshot_date")
+        member = str(row["member_code"]).strip()
+        if not member:
+            raise ValueError("member_code cannot be empty")
+        if member in taxonomies[taxonomy][day]:
+            raise ValueError(f"duplicate member in snapshot: {taxonomy}/{day}/{member}")
+        taxonomies[taxonomy][day].add(member)
+        metadata[taxonomy].append(row)
+
     output = []
-    for key, values in grouped.items():
-        values.sort(key=lambda item: item[0])
-        dates = [item[0] for item in values]
-        if len(dates) != len(set(dates)):
-            raise ValueError(f"duplicate member snapshot dates for {key}")
-        # Snapshot rows only describe presence. Absence is known only at a later
-        # complete snapshot for the same taxonomy/source.
-        start = dates[0]
-        last = dates[-1]
-        output.append({
-            "classification_system": key[0], "classification_version": key[1],
-            "industry_code": key[2], "member_code": key[3], "source": key[4],
-            "observed_from": start, "observed_to": None,
-            "temporal_precision": "snapshot_only",
-            "available_at": max((r.get("available_at") for _, r in values
-                                 if r.get("available_at") is not None), default=None),
-            "collected_at": max((r.get("collected_at") for _, r in values
-                                 if r.get("collected_at") is not None), default=None),
-            "source_record_ids_json": None,
-        })
+    for taxonomy, dated_members in taxonomies.items():
+        all_dates = sorted(dated_members)
+        all_members = sorted(set().union(*dated_members.values()))
+        rows_for_taxonomy = metadata[taxonomy]
+        for member in all_members:
+            active_from = None
+            for day in all_dates:
+                present = member in dated_members[day]
+                if present and active_from is None:
+                    active_from = day
+                elif not present and active_from is not None:
+                    prior_days = [d for d in all_dates if active_from <= d < day]
+                    relevant = [r for r in rows_for_taxonomy
+                                if _day(r["snapshot_date"], "snapshot_date") in prior_days
+                                and r.get("available_at") is not None]
+                    output.append({
+                        "classification_system": taxonomy[0],
+                        "classification_version": taxonomy[1],
+                        "industry_code": taxonomy[2], "member_code": member,
+                        "source": taxonomy[3], "observed_from": active_from,
+                        "observed_to": day, "temporal_precision": "snapshot_only",
+                        "available_at": max((r["available_at"] for r in relevant), default=None),
+                        "collected_at": max((r["collected_at"] for r in relevant
+                                             if r.get("collected_at") is not None), default=None),
+                        "source_record_ids_json": None,
+                    })
+                    active_from = None
+            if active_from is not None:
+                relevant = [r for r in rows_for_taxonomy
+                            if member == r["member_code"]
+                            and _day(r["snapshot_date"], "snapshot_date") >= active_from]
+                output.append({
+                    "classification_system": taxonomy[0],
+                    "classification_version": taxonomy[1],
+                    "industry_code": taxonomy[2], "member_code": member,
+                    "source": taxonomy[3], "observed_from": active_from,
+                    "observed_to": None, "temporal_precision": "snapshot_only",
+                    "available_at": max((r["available_at"] for r in relevant
+                                         if r.get("available_at") is not None), default=None),
+                    "collected_at": max((r["collected_at"] for r in relevant
+                                         if r.get("collected_at") is not None), default=None),
+                    "source_record_ids_json": None,
+                })
     return sorted(output, key=lambda r: (r["classification_system"],
-        r["classification_version"], r["industry_code"], r["member_code"], r["source"]))
+        r["classification_version"], r["industry_code"], r["member_code"],
+        r["source"], r["observed_from"]))
 
 
 def normalize_effective_membership(
