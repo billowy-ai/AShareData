@@ -349,7 +349,16 @@ def reconcile_corporate_action_facts(
     for row in records:
         ex_date = optional_date(row.get("ex_date"))
         if ex_date is not None:
-            key = (str(row.get("security_code") or ""), "ex_date", ex_date)
+            # Do not collapse distinct economic actions merely because they
+            # share an ex-date. The normalized action class is part of the
+            # provisional event key; cross-source rows of the same class can
+            # still complement one another below.
+            key = (
+                str(row.get("security_code") or ""),
+                "ex_date",
+                ex_date,
+                str(row.get("action_type") or "unknown"),
+            )
         else:
             announcement = optional_date(
                 row.get("implementation_announcement_date")
@@ -675,6 +684,17 @@ def publish_reconciled_corporate_action_batch(
             merged_sources = sorted(old_sources | new_sources)
             if merged_sources:
                 incoming["source_ids_json"] = json.dumps(merged_sources, ensure_ascii=False)
+            # The stored revision fingerprints the resulting canonical facts,
+            # not merely the latest provider's partial observation.
+            incoming["revision_id"] = _fingerprint({
+                field: str(incoming.get(field))
+                for field in (
+                    "security_code", "ex_date", *_ECONOMIC_FIELDS,
+                    *_COMPARISON_DATE_FIELDS, "plan_announcement_date",
+                    "implementation_announcement_date", "share_credit_date",
+                    "bonus_share_listing_date", "currency",
+                )
+            })
         if prior is None or prior.get("revision_id") != incoming.get("revision_id"):
             changed_count += 1
         snapshot[incoming["action_id"]] = incoming
