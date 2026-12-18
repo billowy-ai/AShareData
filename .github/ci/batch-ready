@@ -1,14 +1,13 @@
-batch_id: 2026-12-19-d1.8-concept-membership-regression3
+batch_id: 2026-12-19-d1.9-data-health-foundation
 branch: future
 scope:
-  - independent concept taxonomy and versioned concept master schema
-  - concept master and selected member snapshot adapters for AKShare current endpoints
-  - source-evidenced effective membership intervals using half-open validity
-  - snapshot-only observation intervals kept separate from business-effective dates
-  - PIT queries with knowledge cutoff and overlap ambiguity rejection
-  - bounded TQCenter injected collection contracts
-  - AKShare current-only snapshots cannot be backdated
-  - local RAW JSONL to NORMALIZED Parquet, Manifest and DuckDB pipelines for concept master and members
-  - concept Arrow schema, quality rules, unit tests, source registry and RT documentation
-  - corrected schema syntax and daily-bar lineage schema-version assertions
-summary: "Consolidated D1.8 offline regression after fixing the schema-test formatting and legacy manifest version expectation. No live provider requests, no Windows TQCenter access, no full-market or full-history collection. Real-data acceptance remains open under RT-087 through RT-090."
+  - metadata-only DuckDB catalog inventory for data health
+  - six-dimension evidence-based dataset health assessment
+  - explicit pass/fail/warning/unknown/not_assessed handling
+  - explainable scores with configurable weights and coverage ratio
+  - source runtime reliability remains unknown without run history
+  - freshness checks including future-date warnings
+  - machine-readable JSON report and CLI
+  - unit tests for empty catalog, missing evidence, scoring, lineage and immutable report output
+  - D1.9 roadmap and data health documentation
+summary: "Consolidated D1.9 offline regression. Metadata-only: no Parquet payload scans, no live provider requests, no TQCenter Windows client, no full-market or full-history collection. Real-data validation RT-001 through RT-114 remains unchanged.";
