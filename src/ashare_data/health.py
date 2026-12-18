@@ -25,6 +25,7 @@ def analyze_data_health(
     freshness_days: int = 7,
     reliability_window_days: int = 30,
     weights: dict[str, float] | None = None,
+    validation_ledger: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Analyze catalog metadata only; scores require explicit, assessable evidence."""
     if freshness_days < 0:
@@ -320,9 +321,14 @@ def analyze_data_health(
             "last_failure_at": _iso(s.get("last_failure_at")),
         } for s in inventory["sources"]],
         "datasets": dataset_reports,
-        "real_data_validation": {"ledger": "docs/real-data-validation-plan.md",
-                                 "status": "not_assessed_by_metadata_catalog",
-                                 "note": "No RT item is upgraded by this report."},
+        "real_data_validation": ({**validation_ledger,
+                                  "status": "ledger_imported_not_independently_verified",
+                                  "note": "RT statuses are copied from the authoritative ledger; health analysis and CI never upgrade them."
+                                  } if validation_ledger is not None else {
+                                      "ledger": "docs/real-data-validation-plan.md",
+                                      "status": "not_loaded",
+                                      "note": "No RT item is upgraded by this report."
+                                  }),
     }
 
 
