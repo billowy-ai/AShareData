@@ -23,5 +23,5 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: pip install pytest pyyaml pyarrow polars
+      - run: pip install pytest pyyaml pyarrow polars duckdb
       - run: PYTHONPATH=src pytest -q tests/unit/test_security_master.py tests/unit/test_security_pipeline.py
