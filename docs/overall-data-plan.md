@@ -702,3 +702,5 @@ AShareData 是数据资产和生产层；AShare 通过稳定的 Python API 消�
 - 已修正 AKShare 适配器及 fixture 测试，避免把旧接口名称和不存在的参数带入最新版本调用。
 
 - TQCenter 指数日线采集不再默认假定成交量/成交额单位；调用 CLI 必须显式指定 `--tqcenter-volume-unit` 和 `--tqcenter-turnover-unit`，按 Windows 客户端实际返回值配置。
+
+- 指数日线 RAW/NORMALIZED Manifest 现在记录实际数据源 API 标识及成交量、成交额原始单位，便于复现单位转换；AKShare 记录运行时解析到的新旧接口名，TQCenter 记录注入 callable。

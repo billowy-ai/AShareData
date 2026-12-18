@@ -102,12 +102,14 @@ def _source_config(args):
         return raw_baostock_index_collector(), {
             "trade_date":"date","open":"open","high":"high","low":"low",
             "close":"close","volume":"volume","turnover":"amount",
-        }, "share", "CNY"
+        }, "share", "CNY", "query_history_k_data_plus"
     if args.source == "akshare":
+        import akshare as ak
+        api_name = "index_zh_hist_em" if callable(getattr(ak, "index_zh_hist_em", None)) else "index_zh_a_hist"
         return raw_akshare_index_collector(), {
             "trade_date":"日期","open":"开盘","high":"最高","low":"最低",
             "close":"收盘","volume":"成交量","turnover":"成交额",
-        }, "lot", "CNY"
+        }, "lot", "CNY", api_name
     if not args.tqcenter_callable or not args.tqcenter_columns:
         raise ValueError("TQCenter requires --tqcenter-callable and --tqcenter-columns")
     if not args.tqcenter_volume_unit or not args.tqcenter_turnover_unit:
@@ -117,6 +119,7 @@ def _source_config(args):
     return (
         raw_tqcenter_index_collector(fetch_one, date_column=columns["trade_date"]),
         columns, args.tqcenter_volume_unit, args.tqcenter_turnover_unit,
+        args.tqcenter_callable,
     )
 
 
@@ -162,12 +165,19 @@ def main() -> None:
     if args.max_rows is not None and args.max_rows < 1:
         raise SystemExit("--max-rows must be positive")
 
+    raw_collector, columns, volume_unit, turnover_unit, provider_api = _source_config(args)
     request = CollectionRequest(
         source_id=args.source, dataset_name="index_daily", run_id=args.run_id,
         start_date=start, end_date=end, security_codes=codes,
-        parameters={"adjustment":"none", "collection_mode":"local", "index_registry_version":index_registry["index_registry_version"], "index_registry_sha256":index_registry["_registry_sha256"], "index_names":{item["index_code"]:item["name"] for item in selected_entries}},
+        parameters={
+            "adjustment":"none", "collection_mode":"local",
+            "provider_api":provider_api, "volume_unit":volume_unit,
+            "turnover_unit":turnover_unit,
+            "index_registry_version":index_registry["index_registry_version"],
+            "index_registry_sha256":index_registry["_registry_sha256"],
+            "index_names":{item["index_code"]:item["name"] for item in selected_entries},
+        },
     )
-    raw_collector, columns, volume_unit, turnover_unit = _source_config(args)
     registry = CollectorRegistry()
     registry.register(raw_collector)
 
@@ -192,6 +202,9 @@ def main() -> None:
                 "requested_end_date":end.isoformat(),
                 "index_registry_version":index_registry["index_registry_version"],
                 "index_registry_sha256":index_registry["_registry_sha256"],
+                "provider_api":provider_api,
+                "volume_unit":volume_unit,
+                "turnover_unit":turnover_unit,
                 "max_rows":args.max_rows,
             }
             if existing_manifest.source_id != args.source or existing_manifest.parent_manifest_ids != (raw_result.manifest_id,):

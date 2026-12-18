@@ -80,6 +80,10 @@ def test_collect_index_daily_cli_publishes_raw_normalized_manifest_and_catalog(t
     rows = pq.read_table(parquet_path).to_pylist()
     assert {row["index_code"] for row in rows} == {"000001.SH","399001.SZ"}
     assert result["reused"] is False
+    normalized_manifest = json.loads(Path(result["normalized_manifest_path"]).read_text(encoding="utf-8"))
+    assert normalized_manifest["parameters"]["provider_api"] == "fake_index_source:fetch"
+    assert normalized_manifest["parameters"]["volume_unit"] == "share"
+    assert normalized_manifest["parameters"]["turnover_unit"] == "CNY"
     repeated = subprocess.run([
         sys.executable, str(root / "scripts/collect_index_daily.py"),
         "--source","tqcenter","--index-codes","000001.SH,399001.SZ",
