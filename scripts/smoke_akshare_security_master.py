@@ -13,6 +13,7 @@ from ashare_data.collection.security_master import (
     SecurityMasterCollector,
     fetch_akshare_security,
     fetch_baostock_security,
+    fetch_efinance_security,
 )
 from ashare_data.metadata import MetadataCatalog
 from ashare_data.metadata.source_registry import load_source_registry
@@ -26,7 +27,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def main() -> None:
     parser = argparse.ArgumentParser(description="Fetch exactly one security record.")
     parser.add_argument("--security-code", required=True, help="One explicit code, e.g. 600000.SH")
-    parser.add_argument("--source", choices=("akshare", "baostock"), default="baostock")
+    parser.add_argument("--source", choices=("akshare", "baostock", "efinance"), default="baostock")
     args = parser.parse_args()
 
     code = args.security_code.strip().upper()
@@ -36,15 +37,12 @@ def main() -> None:
     if args.source == "akshare":
         fetch_one = fetch_akshare_security
         columns = {"code": "代码", "name": "名称", "list_date": "上市时间"}
-    else:
+    elif args.source == "baostock":
         fetch_one = fetch_baostock_security
-        columns = {
-            "code": "代码",
-            "name": "名称",
-            "list_date": "上市时间",
-            "delisting_date": "退市时间",
-            "status": "状态",
-        }
+        columns = {"code": "代码", "name": "名称", "list_date": "上市时间", "delisting_date": "退市时间", "status": "状态"}
+    else:
+        fetch_one = fetch_efinance_security
+        columns = {"code": "代码", "name": "名称"}
 
     collector = SecurityMasterCollector(args.source, fetch_one, columns)
     request = CollectionRequest(
