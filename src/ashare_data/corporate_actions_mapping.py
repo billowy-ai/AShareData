@@ -422,9 +422,11 @@ def reconcile_corporate_action_facts(
             field: str(merged.get(field)) for field in
             ("security_code", "ex_date", *_ECONOMIC_FIELDS, *_COMPARISON_DATE_FIELDS)
         })
+        # Stable identity is the business event, not the provider or its
+        # current field completeness. A correction/enrichment revises the same
+        # event in the canonical snapshot instead of creating a parallel fact.
         merged["action_id"] = "ca:" + _fingerprint({
             "business_key": [str(part) for part in key],
-            "revision_id": merged["revision_id"],
         })
         merged["source_record_id"] = None
         merged["collected_at"] = max(
@@ -560,26 +562,25 @@ def normalize_reconciled_corporate_action_sources(
     }
 
 
-def _existing_normalized_action_ids(catalog: Any, data_root: Path) -> set[str]:
-    """Read existing normalized action IDs so repeated source pulls are idempotent."""
+def _load_latest_normalized_snapshot(catalog: Any, data_root: Path) -> tuple[list[dict[str, Any]], str | None]:
+    """Load the latest canonical snapshot, not the union of historical snapshots."""
     from pathlib import Path
-
     import pyarrow.parquet as pq
 
-    existing: set[str] = set()
-    for manifest in catalog.list_manifests("corporate_actions"):
-        for file_record in catalog.list_files(manifest["manifest_id"]):
-            relative_path = Path(file_record["file_path"])
-            if relative_path.suffix.lower() != ".parquet":
-                continue
-            path = data_root / relative_path
-            if not path.is_file():
-                raise FileNotFoundError(
-                    f"catalogued corporate-action Parquet file is missing: {path}"
-                )
-            table = pq.read_table(path, columns=["action_id"])
-            existing.update(value for value in table.column("action_id").to_pylist() if value)
-    return existing
+    manifests = catalog.list_manifests("corporate_actions")
+    if not manifests:
+        return [], None
+    latest = manifests[0]
+    rows: list[dict[str, Any]] = []
+    for file_record in catalog.list_files(latest["manifest_id"]):
+        relative_path = Path(file_record["file_path"])
+        if relative_path.suffix.lower() != ".parquet":
+            continue
+        path = data_root / relative_path
+        if not path.is_file():
+            raise FileNotFoundError(f"catalogued corporate-action Parquet file is missing: {path}")
+        rows.extend(pq.read_table(path).to_pylist())
+    return rows, latest["manifest_id"]
 
 
 def publish_corporate_action_batch(
@@ -765,14 +766,22 @@ def publish_reconciled_corporate_action_batch(
         collected_at=collected_at, start_date=start_date, end_date=end_date,
         source_priority=source_priority,
     )
-    existing_ids = _existing_normalized_action_ids(catalog, root)
-    canonical_rows = [
-        row for row in reconciled["canonical_records"]
-        if row["action_id"] not in existing_ids
-    ]
-    duplicate_count = len(reconciled["canonical_records"]) - len(canonical_rows)
+    previous_rows, previous_manifest_id = _load_latest_normalized_snapshot(catalog, root)
+    snapshot_by_id = {row["action_id"]: row for row in previous_rows}
+    changed_count = 0
+    for row in reconciled["canonical_records"]:
+        prior = snapshot_by_id.get(row["action_id"])
+        if prior is None or prior.get("revision_id") != row.get("revision_id"):
+            changed_count += 1
+        # Merge partial observations into the previous canonical fact. A null
+        # from a newer source pull is not allowed to erase known canonical data.
+        if prior is not None:
+            row = {**prior, **{key: value for key, value in row.items() if value is not None}}
+        snapshot_by_id[row["action_id"]] = row
+    canonical_rows = list(snapshot_by_id.values())
+    duplicate_count = len(reconciled["canonical_records"]) - changed_count
     normalized_manifest = normalized_path = None
-    if canonical_rows:
+    if canonical_rows and (changed_count or previous_manifest_id is None):
         normalized_run_id = f"{run_id}-normalized"
         normalized_table, normalized_report = build_dataset_table(
             canonical_rows, dataset_name="corporate_actions",
@@ -780,6 +789,9 @@ def publish_reconciled_corporate_action_batch(
             max_rows=max_rows,
         )
         dates = [row["ex_date"] for row in canonical_rows if row.get("ex_date")]
+        parents = [item.manifest_id for item in raw_manifests]
+        if previous_manifest_id:
+            parents.append(previous_manifest_id)
         normalized_manifest, normalized_path = publish_dataset(
             normalized_table, dataset_name="corporate_actions",
             path=root / "normalized" / "corporate_actions" / f"{run_id}.parquet",
@@ -787,15 +799,17 @@ def publish_reconciled_corporate_action_batch(
             source_id=None, run_id=normalized_run_id,
             dataset_version=dataset_version, schema_registry_path=registry,
             code_version=code_version, quality_report=normalized_report,
-            parent_manifest_ids=tuple(item.manifest_id for item in raw_manifests),
+            parent_manifest_ids=tuple(parents),
             min_date=min(dates) if dates else None,
             max_date=max(dates) if dates else None,
             parameters={
-                "publication_mode": "multi_source_single_fact",
+                "publication_mode": "multi_source_single_fact_snapshot",
                 "source_count": reconciled["source_count"],
                 "source_observation_count": reconciled["source_observation_count"],
-                "canonical_event_count": len(canonical_rows),
-                "duplicates_skipped": duplicate_count,
+                "canonical_event_count": len(reconciled["canonical_records"]),
+                "snapshot_row_count": len(canonical_rows),
+                "changed_event_count": changed_count,
+                "unchanged_event_count": duplicate_count,
                 "conflict_count": len(reconciled["conflicts"]),
                 "unmatched_observations": reconciled["unmatched_observations"],
                 "mapping_version": CORPORATE_ACTION_MAPPING_VERSION,
