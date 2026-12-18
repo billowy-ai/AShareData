@@ -122,3 +122,12 @@ def test_baostock_exchange_prefix_is_normalized():
 def test_akshare_current_snapshot_rejects_historical_query_date():
     with pytest.raises(ValueError, match="current-snapshot-only"):
         fetch_akshare_current_index_constituents("000300.SH", date(2020, 1, 2))
+
+
+def test_beijing_constituent_code_is_normalized():
+    rows = normalize_index_constituent_snapshot(
+        [{"code": "430047", "name": "诺思兰德"}],
+        index_code="000300.SH", snapshot_date=DAY, source="fixture",
+        columns={"security_code": "code", "security_name": "name"},
+    )
+    assert rows[0]["security_code"] == "430047.BJ"
