@@ -358,3 +358,29 @@ def test_health_report_contains_json_safe_collection_attempt_evidence(tmp_path):
     assert attempt["started_at"].endswith("+00:00")
     assert attempt["data_max_date"] is None
     assert "error_message" not in attempt
+
+
+
+def test_health_coverage_evidence_exposes_denominator_provenance(tmp_path):
+    now = datetime(2026, 12, 19, tzinfo=timezone.utc)
+    with MetadataCatalog(tmp_path / "coverage-provenance.duckdb") as catalog:
+        catalog.register_source_registry({"sources": [
+            {"source_id": "tqcenter", "name": "TQ", "source_type": "desktop",
+             "status": "configured", "priority": 1, "domains": [], "notes": ""}
+        ]})
+        catalog.register_manifest(_manifest(name="trade_calendar", layer="RAW"))
+        target_id = catalog.register_health_coverage_target(
+            dataset_name="trade_calendar", scope_key="market=CN|calendar_year=2026",
+            expected_count=240, denominator_evidence={
+                "reference": "official-calendar", "method": "count official sessions",
+                "measured_at": now.isoformat(),
+            },
+        )
+        catalog.record_health_coverage(
+            target_id=target_id, observed_count=239, measured_at=now,
+            evidence={"reference": "normalized-calendar", "method": "count unique sessions"},
+        )
+        report = analyze_data_health(catalog, as_of=now)
+    target = report["datasets"][0]["dimensions"]["completeness"]["evidence"][0]["coverage_targets"][0]
+    assert target["denominator_evidence"]["reference"] == "official-calendar"
+    assert target["coverage_ratio"] == round(239 / 240, 4)
