@@ -78,3 +78,25 @@ CLI 可通过 `--pit-audit-json` 和 `--pit-dataset` 导入一份受控 JSON 审
 - Live Smoke 按约定跳过；本轮没有真实数据采集，也没有 TQCenter Windows 验证。
 - 报告 Schema：`1.1.0`。
 - RT-001–RT-114 状态未更改。真实数据覆盖和业务一致性仍需后续有界实测。
+
+
+## D2.1 真实数据验收台账接入
+
+健康度 CLI 默认读取唯一真实数据验收台账 `docs/real-data-validation-plan.md`，将 RT-001 至 RT-114 的条目导入报告的 `real_data_validation` 区域。
+
+- 台账仍是唯一人工维护的状态来源；解析器只读取，不写回、不升级状态。
+- 报告提供各状态计数、L1-L4 涉及数量和逐项 RT 记录（目标、范围、层级、原始状态文本）。
+- 状态统一映射为 passed、partial、not_tested、environment_limited、failed、not_applicable；未知状态或重复 RT ID 会使报告生成失败，避免静默漏项。
+- 未通过数量包含部分通过、未验证、环境受限、失败和不适用；不将 CI、fixture 或离线测试结果映射成真实数据通过。
+- 可通过 `--validation-ledger` 指定另一份受控 Markdown 台账；默认路径为仓库权威台账。
+
+示例：
+
+```bash
+PYTHONPATH=src python scripts/analyze_data_health.py \
+  --catalog metadata/catalog.duckdb \
+  --validation-ledger docs/real-data-validation-plan.md \
+  --output metadata/health_reports/latest.json
+```
+
+此项只完成验收状态的可机器读取和报告聚合；各 RT 项仍以台账中的原始真实证据状态为准。
