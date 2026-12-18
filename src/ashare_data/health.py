@@ -92,7 +92,8 @@ def analyze_data_health(
                 "measured_at": _iso(observation["measured_at"]),
                 "evidence": json.loads(observation["evidence_json"]),
             })
-        coverage_score = sum(coverage_scores) / len(coverage_scores) if coverage_scores else None
+        # Use the weakest explicitly measured scope so a well-covered small scope cannot mask a gap elsewhere.
+        coverage_score = min(coverage_scores) if coverage_scores else None
         coverage_status = ("pass" if coverage_score >= 99.0 else
                            "warning" if coverage_score >= 95.0 else "fail") if coverage_score is not None else "unknown"
         dims["completeness"] = {
@@ -103,7 +104,8 @@ def analyze_data_health(
                           "registered_file_count": registered_files,
                           "file_registration_complete": registered_files == file_count,
                           "coverage_targets": coverage_evidence,
-                          "coverage_basis": "explicit registered denominators only"}],
+                          "coverage_basis": "explicit registered denominators only",
+                          "coverage_aggregation": "minimum_scope_coverage"}],
         }
         quality = item.get("quality_status")
         comparisons_for_dataset = [entry for entry in comparisons
