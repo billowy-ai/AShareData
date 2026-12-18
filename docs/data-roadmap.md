@@ -699,3 +699,13 @@ Added integration tests that publish a small trade-calendar sample into temporar
 - 在 collector 边界锁定各数据源单位：BaoStock = 股/元；AKShare 东方财富历史日线 = 手/元，不能被调用方静默覆盖。
 - 新增 provider API 调用契约测试：BaoStock 登录、请求参数、登出、证券代码不匹配及异常时登出；AKShare 股票代码、日期、不复权参数及最大返回行数；TQCenter 注入式映射。
 - 这些是确定性的 mock API 调用测试，不等同于真实网络接口验证。真实接口仍由单独的手动 smoke workflow 验证。
+
+
+## 日线适配器与统一发布链路验证（2026-12-18）
+
+- 提交 `2284788b` 增强纯交易日日期校验、锁定 BaoStock/AKShare 的固定单位口径，并增加真实 provider 调用形态的 mock 测试：BaoStock 登录/查询/登出、不复权参数、错误证券拦截；AKShare 单标的日期参数、不复权参数和最大返回行数；TQCenter 注入式接口。
+- 核心测试 [#29](https://github.com/billowy-ai/AShareData/actions/runs/50206797063) 首次发现一个测试夹具冲突：通用 `10k_CNY` 换算测试错误使用了 AKShare source，而 AKShare 单位锁定规则正确拒绝该配置。修正后将该测试改用 TQCenter 注入源。
+- 修正后的测试 [#30](https://github.com/billowy-ai/AShareData/actions/runs/50206904597) 通过：**57 passed in 1.27s**。
+- 提交 `d50dd9c1` 新增 stock_daily 完整发布测试，覆盖标准化 -> Arrow/schema/quality 校验 -> Parquet -> Manifest -> DuckDB Catalog。
+- 核心测试 [#31](https://github.com/billowy-ai/AShareData/actions/runs/50207004915) 通过：**58 passed in 1.87s**。
+- BaoStock/AKShare 日线真实网络请求仍未执行。证券主数据单标的 live smoke 是另一个接口，不能代表日线验证通过。真实日线验证需单独运行手动触发的 daily-bars workflow。

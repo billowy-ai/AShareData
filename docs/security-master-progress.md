@@ -227,3 +227,13 @@ Status distinction: adapter implementation and mocked tests are present. Real li
 - Enforced provider-specific unit contracts in the collector factory boundary: BaoStock = shares/CNY; AKShare Eastmoney history = lots/CNY. These units cannot be silently overridden for those providers.
 - Added API-call contract tests with stubbed provider modules: BaoStock login/query/logout lifecycle, exact daily/unadjusted arguments, wrong-security rejection and logout-on-error; AKShare symbol/date/adjust arguments and response-size cap; injected TQCenter mapping.
 - These are deterministic mocked provider-call tests, not live endpoint validation. The manual live smoke workflow remains the separate real-network check.
+
+
+## Daily-bars provider adapter hardening and publication test (2026-12-18)
+
+- Commit `2284788b` added strict exchange-local date validation, locked BaoStock and AKShare unit contracts, and mocked provider API-call tests covering BaoStock login/query/logout, unadjusted parameters, wrong-security rejection, AKShare symbol/date/adjust arguments and response-size limits, plus injected TQCenter.
+- Core test run [#29](https://github.com/billowy-ai/AShareData/actions/runs/50206797063) initially found one test fixture conflict: a generic `10k_CNY` conversion test was incorrectly configured as AKShare despite the new AKShare fixed-unit contract. The implementation guard was correct; the fixture was moved to the injected TQCenter source.
+- Corrected run [#30](https://github.com/billowy-ai/AShareData/actions/runs/50206904597) passed: **57 passed in 1.27s**.
+- Commit `d50dd9c1` added a full stock_daily publication test: normalizer -> Arrow/schema/quality validation -> Parquet -> manifest -> DuckDB catalog.
+- Core test run [#31](https://github.com/billowy-ai/AShareData/actions/runs/50207004915) passed: **58 passed in 1.87s**.
+- Real BaoStock/AKShare daily-history requests have not yet been executed. The one-symbol security-master live smoke is a separate endpoint and does not validate daily bars. Use the dedicated manual daily-bars workflow for the live endpoint check.
