@@ -60,6 +60,7 @@ def run_bounded_real_data_smoke(
     max_rows: int = 100,
     fetch_calendar: Callable[[date, date], list[dict[str, Any]]] | None = None,
     fetch_daily_bars: Callable[[str, date, date], list[dict[str, Any]]] | None = None,
+    fetch_index_daily: Callable[[str, date, date], list[dict[str, Any]]] | None = None,
     provider_version: str | None = None,
     branch: str | None = None,
     commit_sha: str | None = None,
@@ -141,7 +142,7 @@ def run_bounded_real_data_smoke(
             if not normalized_rows:
                 raise RuntimeError(f"{provider} calendar normalization returned no rows")
             quality = {"normalization_passed": True, "conflict_warnings": warnings}
-        else:
+        elif kind == "daily_bars":
             if fetch_daily_bars is None:
                 if provider == "baostock":
                     from .collection.daily_bars import fetch_baostock_daily_bars
