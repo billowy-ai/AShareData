@@ -40,3 +40,7 @@
 ### Corporate-action publication contract
 
 All entry points, including the legacy single-source API, must route through the same reconciled publisher. Each provider batch is written to RAW under its source identity. A single canonical reconciliation then merges complementary values, quarantines conflicting/ambiguous events, and publishes at most one NORMALIZED snapshot with all source RAW manifests (and the previous snapshot) as lineage parents. The latest manifest is the current logical dataset; older manifests are immutable history. A source-specific call is a one-source reconciliation run, not permission to create a parallel source-specific NORMALIZED dataset.
+
+## Local production entry point
+
+Run `python scripts/collect_corporate_actions.py` with an explicit security list and date window. By default it collects AKShare and BaoStock observations together before reconciliation. On Windows, TQCenter can be added by supplying an injected callable with `--tqcenter-callable module.path:attribute`; the script never starts the desktop client itself. The command writes RAW Parquet, the current canonical NORMALIZED snapshot, conflict quarantine Parquet, manifests, quality reports and the DuckDB catalog beneath the selected local paths. It does not impose a CI-sized security or row cap; callers should batch large universes deliberately.

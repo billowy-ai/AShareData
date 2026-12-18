@@ -244,3 +244,10 @@ TQCenter `get_divid_factors` 的 Type=1 行按接口字段说明映射：`Bonus`
 ### Canonical snapshot and revision semantics
 
 NORMALIZED `corporate_actions` is published as a complete current snapshot, not as independent per-source append-only business rows. `action_id` is stable for the business event (security + effective date/plan identity); `revision_id` fingerprints the current canonical field set. When a later source enriches or corrects an event, the new snapshot replaces that event by `action_id`; the previous manifest remains historical lineage. Repeated unchanged pulls do not create a new normalized snapshot. RAW source observations remain append-only evidence. `source_ids_json` and `source_record_ids_json` record corroboration, not additional events. The repository has not published a production corporate-action dataset yet: initialize the first production catalog and snapshot from an empty state; do not migrate or import earlier test-run artifacts.
+
+### 公司行为冲突隔离数据集
+
+- `corporate_actions_quarantine` 保存字段冲突、同源同日多记录歧义、与当前 canonical snapshot 冲突等无法安全发布为业务事实的记录。
+- 隔离数据包含 conflict_id、run_id、证券代码（可空）、action_id（可空）、冲突状态、来源列表和完整冲突详情 JSON。
+- 每批隔离记录通过 Manifest 关联产生该批 RAW 观察的父 Manifest；隔离记录不是下游复权输入。
+- 首次正式入库从空 Catalog 和空 NORMALIZED 快照开始。之前测试运行产生的临时数据不迁移、不导入。

@@ -387,7 +387,7 @@ Status distinction: adapter implementation and mocked tests are present. Real li
 
 用户确认的目标是多源采集、单一事实库：RAW 保存来源观测以便追溯；NORMALIZED 只保存去重、补全、校验后的 canonical business facts；来源标识和原始记录 ID 作为 lineage，不构成多份业务记录。行情可指定单一主来源，公司行为可多源互补和校验。跨源冲突必须隔离，不能静默覆盖或相加。
 
-代码现状审查发现：旧的 source-specific publisher 会按来源分别发布 NORMALIZED，且 action_id 带来源指纹，无法保证跨来源同一事件唯一。已开始补充 reconcile_corporate_action_facts()、来源 lineage 字段和冲突隔离测试；这只是归并算法基础，尚未完成从多源 RAW 全量重建/更新唯一 NORMALIZED 集的发布闭环。在闭环和 CI 验证完成前，不应宣称公司行为已满足单一事实入库。
+该早期审查结论已由下方 2026-12-18 多源生产化实现更新：统一 pipeline 已具备多源收集、单一 canonical snapshot 发布和持久化冲突隔离；专项 CI 通过。当前仍待完成的是 AKShare/BaoStock 有界真实数据逐行复核及 TQCenter Windows 本机验证，不把 mock 测试等同于真实接口覆盖。
 
 
 ### 2026-12-18 multi-source single-fact pipeline refactor
@@ -402,3 +402,9 @@ Added `corporate_actions_pipeline.py` as the application-service abstraction (`C
 - 同一来源同一证券同一除权日返回多条记录时，当前无法可靠区分是否为不同公司行为，统一进入 ambiguous_same_source 冲突隔离，不静默合并。
 - 新增 corporate_actions_quarantine DERIVED 数据集，持久化跨源字段冲突、同源歧义和与现有快照冲突，并通过 Manifest 与 RAW 父批次建立血缘。
 - 专项 CI 已覆盖统一采集发布入口、空批次行为、同源同日歧义隔离和快照幂等性；真实数据完整性仍须通过小样本 smoke 和 Windows TQCenter 验证确认。
+
+### 本地正式采集 CLI（2026-12-18）
+
+- 新增 scripts/collect_corporate_actions.py，默认同时采集 AKShare 与 BaoStock，再统一对账发布；支持证券列表、日期范围、输出目录、Catalog、BaoStock 年度查询类型。
+- Windows TQCenter 通过 module:attribute 方式注入真实客户端 wrapper；GitHub Actions 不启动桌面程序。
+- 该 CLI 不设证券数量或行数硬上限；大规模任务由本地调用者按证券批次执行。CI 继续使用小样本单测和显式 smoke。
