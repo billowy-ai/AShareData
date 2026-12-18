@@ -165,9 +165,15 @@ def analyze_data_health(
         })
 
     assessed_datasets = [item for item in dataset_reports if item["score"] is not None]
-    aggregate = (round(sum(item["score"] for item in assessed_datasets) / len(assessed_datasets), 2)
-                 if assessed_datasets else None)
     total = len(dataset_reports)
+    critical_findings = []
+    for item in dataset_reports:
+        for dimension, result in item["dimensions"].items():
+            if result["status"] in {"fail", "warning"}:
+                critical_findings.append({
+                    "dataset_name": item["dataset_name"], "dimension": dimension,
+                    "status": result["status"], "evidence": result["evidence"],
+                })
     assessed_dimension_count = sum(item["assessed_dimensions"] for item in dataset_reports)
     possible_dimension_count = total * len(DIMENSIONS)
     return {
@@ -178,7 +184,13 @@ def analyze_data_health(
                   "fail" if any(item["status"] == "fail" for item in dataset_reports) else
                   "warning" if any(item["status"] == "warning" for item in dataset_reports) else
                   "partial" if len(assessed_datasets) < total or any(item["status"] != "pass" for item in dataset_reports) else "pass",
-        "aggregate_score": aggregate,
+        "aggregate_score": None,
+        "aggregate_score_status": "not_calculated",
+        "aggregate_score_reason": (
+            "Dataset criticality and domain-specific coverage denominators are not configured; "
+            "a simple mean across unlike datasets would be misleading."
+        ),
+        "critical_findings": critical_findings,
         "coverage": {"dataset_count": total, "assessed_dataset_count": len(assessed_datasets),
                      "assessed_ratio": round(len(assessed_datasets) / total, 4) if total else 0.0,
                      "assessed_dimension_count": assessed_dimension_count,
