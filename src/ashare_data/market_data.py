@@ -28,7 +28,7 @@ def normalize_stock_daily(
     collected_at: datetime, start_date: date, end_date: date,
     columns: Mapping[str, str] | None = None,
     volume_unit: str, turnover_unit: str,
-    adjustment: str = "none", max_rows: int = 5000,
+    adjustment: str = "none", max_rows: int | None = None,
 ) -> list[dict[str, Any]]:
     """Normalize bounded raw daily bars into CNY/share, shares and CNY.
 
@@ -43,8 +43,8 @@ def normalize_stock_daily(
         raise ValueError("turnover_unit must be explicitly CNY or 10k_CNY")
     if start_date > end_date:
         raise ValueError("start_date cannot be later than end_date")
-    if not 1 <= max_rows <= 5000:
-        raise ValueError("max_rows must be between 1 and 5000")
+    if max_rows is not None and max_rows < 1:
+        raise ValueError("max_rows must be positive or None")
     if collected_at.tzinfo is None or collected_at.utcoffset() is None:
         raise ValueError("collected_at must be timezone aware")
     base, exchange = security.rsplit(".", 1)
@@ -84,6 +84,6 @@ def normalize_stock_daily(
             "source": source, "source_record_id": raw.get("source_record_id"),
             "collected_at": collected_at.astimezone(timezone.utc),
         })
-        if len(rows) > max_rows:
-            raise ValueError(f"daily-bar sample exceeds max_rows={max_rows}")
+        if max_rows is not None and len(rows) > max_rows:
+            raise ValueError(f"daily-bar result exceeds max_rows={max_rows}")
     return sorted(rows, key=lambda row: row["trade_date"])

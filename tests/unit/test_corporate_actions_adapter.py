@@ -71,7 +71,7 @@ def test_tqcenter_rejects_duplicate_and_out_of_range_dates():
                                         "600000.SH", START, END)
 
 
-def test_collectors_reject_unbounded_akshare_history():
+def test_collectors_reject_unbounded_akshare_history_and_accept_multiple_securities():
     collector = AKShareDividendDetailCollector()
     req = CollectionRequest("akshare", "corporate_actions_raw", "ca-ak",
                             security_codes=("600000.SH",))

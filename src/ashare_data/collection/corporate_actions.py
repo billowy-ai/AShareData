@@ -111,10 +111,14 @@ class BaoStockDividendYearCollector(BaseCollector):
     def collect(self, request: CollectionRequest):
         if request.source_id != self.source_id or request.dataset_name != self.dataset_name:
             raise ValueError("request does not match BaoStock dividend collector")
-        if len(request.security_codes) != 1:
-            raise ValueError("BaoStock dividend collector requires exactly one security")
-        return fetch_baostock_dividend_year(request.security_codes[0], request.parameters.get("year"),
-                                            year_type=request.parameters.get("year_type", "operate"))
+        if not request.security_codes:
+            raise ValueError("BaoStock dividend collector requires at least one security")
+        rows = []
+        for code in request.security_codes:
+            rows.extend({"security_code": code, **row} for row in fetch_baostock_dividend_year(
+                code, request.parameters.get("year"),
+                year_type=request.parameters.get("year_type", "operate")))
+        return rows
 
 
 class AKShareDividendDetailCollector(BaseCollector):
@@ -122,13 +126,16 @@ class AKShareDividendDetailCollector(BaseCollector):
     def collect(self, request: CollectionRequest):
         if request.source_id != self.source_id or request.dataset_name != self.dataset_name:
             raise ValueError("request does not match AKShare dividend collector")
-        if len(request.security_codes) != 1:
-            raise ValueError("AKShare dividend collector requires exactly one security")
+        if not request.security_codes:
+            raise ValueError("AKShare dividend collector requires at least one security")
         ex_date = request.parameters.get("ex_date")
         if type(ex_date) is not date:
-            raise ValueError("AKShare requires a known ex_date; unbounded history is not allowed")
-        return fetch_akshare_dividend_detail(request.security_codes[0], ex_date,
-                                             indicator=request.parameters.get("indicator", "分红"))
+            raise ValueError("AKShare detail collection requires a known ex_date per request")
+        rows = []
+        for code in request.security_codes:
+            rows.extend(fetch_akshare_dividend_detail(code, ex_date,
+                indicator=request.parameters.get("indicator", "分红")))
+        return rows
 
 
 class TQCenterDividendCollector(BaseCollector):
@@ -138,7 +145,10 @@ class TQCenterDividendCollector(BaseCollector):
     def collect(self, request: CollectionRequest):
         if request.source_id != self.source_id or request.dataset_name != self.dataset_name:
             raise ValueError("request does not match TQCenter dividend collector")
-        if len(request.security_codes) != 1 or request.start_date is None or request.end_date is None:
-            raise ValueError("TQCenter requires one security and explicit dates")
-        return fetch_tqcenter_dividend_factors(self.get_divid_factors, request.security_codes[0],
-                                               request.start_date, request.end_date)
+        if not request.security_codes or request.start_date is None or request.end_date is None:
+            raise ValueError("TQCenter requires securities and explicit dates")
+        rows = []
+        for code in request.security_codes:
+            rows.extend(fetch_tqcenter_dividend_factors(self.get_divid_factors, code,
+                request.start_date, request.end_date))
+        return rows

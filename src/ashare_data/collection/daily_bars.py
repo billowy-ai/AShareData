@@ -63,7 +63,7 @@ class DailyBarsCollector(BaseCollector):
             raise ValueError("daily-bars collector requires at least one security")
         if request.start_date is None or request.end_date is None:
             raise ValueError("daily-bars collector requires start_date and end_date")
-        max_rows = request.parameters.get("max_rows", 5000)
+        max_rows = request.parameters.get("max_rows")
         rows = []
         for requested_code in request.security_codes:
             code = _validated_scope(requested_code, request.start_date, request.end_date)
