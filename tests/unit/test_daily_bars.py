@@ -21,10 +21,10 @@ def test_daily_bars_collector_normalizes_one_symbol_and_units():
     def fetch(code, start, end):
         calls.append((code, start, end))
         return [{"d":"2026-12-14","o":"10","h":"11","l":"9","c":"10.5","v":"12","a":"123.45"}]
-    collector = DailyBarsCollector("akshare", fetch,
+    collector = DailyBarsCollector("tqcenter", fetch,
         columns={"trade_date":"d","open":"o","high":"h","low":"l","close":"c","volume":"v","turnover":"a"},
         volume_unit="lot", turnover_unit="10k_CNY")
-    rows = collector.collect(request())
+    rows = collector.collect(request("tqcenter"))
     assert len(calls) == 1 and calls[0][0] == "600000.SH"
     assert rows[0]["security_code"] == "600000.SH"
     assert rows[0]["volume"] == 1200 and rows[0]["turnover"] == 1234500
