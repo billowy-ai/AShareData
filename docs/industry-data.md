@@ -103,3 +103,20 @@ PYTHONPATH=src python scripts/collect_industry_members.py \\
 ```
 
 For TQCenter, pass an importable callable and exact member-code field with `--tqcenter-callable` and `--member-code-column`. Member codes are normalized to the project's `NNNNNN.EXCHANGE` format. The snapshot collector does not run in automatic CI. Historical interval completeness and source correctness remain open under RT-085/RT-086; offline tests do not constitute live data acceptance.
+
+
+## D1.8 Concept-board membership
+
+Concept boards use a separate taxonomy namespace from industry classifications. The initial Eastmoney namespace is `eastmoney_concept`; the current provider snapshot version is explicitly labeled `provider_current` and must not be represented as a historical taxonomy revision.
+
+NORMALIZED datasets:
+- `concept_master`: taxonomy/version-scoped concept code and name observations, retaining source identity.
+- `concept_member_snapshots`: selected concept constituents at a requested snapshot date, retaining source update date, availability and collection timestamps.
+- `concept_members`: source-evidenced business-effective intervals only, using half-open `[valid_from, valid_to)`.
+- `concept_membership_observations` (DERIVED): differences across dated snapshots, always labeled `snapshot_only`; excluded from effective PIT queries.
+
+The `ashare_data.collection.concepts` module provides concept master/member normalization, conservative snapshot reconciliation, source-evidenced interval normalization and PIT queries with an optional knowledge cutoff. It rejects duplicate members, invalid intervals, unknown exchange prefixes and ambiguous overlapping effective intervals. Snapshot observations never populate `valid_from/valid_to`.
+
+AKShare candidates are `stock_board_concept_name_em()` and `stock_board_concept_cons_em(symbol=...)`. These are treated as current master/current member endpoints only. No historical effective dates are inferred. TQCenter support is provider-neutral through the bounded injected collector; native Windows client mapping remains unverified. BaoStock is not claimed as a concept-history source.
+
+The current D1.8 code foundation is intentionally separate from D1.7 industry data. Live interface verification, full RAW-to-Parquet publication CLI, and historical coverage remain open and are tracked under RT-087–RT-090.
