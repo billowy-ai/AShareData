@@ -105,3 +105,13 @@ def test_collector_rejects_snapshot_date_outside_request_bounds():
     )
     with pytest.raises(ValueError, match="date bounds"):
         list(collector.collect(request))
+
+
+def test_baostock_exchange_prefix_is_normalized():
+    rows = normalize_index_constituent_snapshot(
+        [{"code": "sh.600000", "code_name": "浦发银行", "updateDate": "2026-12-11"}],
+        index_code="000300.SH", snapshot_date=DAY, source="baostock",
+        columns={"security_code": "code", "security_name": "code_name"},
+        source_update_date_field="updateDate",
+    )
+    assert rows[0]["security_code"] == "600000.SH"
