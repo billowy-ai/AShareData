@@ -1,8 +1,4 @@
-"""Bounded, single-security daily-bar adapters.
-
-All providers feed the same unadjusted stock_daily normalizer. Live collection is
-limited to one explicit security and at most ten inclusive calendar days.
-"""
+"""Daily-bar provider adapters; live-test scope belongs to smoke callers."""
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
@@ -21,8 +17,6 @@ def _validated_scope(code: str, start_date: date, end_date: date) -> str:
         raise TypeError("start_date and end_date must be datetime.date values")
     if start_date > end_date:
         raise ValueError("start_date cannot be later than end_date")
-    if (end_date - start_date).days > 9:
-        raise ValueError("daily-bar live sample is limited to 10 calendar days")
     if not isinstance(code, str) or "." not in code:
         raise ValueError("exactly one security code with exchange suffix is required")
     base, exchange = code.strip().upper().rsplit(".", 1)
@@ -65,23 +59,22 @@ class DailyBarsCollector(BaseCollector):
     def collect(self, request):
         if request.source_id != self.source_id or request.dataset_name != self.dataset_name:
             raise ValueError("request does not match daily-bars collector")
-        if len(request.security_codes) != 1:
-            raise ValueError("daily-bars collector requires exactly one security")
+        if not request.security_codes:
+            raise ValueError("daily-bars collector requires at least one security")
         if request.start_date is None or request.end_date is None:
             raise ValueError("daily-bars collector requires start_date and end_date")
-        code = _validated_scope(request.security_codes[0], request.start_date, request.end_date)
-        raw = self.fetch_one(code, request.start_date, request.end_date)
-        if len(raw) > 10:
-            raise ValueError("provider returned more than 10 daily bars")
-        rows = normalize_stock_daily(
-            raw, security=code, source=self.source_id,
-            collected_at=datetime.now(timezone.utc), start_date=request.start_date,
-            end_date=request.end_date, columns=self.columns,
-            volume_unit=self.volume_unit, turnover_unit=self.turnover_unit,
-            adjustment="none", max_rows=10,
-        )
-        if not rows:
-            raise ValueError(f"{self.source_id} returned no daily bars for {code}")
+        max_rows = request.parameters.get("max_rows", 5000)
+        rows = []
+        for requested_code in request.security_codes:
+            code = _validated_scope(requested_code, request.start_date, request.end_date)
+            raw = self.fetch_one(code, request.start_date, request.end_date)
+            normalized = normalize_stock_daily(raw, security=code, source=self.source_id,
+                collected_at=datetime.now(timezone.utc), start_date=request.start_date,
+                end_date=request.end_date, columns=self.columns, volume_unit=self.volume_unit,
+                turnover_unit=self.turnover_unit, adjustment="none", max_rows=max_rows)
+            if not normalized:
+                raise ValueError(f"{self.source_id} returned no daily bars for {code}")
+            rows.extend(normalized)
         return rows
 
 
@@ -110,8 +103,6 @@ def fetch_baostock_daily_bars(code: str, start_date: date, end_date: date):
         rows = []
         while result.next():
             rows.append(dict(zip(result.fields, result.get_row_data())))
-            if len(rows) > 10:
-                raise ValueError("BaoStock returned more than 10 daily bars")
         expected_code = f"{exchange.lower()}.{base}"
         for row in rows:
             if str(row.get("code", "")).lower() != expected_code:
@@ -141,8 +132,6 @@ def fetch_akshare_daily_bars(code: str, start_date: date, end_date: date):
         ) from exc
     if frame is None or getattr(frame, "empty", False):
         raise ValueError(f"AKShare returned no daily bars for {canonical}")
-    if len(frame.index) > 10:
-        raise ValueError("AKShare returned more than 10 daily bars")
     return frame.to_dict(orient="records")
 
 

@@ -78,7 +78,7 @@ def test_akshare_calendar_uses_bounded_index_history_and_only_marks_observed_ope
     ]
 
 
-def test_akshare_calendar_rejects_missing_columns_and_large_sample(monkeypatch):
+def test_akshare_calendar_rejects_missing_columns(monkeypatch):
     class Frame:
         empty = False
         columns = ["trade_date"]
@@ -88,13 +88,13 @@ def test_akshare_calendar_rejects_missing_columns_and_large_sample(monkeypatch):
         fetch_akshare_trading_dates(START, END)
 
 
-def test_tqcenter_adapter_is_injected_bounded_and_preserves_trading_date_only():
+def test_tqcenter_adapter_is_injected_and_preserves_trading_date_only():
     calls = {}
     def get_trading_dates(**kwargs):
         calls.update(kwargs)
         return ["20261214", "20261215", "20261216"]
     collector = tqcenter_calendar_collector(get_trading_dates, market="SH")
-    rows = collector.collect(request("tqcenter"))
+    rows = collector.collect(request("tqcenter", date(2026,1,1), date(2026,12,31)))
     assert calls == {"market": "SH", "start_time": "20261214", "end_time": "20261218", "count": -1}
     assert rows == [
         {"calendar_date": "2026-12-14", "is_trading_day": "1"},
@@ -112,8 +112,7 @@ def test_calendar_collectors_enforce_source_and_scope():
         assert collector.collect(request(source)) == []
         with pytest.raises(ValueError, match="does not match"):
             collector.collect(request("baostock" if source != "baostock" else "akshare"))
-    with pytest.raises(ValueError, match="10 calendar days"):
-        _validate_calendar_scope(date(2026, 12, 1), date(2026, 12, 11))
+    _validate_calendar_scope(date(2026, 1, 1), date(2026, 12, 31))
     from datetime import datetime
     with pytest.raises(TypeError, match="datetime.date"):
         _validate_calendar_scope(datetime(2026, 12, 1), END)

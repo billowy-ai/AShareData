@@ -31,13 +31,14 @@ def test_daily_bars_collector_normalizes_one_symbol_and_units():
     assert rows[0]["close"] == 10.5
 
 
-def test_daily_bars_collector_rejects_multi_symbol_and_overwide_ranges():
+def test_daily_bars_collector_accepts_multi_symbol_and_long_ranges():
     collector = DailyBarsCollector("baostock", lambda *_: [],
         columns={"trade_date":"date"}, volume_unit="share", turnover_unit="CNY")
-    with pytest.raises(ValueError, match="exactly one"):
-        collector.collect(request("baostock", ("600000.SH", "000001.SZ")))
-    with pytest.raises(ValueError, match="10 calendar days"):
-        _validated_scope("600000.SH", date(2026, 12, 1), date(2026, 12, 11))
+    calls = []
+    collector = DailyBarsCollector("baostock", lambda code, *_: calls.append(code) or [],
+        columns={"trade_date":"date"}, volume_unit="share", turnover_unit="CNY")
+    assert collector.collect(request("baostock", ("600000.SH", "000001.SZ"), date(2026,1,1), date(2026,12,31))) == []
+    assert calls == ["600000.SH", "000001.SZ"]
     with pytest.raises(TypeError, match="datetime.date"):
         _validated_scope("600000.SH", datetime(2026, 12, 1), date(2026, 12, 2))
 
@@ -132,11 +133,10 @@ def test_akshare_fetch_passes_exact_bounded_unadjusted_arguments(monkeypatch):
     assert calls["orient"] == "records" and rows[0]["成交量"] == 12
 
 
-def test_akshare_rejects_more_than_ten_rows(monkeypatch):
-    frame = SimpleNamespace(empty=False,index=list(range(11)),to_dict=lambda **_: [])
+def test_akshare_accepts_historical_response_over_ten_rows(monkeypatch):
+    frame = SimpleNamespace(empty=False,index=list(range(250)),to_dict=lambda **_: [{"日期":"2026-01-01"}] * 250)
     monkeypatch.setitem(sys.modules, "akshare", SimpleNamespace(stock_zh_a_hist_em=lambda **_: frame))
-    with pytest.raises(ValueError, match="more than 10"):
-        fetch_akshare_daily_bars("600000.SH", date(2026,12,10), date(2026,12,18))
+    assert len(fetch_akshare_daily_bars("600000.SH", date(2026,1,1), date(2026,12,31))) == 250
 
 
 def test_tqcenter_adapter_is_injected_without_desktop_client():

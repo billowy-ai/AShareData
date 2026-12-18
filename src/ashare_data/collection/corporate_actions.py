@@ -15,24 +15,22 @@ def _code_parts(code: str) -> tuple[str, str]:
     return base, exchange
 
 
-def _bounded(code: str, start: date, end: date) -> str:
+def _validated_range(code: str, start: date, end: date) -> str:
     _code_parts(code)
     if type(start) is not date or type(end) is not date:
         raise TypeError("start_date and end_date must be datetime.date values")
     if start > end:
         raise ValueError("start_date cannot be later than end_date")
-    if (end - start).days > 9:
-        raise ValueError("corporate-action live sample is limited to 10 calendar days")
     return code.strip().upper()
 
 
-def _baostock_rows(result: Any, max_rows: int = 1000) -> list[dict[str, Any]]:
+def _baostock_rows(result: Any, max_rows: int | None = None) -> list[dict[str, Any]]:
     if result.error_code != "0":
         raise RuntimeError(f"BaoStock dividend query failed: {result.error_code} {result.error_msg}")
     rows = []
     while result.next():
         rows.append(dict(zip(result.fields, result.get_row_data())))
-        if len(rows) > max_rows:
+        if max_rows is not None and len(rows) > max_rows:
             raise ValueError(f"BaoStock returned more than {max_rows} rows")
     return rows
 
@@ -75,8 +73,6 @@ def fetch_akshare_dividend_detail(code: str, ex_date: date, *, indicator: str = 
         raise RuntimeError(f"AKShare dividend detail failed: {type(exc).__name__}: {exc}") from exc
     if frame is None or getattr(frame, "empty", False):
         return []
-    if len(frame.index) > 100:
-        raise ValueError("AKShare returned more than 100 dividend detail fields")
     return [{"security_code": f"{base}.{exchange}", "requested_ex_date": ex_date.isoformat(),
              "indicator": indicator, "source_payload": row}
             for row in frame.to_dict(orient="records")]
@@ -84,17 +80,15 @@ def fetch_akshare_dividend_detail(code: str, ex_date: date, *, indicator: str = 
 
 def fetch_tqcenter_dividend_factors(get_divid_factors: Callable[..., Any], code: str,
                                     start_date: date, end_date: date) -> list[dict[str, Any]]:
-    """Injected TQCenter query with one security and a maximum ten-day range."""
-    canonical = _bounded(code, start_date, end_date)
+    """Injected TQCenter query for one security over a provider-supported range."""
+    canonical = _validated_range(code, start_date, end_date)
     if not callable(get_divid_factors):
         raise TypeError("get_divid_factors must be callable")
-    frame = get_divid_factors(stock_code=canonical, start_time=start_date.strftime("%Y%m%d"),
-                              end_time=end_date.strftime("%Y%m%d"))
+    # Use a caller-supplied positional wrapper around the installed Windows API.
+    frame = get_divid_factors(canonical, start_date.strftime("%Y%m%d"), end_date.strftime("%Y%m%d"))
     if frame is None:
         return []
     rows = frame.to_dict(orient="records") if hasattr(frame, "to_dict") else list(frame)
-    if len(rows) > 100:
-        raise ValueError("TQCenter returned more than 100 corporate-action rows")
     output, seen = [], set()
     for row in rows:
         if not isinstance(row, Mapping):

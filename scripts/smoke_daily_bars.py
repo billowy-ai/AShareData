@@ -17,7 +17,7 @@ from ashare_data.quality.validator import QualityValidator
 ROOT=Path(__file__).resolve().parents[1]
 
 def main() -> None:
-    parser=argparse.ArgumentParser(description="Fetch one security over at most 10 calendar days.")
+    parser=argparse.ArgumentParser(description="Fetch a CI smoke sample (one security, at most 10 calendar days).")
     parser.add_argument("--source",choices=("baostock","akshare"),default="baostock")
     parser.add_argument("--security-code",default="600000.SH")
     parser.add_argument("--start-date",required=True,help="YYYY-MM-DD, inclusive")
@@ -27,6 +27,8 @@ def main() -> None:
     if not re.fullmatch(r"\d{6}\.(SH|SZ|BJ)",code):
         raise SystemExit("security-code must be exactly one code with .SH, .SZ or .BJ suffix")
     start,end=date.fromisoformat(args.start_date),date.fromisoformat(args.end_date)
+    if start > end or (end-start).days > 9:
+        raise SystemExit("CI smoke scope is limited to an inclusive range of at most 10 calendar days")
     request=CollectionRequest(args.source,"stock_daily",
         f"{args.source}-daily-smoke-{code.replace('.','-')}-{start:%Y%m%d}-{end:%Y%m%d}",
         start_date=start,end_date=end,security_codes=(code,),

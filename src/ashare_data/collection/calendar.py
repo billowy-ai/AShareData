@@ -1,4 +1,4 @@
-"""Bounded trading-calendar adapters for BaoStock, AKShare and TQCenter.
+"""Trading-calendar adapters for BaoStock, AKShare and TQCenter.
 
 Provider semantics are deliberately preserved:
 - BaoStock returns a common A-share calendar with open and closed flags, no exchange.
@@ -20,8 +20,6 @@ def _validate_calendar_scope(start_date: date, end_date: date) -> None:
         raise TypeError("start_date and end_date must be datetime.date values")
     if start_date > end_date:
         raise ValueError("start_date cannot be later than end_date")
-    if (end_date - start_date).days > 9:
-        raise ValueError("calendar live sample is limited to 10 calendar days")
 
 
 def _date_text(value: Any) -> str:
@@ -60,8 +58,6 @@ def fetch_baostock_trade_calendar(start_date: date, end_date: date) -> list[dict
             if flag not in {"0", "1"}:
                 raise ValueError(f"BaoStock returned invalid is_trading_day: {flag!r}")
             rows.append({"calendar_date": day.isoformat(), "is_trading_day": flag})
-            if len(rows) > 10:
-                raise ValueError("BaoStock returned more than 10 calendar rows")
         return rows
     finally:
         bs.logout()
@@ -88,8 +84,6 @@ def fetch_akshare_trading_dates(
         raise RuntimeError(f"AKShare bounded index-calendar request failed: {type(exc).__name__}: {exc}") from exc
     if frame is None or getattr(frame, "empty", False):
         raise ValueError(f"AKShare returned no index history for calendar proxy {index_symbol}")
-    if len(frame.index) > 10:
-        raise ValueError("AKShare returned more than 10 calendar rows")
     date_col = "日期"
     if date_col not in frame.columns:
         raise ValueError(f"AKShare index history missing {date_col!r} column")
@@ -121,8 +115,6 @@ def tqcenter_calendar_fetcher(
             market=market, start_time=start_date.strftime("%Y%m%d"),
             end_time=end_date.strftime("%Y%m%d"), count=-1,
         )
-        if len(values) > 10:
-            raise ValueError("TQCenter returned more than 10 trading dates")
         rows, seen = [], set()
         for value in values:
             day = date.fromisoformat(str(value)[:4] + "-" + str(value)[4:6] + "-" + str(value)[6:8]) if len(str(value)) == 8 else date.fromisoformat(str(value)[:10])
@@ -154,8 +146,6 @@ class _CalendarCollector(BaseCollector):
             raise ValueError("trade-calendar collection requires explicit start_date and end_date")
         _validate_calendar_scope(request.start_date, request.end_date)
         rows = self.fetch_range(request.start_date, request.end_date)
-        if len(rows) > 10:
-            raise ValueError("calendar collector received more than 10 rows")
         return rows
 
 

@@ -52,22 +52,22 @@ def test_akshare_requires_known_ex_date_and_uses_detail_only(monkeypatch):
     assert rows[0]["source_payload"]["value"] == "0.5"
 
 
-def test_tqcenter_is_injected_and_date_bounded():
+def test_tqcenter_is_injected_and_accepts_long_date_ranges():
     calls = {}
-    def fetch(**kw):
-        calls.update(kw)
+    def fetch(*args):
+        calls["args"] = args
         return [{"Date": "2026-12-16", "Type": 1, "Bonus": 5.0}]
-    rows = fetch_tqcenter_dividend_factors(fetch, "600000.SH", START, END)
-    assert calls == {"stock_code": "600000.SH", "start_time": "20261214", "end_time": "20261218"}
+    rows = fetch_tqcenter_dividend_factors(fetch, "600000.SH", date(2026,1,1), date(2026,12,31))
+    assert calls == {"args": ("600000.SH", "20260101", "20261231")}
     assert rows[0]["source_payload"]["Bonus"] == 5.0
 
 
 def test_tqcenter_rejects_duplicate_and_out_of_range_dates():
     with pytest.raises(ValueError, match="duplicate"):
-        fetch_tqcenter_dividend_factors(lambda **_: [{"Date":"2026-12-16"},{"Date":"2026-12-16"}],
+        fetch_tqcenter_dividend_factors(lambda *_: [{"Date":"2026-12-16"},{"Date":"2026-12-16"}],
                                         "600000.SH", START, END)
     with pytest.raises(ValueError, match="outside"):
-        fetch_tqcenter_dividend_factors(lambda **_: [{"Date":"2026-12-19"}],
+        fetch_tqcenter_dividend_factors(lambda *_: [{"Date":"2026-12-19"}],
                                         "600000.SH", START, END)
 
 
@@ -77,7 +77,7 @@ def test_collectors_reject_unbounded_akshare_history():
                             security_codes=("600000.SH",))
     with pytest.raises(ValueError, match="known ex_date"):
         collector.collect(req)
-    tq = TQCenterDividendCollector(lambda **_: [])
+    tq = TQCenterDividendCollector(lambda *_: [])
     req = CollectionRequest("tqcenter", "corporate_actions_raw", "ca-tq",
                             security_codes=("600000.SH",), start_date=START, end_date=END)
     assert tq.collect(req) == []
