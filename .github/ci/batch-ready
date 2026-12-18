@@ -1,10 +1,10 @@
-batch_id: 2026-12-19-d1.9-health-final-verified
+batch_id: 2026-12-19-d2.1-rt-ledger-health-integration
 branch: future
 scope:
-  - coverage targets, observations, percentage thresholds and minimum-scope scoring
-  - independent cross-source accuracy evidence and membership reconciliation
-  - unmatched membership scopes counted as discrepancies
-  - bounded PIT audit for future availability, snapshot-only, invalid and overlapping intervals
-  - persisted PIT findings included in dataset health status
-  - report schema 1.1.0, CLI, documentation and regression suite
-summary: "Final D1.9 health regression after CI-driven fixes. Offline-only, no Parquet full scans, no live providers, no full-market or full-history collection. RT-001 through RT-114 unchanged.";
+  - parse authoritative RT-001 through RT-114 Markdown ledger
+  - report status counts, L1-L4 coverage and per-item evidence descriptors
+  - classify offline-only progress as real-data not-tested
+  - reject duplicate RT identifiers and unknown statuses
+  - integrate ledger summary into Data Health CLI and report
+  - add parser, full-ledger and health integration regression tests
+summary: "D2.1 implementation batch. Ledger remains the sole status source; no RT status upgrades, no live provider calls, no Parquet scans, no full-market or full-history collection." 
