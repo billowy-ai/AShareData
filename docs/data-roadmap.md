@@ -816,7 +816,7 @@ See [industry data guide](industry-data.md). This is a code foundation milestone
 - 更新真实验收台账 RT-085/RT-086；真实数据状态仍为未验证。
 
 未完成：
-- 将行业成分快照 collector 接入完整本地 RAW JSONL → NORMALIZED Parquet → Manifest → DuckDB Catalog 发布 CLI。
+- 已新增 `scripts/collect_industry_members.py`，接入本地 RAW JSONL → NORMALIZED Parquet → Manifest → DuckDB Catalog 发布链路；仍需 CI 验收。
 - 基于多个完整快照建立可靠的观测变化报告，并验证快照完整性与来源一致性。
 - BaoStock 行业归属能力核实；TQCenter Windows 原生接口验证。
 - 真实历史有效期证据、覆盖率和 PIT L3/L4 验收。
