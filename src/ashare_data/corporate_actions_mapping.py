@@ -365,7 +365,7 @@ def reconcile_corporate_action_facts(
 
     canonical: list[dict[str, Any]] = []
     conflicts: list[dict[str, Any]] = []
-    merged_fields = ("action_type", *_ECONOMIC_FIELDS, *_COMPARISON_DATE_FIELDS,
+    merged_fields = (*_ECONOMIC_FIELDS, *_COMPARISON_DATE_FIELDS,
                      "plan_announcement_date", "implementation_announcement_date",
                      "share_credit_date", "bonus_share_listing_date", "currency")
     for key, observations in sorted(grouped.items(), key=lambda item: str(item[0])):
@@ -439,11 +439,48 @@ def reconcile_corporate_action_facts(
                 merged[field] = next(iter(values.values()))
             else:
                 merged[field] = None
+        # Reconcile aggregate TQCenter share_bonus against the split
+        # bonus/transfer representation used by AKShare and BaoStock. Keeping
+        # both representations would double-count the same shares downstream.
+        source_share_totals = {}
+        has_aggregate_share_source = False
+        has_split_share_source = False
+        for source, rows in by_source.items():
+            row = rows[0]
+            aggregate = row.get("share_bonus_ratio")
+            bonus = row.get("bonus_share_ratio")
+            transfer = row.get("transfer_share_ratio")
+            if aggregate is not None:
+                has_aggregate_share_source = True
+                source_share_totals[source] = aggregate
+            elif bonus is not None or transfer is not None:
+                has_split_share_source = True
+                source_share_totals[source] = (
+                    (bonus or Decimal("0")) + (transfer or Decimal("0"))
+                )
+        distinct_share_totals = {str(value) for value in source_share_totals.values()}
+        if len(distinct_share_totals) > 1:
+            field_conflicts.append({
+                "field": "total_share_distribution_ratio",
+                "values": {source: str(value) for source, value in source_share_totals.items()},
+            })
+        elif has_aggregate_share_source and has_split_share_source:
+            # Preserve the richer split representation; aggregate source
+            # remains visible in RAW and source lineage.
+            merged["share_bonus_ratio"] = None
+
         if field_conflicts:
             conflicts.append({"business_key": key, "status": "field_conflict",
                               "sources": sorted(by_source),
                               "conflicts": field_conflicts})
             continue
+        merged["action_type"] = _action_type(
+            merged.get("cash_dividend_per_share"),
+            merged.get("bonus_share_ratio"),
+            merged.get("transfer_share_ratio"),
+            merged.get("rights_issue_ratio"),
+            merged.get("share_bonus_ratio"),
+        )
         ordered_sources = sorted(by_source, key=lambda s: (priority.get(s, 1000), s))
         primary_source = ordered_sources[0]
         merged["source"] = primary_source
