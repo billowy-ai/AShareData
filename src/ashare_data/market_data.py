@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from datetime import date, datetime, timezone
+from math import isfinite
 from typing import Any, Iterable, Mapping
 
 from .security_master import optional_date, security_code
@@ -10,14 +11,18 @@ _PRICE_FIELDS = ("open", "high", "low", "close")
 
 
 def _number(value: Any, field: str, *, allow_none: bool = True) -> float | None:
-    if value is None or str(value).strip() in {"", "--", "nan", "NaN", "None"}:
+    if value is None or str(value).strip() in {"", "--", "None"}:
         if allow_none:
             return None
         raise ValueError(f"{field} is required")
+    if isinstance(value, bool):
+        raise ValueError(f"{field} must be numeric, not boolean")
     try:
         result = float(value)
     except (TypeError, ValueError) as exc:
         raise ValueError(f"{field} must be numeric") from exc
+    if not isfinite(result):
+        raise ValueError(f"{field} must be finite")
     if result < 0:
         raise ValueError(f"{field} cannot be negative")
     return result
@@ -45,6 +50,8 @@ def normalize_stock_daily(
         raise ValueError("start_date cannot be later than end_date")
     if max_rows is not None and max_rows < 1:
         raise ValueError("max_rows must be positive or None")
+    if not isinstance(collected_at, datetime):
+        raise TypeError("collected_at must be a datetime")
     if collected_at.tzinfo is None or collected_at.utcoffset() is None:
         raise ValueError("collected_at must be timezone aware")
     base, exchange = security.rsplit(".", 1)
