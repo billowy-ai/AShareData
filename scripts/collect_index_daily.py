@@ -5,10 +5,13 @@ import argparse
 import importlib
 import json
 import os
+import re
 from collections import defaultdict
 from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Mapping
+
+import yaml
 
 from ashare_data.collection.engine import CollectionEngine
 from ashare_data.collection.index_daily import (
@@ -21,6 +24,52 @@ from ashare_data.metadata import MetadataCatalog
 from ashare_data.quality.validator import QualityValidator
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def _load_index_registry(path: str | Path) -> dict[str, Any]:
+    with Path(path).open("r", encoding="utf-8") as stream:
+        data = yaml.safe_load(stream)
+    if not isinstance(data, dict) or data.get("market") != "CN":
+        raise ValueError("index registry must declare market: CN")
+    if not isinstance(data.get("index_registry_version"), str) or not data["index_registry_version"].strip():
+        raise ValueError("index registry version is required")
+    indexes = data.get("indexes")
+    if not isinstance(indexes, list) or not indexes:
+        raise ValueError("index registry must contain a non-empty indexes list")
+    seen = set()
+    for item in indexes:
+        if not isinstance(item, dict):
+            raise ValueError("each index registry entry must be a mapping")
+        code = item.get("index_code")
+        if not isinstance(code, str) or not re.fullmatch(r"\d{6}\.(SH|SZ|BJ)", code):
+            raise ValueError(f"invalid canonical index_code: {code!r}")
+        if code in seen:
+            raise ValueError(f"duplicate index_code in registry: {code}")
+        seen.add(code)
+        if not isinstance(item.get("name"), str) or not item["name"].strip():
+            raise ValueError(f"index name is required: {code}")
+        if item.get("exchange") != code.rsplit(".", 1)[1]:
+            raise ValueError(f"index exchange does not match code: {code}")
+        if item.get("priority") not in {"P0", "P1"}:
+            raise ValueError(f"unsupported index priority: {code}")
+        providers = item.get("provider_symbols")
+        if not isinstance(providers, dict) or not providers:
+            raise ValueError(f"provider symbol mappings are required: {code}")
+        base, exchange = code.rsplit(".", 1)
+        if providers.get("baostock") != f"{exchange.lower()}.{base}":
+            raise ValueError(f"BaoStock symbol mapping does not match canonical code: {code}")
+        if providers.get("akshare") != base:
+            raise ValueError(f"AKShare symbol mapping does not match canonical code: {code}")
+    return data
+
+
+def _select_index_entries(registry: Mapping[str, Any], priority: str) -> list[dict[str, Any]]:
+    if priority not in {"P0", "P1", "ALL"}:
+        raise ValueError("priority must be P0, P1 or ALL")
+    return [
+        item for item in registry["indexes"]
+        if priority == "ALL" or item["priority"] == priority
+    ]
 
 
 def _load_callable(spec: str) -> Callable[..., Any]:
@@ -71,7 +120,9 @@ def main() -> None:
         description="Collect unadjusted index daily bars locally; publish RAW and NORMALIZED Parquet."
     )
     parser.add_argument("--source", choices=("baostock", "akshare", "tqcenter"), required=True)
-    parser.add_argument("--index-codes", required=True, help="Comma-separated CODE.SH/CODE.SZ/CODE.BJ")
+    parser.add_argument("--index-codes", help="Optional comma-separated explicit CODE.SH/CODE.SZ/CODE.BJ list; overrides registry selection")
+    parser.add_argument("--index-registry", default=str(ROOT / "configs/indexes/cn_important.yaml"))
+    parser.add_argument("--priority", choices=("P0", "P1", "ALL"), default="P0", help="Registry selection when --index-codes is omitted")
     parser.add_argument("--start-date", required=True, help="Inclusive YYYY-MM-DD")
     parser.add_argument("--end-date", required=True, help="Inclusive YYYY-MM-DD")
     parser.add_argument("--data-root", default="data")
@@ -86,9 +137,20 @@ def main() -> None:
     parser.add_argument("--tqcenter-turnover-unit", choices=("CNY", "10k_CNY"), default="CNY")
     args = parser.parse_args()
 
-    codes = tuple(code.strip().upper() for code in args.index_codes.split(",") if code.strip())
-    if not codes or len(set(codes)) != len(codes):
-        raise SystemExit("--index-codes must contain unique index codes")
+    index_registry = _load_index_registry(args.index_registry)
+    if args.index_codes:
+        codes = tuple(code.strip().upper() for code in args.index_codes.split(",") if code.strip())
+        if not codes or len(set(codes)) != len(codes):
+            raise SystemExit("--index-codes must contain unique index codes")
+        registry_entries = {item["index_code"]: item for item in index_registry["indexes"]}
+        selected_entries = [registry_entries[code] for code in codes if code in registry_entries]
+    else:
+        selected_entries = _select_index_entries(index_registry, args.priority)
+        codes = tuple(item["index_code"] for item in selected_entries)
+        if not codes:
+            raise SystemExit(f"index registry has no entries for priority {args.priority}")
+    if any(not re.fullmatch(r"\d{6}\.(SH|SZ|BJ)", code) for code in codes):
+        raise SystemExit("index codes must use CODE.SH, CODE.SZ or CODE.BJ format")
     start, end = date.fromisoformat(args.start_date), date.fromisoformat(args.end_date)
     if start > end:
         raise SystemExit("--start-date cannot be later than --end-date")
@@ -98,7 +160,7 @@ def main() -> None:
     request = CollectionRequest(
         source_id=args.source, dataset_name="index_daily", run_id=args.run_id,
         start_date=start, end_date=end, security_codes=codes,
-        parameters={"adjustment":"none", "collection_mode":"local"},
+        parameters={"adjustment":"none", "collection_mode":"local", "index_registry_version":index_registry["index_registry_version"], "index_names":{item["index_code"]:item["name"] for item in selected_entries}},
     )
     raw_collector, columns, volume_unit, turnover_unit = _source_config(args)
     registry = CollectorRegistry()

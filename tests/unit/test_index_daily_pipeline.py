@@ -80,3 +80,14 @@ def test_collect_index_daily_cli_publishes_raw_normalized_manifest_and_catalog(t
     rows = pq.read_table(parquet_path).to_pylist()
     assert {row["index_code"] for row in rows} == {"000001.SH","399001.SZ"}
     assert all(row["adjustment"] if "adjustment" in row else True for row in rows)
+
+
+def test_index_registry_selects_p0_by_default_and_all_priorities():
+    from scripts.collect_index_daily import _load_index_registry, _select_index_entries
+    root = Path(__file__).resolve().parents[2]
+    registry = _load_index_registry(root / "configs/indexes/cn_important.yaml")
+    p0 = _select_index_entries(registry, "P0")
+    all_entries = _select_index_entries(registry, "ALL")
+    assert len(p0) == 6
+    assert len(all_entries) == 8
+    assert all(item["priority"] == "P0" for item in p0)
