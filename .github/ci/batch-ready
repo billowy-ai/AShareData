@@ -1,11 +1,9 @@
-batch_id: 2026-12-19-d3.1-bounded-smoke-runner
+batch_id: 2026-12-19-d3.2-index-daily-smoke
 branch: future
 scope:
-  - manual-only bounded RT smoke runner for calendar RT-007/008 and daily bars RT-017/018
-  - one provider request, one security for daily bars, maximum 10 calendar days and 100 rows
-  - provider-native RAW and normalized sample persistence
-  - evidence package compatible with D2 RT evidence importer
-  - L1-only status by default; L2-L4 remain not-tested absent independent references
-  - failure evidence persisted without raw exception messages or automatic retries
-  - unit tests for bounded scope, evidence import interoperability and daily-bar normalization
-summary: "D3.1 offline validation batch. Live Smoke is not executed by CI; no full-market or full-history collection."
+  - extend manual bounded Smoke runner to RT-032 BaoStock index daily
+  - extend manual bounded Smoke runner to RT-033 AKShare index daily
+  - enforce one index, <=10 calendar days, max_rows and unadjusted data
+  - persist RAW/NORMALIZED/report/D2 evidence references on success or failure
+  - regression tests for both index adapters and quality validation
+summary: "D3.2 index-daily offline validation batch. Live Smoke remains manual-only and is not executed by CI."
