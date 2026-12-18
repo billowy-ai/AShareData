@@ -268,3 +268,11 @@ PYTHONPATH=src python scripts/run_real_data_smoke.py \
 - RT-052 AKShare：单只证券、一个已知 ex_date、一个 indicator（分红/配股）、单次请求、最大行数默认 10 且不超过 100。
 
 不调用 AKShare 全历史 `stock_dividend_cninfo`，不遍历证券列表。当前仅保留 provider-native RAW；公司行为经济字段的统一映射属于 L2，必须独立核验后另行完成，因此 NORMALIZED 结果为空且 L2-L4 均为 not_tested。该阶段只证明接口请求和有界响应能力。
+
+
+### D3.4 公司行为 Smoke 回归结果（2026-12-19）
+
+- Batch CI [Run #28](https://github.com/billowy-ai/AShareData/actions/runs/50361545004)：**success**。
+- Python 3.12 compileall 通过；完整测试 **379 passed、0 failed、3 warnings**。
+- Live Smoke skipped；没有请求 BaoStock 或 AKShare 公司行为真实接口。
+- RT-051/RT-052 仅证明单证券、单年度/单除权日、最大行数约束和 RAW 证据流程。公司行为经济字段映射尚未由本 Smoke runner 验收，L2-L4 保持 not_tested。
