@@ -19,6 +19,7 @@ from ashare_data.corporate_actions_mapping import (
     map_baostock_dividend_row,
     map_baostock_dividend_rows,
     map_tqcenter_dividend_row,
+    reconcile_corporate_action_facts,
 )
 
 NOW = datetime(2026, 12, 18, tzinfo=timezone.utc)
@@ -551,3 +552,46 @@ def test_full_history_and_annual_sources_filter_normalized_rows_to_exact_window(
     )
     assert len(bs_normalized) == 1
     assert bs_normalized[0]["ex_date"] == date(2025, 6, 1)
+
+
+def test_cross_source_reconciliation_emits_one_canonical_fact_with_lineage():
+    ak = map_akshare_cninfo_dividend_row("600000.SH", {
+        "实施方案公告日期": "2025-06-01", "股权登记日": "2025-06-09",
+        "除权日": "2025-06-10", "派息比例": 2.5, "送股比例": 1.2,
+    })
+    bs = map_baostock_dividend_row("600000.SH", {
+        "dividPlanDate": "2025-06-01", "dividRegistDate": "2025-06-09",
+        "dividOperateDate": "2025-06-10", "dividCashPsBeforeTax": "0.25",
+        "dividStocksPs": "0.12",
+    })
+    ak["source"] = "akshare"
+    bs["source"] = "baostock"
+    result = reconcile_corporate_action_facts([ak, bs], source_priority={
+        "tqcenter": 1, "akshare": 2, "baostock": 3,
+    })
+    assert result["source_observation_count"] == 2
+    assert result["canonical_event_count"] == 1
+    fact = result["canonical_records"][0]
+    assert fact["cash_dividend_per_share"] == Decimal("0.25")
+    assert fact["bonus_share_ratio"] == Decimal("0.12")
+    assert fact["source"] == "akshare"
+    assert fact["source_ids_json"] == '["akshare", "baostock"]'
+    assert fact["reconciliation_status"] == "multi_source_confirmed"
+    assert fact["action_id"].startswith("ca:")
+    assert result["conflicts"] == []
+
+
+def test_cross_source_reconciliation_quarantines_conflicting_values():
+    ak = map_akshare_cninfo_dividend_row("600000.SH", {
+        "除权日": "2025-06-10", "派息比例": 2.5,
+    })
+    bs = map_baostock_dividend_row("600000.SH", {
+        "dividOperateDate": "2025-06-10", "dividCashPsBeforeTax": "0.30",
+    })
+    ak["source"] = "akshare"
+    bs["source"] = "baostock"
+    result = reconcile_corporate_action_facts([ak, bs])
+    assert result["canonical_records"] == []
+    assert len(result["conflicts"]) == 1
+    assert result["conflicts"][0]["status"] == "field_conflict"
+    assert result["conflicts"][0]["conflicts"][0]["field"] == "cash_dividend_per_share"
