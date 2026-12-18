@@ -87,3 +87,9 @@ python scripts/reconcile_daily_bars.py \
 - GitHub Actions Job Summary 明确标记为 deferred，避免绿色工作流被误读为真实行情验证通过；普通成功路径也会记录来源、证券、行数和质量结果。
 - 新增 `tests/unit/test_daily_bars_smoke.py`，验证限流只触发一次采集调用、输出 deferred 状态并写入 Job Summary。
 - A1.7 自动工作流只执行 BaoStock 日线真实 smoke；AKShare 日线仅保留手动触发入口。AKShare 真实日线接口当前仍未完成验证，不影响离线 adapter/fixture 测试。
+
+
+## 最新验证补充
+
+- 提交 `70473e5` 的 A1.7 Run [50303964746](https://github.com/billowy-ai/AShareData/actions/runs/50303964746) 已通过：65 项采集/日历/日线/dataset 测试通过；BaoStock 有界真实日线 smoke 返回 8 行，质量校验通过，Parquet/Manifest/DuckDB 注册成功；BaoStock 与 AKShare 新浪交易日历样本核对通过（7 个自然日，5 个开市日，无冲突）。
+- 新增 AKShare Push2 限流 deferred 行为测试通过；真实 AKShare 日线没有在该自动工作流中请求，仍保持手动验证。
