@@ -373,3 +373,11 @@ Status distinction: adapter implementation and mocked tests are present. Real li
 - 当来源 payload 改变时，source_record_id/revision_id/action_id 随内容指纹变化，新修订会追加发布，旧修订不被覆盖。
 - ID 扫描严格只读取 Catalog 中的 Parquet 文件，不会把质量报告 JSON 当成 Parquet。首轮回归发现此边界问题后已修复。
 - 专项 CI Run [50235667089](https://github.com/billowy-ai/AShareData/actions/runs/50235667089) 成功：**74 passed in 4.76s**，包括重复采集跳过、源修订追加、RAW 批次历史和前述三源映射/入库测试。
+
+
+## D04 采集器统一调度与日期窗口过滤（2026-12-18）
+
+- 新增 `collect_and_publish_corporate_actions()`，直接调用 AKShare/BaoStock/TQCenter collector，并把源记录送入统一发布器。AKShare 获取单证券历史，BaoStock 按请求年份逐年调用，TQCenter 通过 Windows 客户端注入函数并按日期区间获取。
+- 该入口不设置 CI 样本级证券数或行数限制；本地由调用方分批传入 security_codes，CI 仍只使用小样本测试。
+- Run [50235952232](https://github.com/billowy-ai/AShareData/actions/runs/50235952232) 通过：**76 passed in 4.46s**，验证三类 collector 的调度、BaoStock 年度 fan-out、TQCenter 注入以及统一发布调用。
+- 随后修正完整历史/年度接口的日期窗口语义：AKShare RAW 保留接口返回的完整历史；BaoStock RAW 保留所查询年度数据；NORMALIZED 仅纳入调用方指定 start_date/end_date 内的有效 ex_date，缺失 ex_date 的预案仍保留。该改动的专项 CI Run [50236105827](https://github.com/billowy-ai/AShareData/actions/runs/50236105827) 已创建，当前仍处于 pending，尚未计入通过测试数。
