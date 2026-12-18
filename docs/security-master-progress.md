@@ -68,3 +68,28 @@ Unit/integration CI: [Test security master #11](https://github.com/billowy-ai/AS
    security or a small explicit date range per run.
 4. Keep TQCenter adapter tests offline; arrange separate Windows validation
    when the desktop environment is available.
+
+
+## Additional source adaptation (2026-12-18)
+
+- BaoStock was already implemented and live-validated before this change:
+  filtered query_stock_basic(code=...) for exactly one requested security; no
+  unfiltered listing call. The previous full-pipeline evidence remains Run #7.
+- Added efinance as an additional single-security adapter:
+  stock.get_base_info(code) is called with one string code, not a list. Returned
+  code is checked against the requested code before normalization.
+- efinance does not supply reliable IPO/delisting lifecycle fields through this
+  basic-info response; those values remain null and list_status remains unknown.
+  They are not inferred from other fields.
+- Added efinance to the dependency list, source registry, manual smoke selector,
+  and mocked unit tests.
+- Important source lineage caveat: efinance and AKShare both consume Eastmoney
+  services. They are separate client libraries, not independent upstream data
+  providers. efinance is currently configured but not live-verified.
+
+## Strict sample boundary
+
+The manual smoke script requires exactly one security code. The efinance call is
+made as get_base_info("600000"), never get_base_info([...]) and never invokes
+a market-wide listing endpoint. Normal CI remains mocked/offline. No collected
+data is committed to the repository.
