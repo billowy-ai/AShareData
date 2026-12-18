@@ -355,6 +355,24 @@ class MetadataCatalog:
             raise ValueError("tested_at must be timezone-aware")
         if not branch.strip() or not commit_sha.strip():
             raise ValueError("branch and commit_sha are required")
+        encoded = (
+            json.dumps(scope, ensure_ascii=False, sort_keys=True),
+            json.dumps(levels, ensure_ascii=False, sort_keys=True),
+            json.dumps(evidence, ensure_ascii=False, sort_keys=True),
+            json.dumps(issues or [], ensure_ascii=False),
+        )
+        existing = self._connection.execute("""
+            SELECT evidence_id, provider_version, branch, scope_json, levels_json,
+                   evidence_json, issues_json, notes
+            FROM real_data_validation_evidence
+            WHERE test_id=? AND tested_at=? AND provider=? AND api=? AND commit_sha=?
+            ORDER BY evidence_id LIMIT 1
+        """, [test_id, tested_at, provider, api, commit_sha]).fetchone()
+        if existing:
+            expected = (provider_version, branch, *encoded, notes)
+            if tuple(existing[1:]) != expected:
+                raise ValueError("conflicting evidence already exists for this RT/provider/API/commit/time")
+            return existing[0]
         evidence_id = str(uuid4())
         self._connection.execute("""
             INSERT INTO real_data_validation_evidence (
@@ -362,10 +380,7 @@ class MetadataCatalog:
                 branch, commit_sha, scope_json, levels_json, evidence_json, issues_json, notes
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """, [evidence_id, test_id, tested_at, provider, api, provider_version,
-              branch, commit_sha, json.dumps(scope, ensure_ascii=False, sort_keys=True),
-              json.dumps(levels, ensure_ascii=False, sort_keys=True),
-              json.dumps(evidence, ensure_ascii=False, sort_keys=True),
-              json.dumps(issues or [], ensure_ascii=False), notes])
+              branch, commit_sha, *encoded, notes])
         return evidence_id
 
     def real_data_validation_evidence(self, *, limit: int = 500) -> list[dict[str, Any]]:
