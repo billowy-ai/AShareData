@@ -52,7 +52,7 @@ jobs:
           python - <<'PY'
           import os, re
           code = os.environ["SECURITY_CODE"]
-          if not re.fullmatch(r"\\d{6}\\.(SH|SZ|BJ)", code):
+          if not re.fullmatch(r"\d{6}\.(SH|SZ|BJ)", code):
               raise SystemExit("security_code must be exactly one NNNNNN.SH/SZ/BJ code")
           PY
       - name: Run bounded corporate-action endpoint smoke
