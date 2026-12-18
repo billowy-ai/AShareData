@@ -386,7 +386,7 @@ def test_tqcenter_batch_publishes_type_one_and_keeps_other_types_raw(tmp_path):
         assert result["raw_manifest"].row_count == 2
         assert result["normalized_manifest"].row_count == 1
         assert result["unmapped_raw_row_count"] == 1
-        assert result["normalized_manifest"].parameters["mapping_version"] == "1.0.0"
+        assert result["normalized_manifest"].parameters["mapping_version"] == "1.1.0"
 
 
 
@@ -979,7 +979,13 @@ def test_snapshot_enrichment_preserves_all_source_record_lineage(tmp_path):
                 "dividCashPsBeforeTax": "0.25",
             }]}, run_id="lineage-bs", **options,
         )
-        assert enriched["normalized_manifest"] is not None
+        assert enriched["normalized_manifest"] is not None, {
+            "status": enriched.get("status"),
+            "canonical_event_count": enriched.get("canonical_event_count"),
+            "conflicts": enriched.get("conflicts"),
+            "changed_event_count": enriched.get("changed_event_count"),
+            "unchanged_event_count": enriched.get("unchanged_event_count"),
+        }
         latest = catalog.list_manifests("corporate_actions")[0]
         file_record = catalog.list_files(latest["manifest_id"])[0]
         rows = pq.read_table(tmp_path / "data" / file_record["file_path"]).to_pylist()
