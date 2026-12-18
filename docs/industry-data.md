@@ -35,7 +35,8 @@ from ashare_data.collection.industry import (
 )
 
 master_collector = akshare_industry_master_collector()
-# master_collector.collect(...) returns normalized taxonomy rows.
+# The collector returns provider-native RAW rows. Pass them through
+# normalize_industry_master(...) before schema validation/publication.
 
 # Build the name mapping from the selected master snapshot before requesting
 # daily history. Never substitute a display name from a different taxonomy.
