@@ -1,4 +1,4 @@
-name: Test security master
+name: Test security master and data contracts
 on:
   push:
     branches: [future]
