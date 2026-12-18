@@ -932,3 +932,13 @@ See [industry data guide](industry-data.md). This is a code foundation milestone
 - PIT 检查覆盖 available_at 缺失/晚于 knowledge cutoff、snapshot-only 混入、有效期无效及区间重叠；审计结果可持久化并参与数据集健康状态。
 - 真实数据 Smoke skipped；未访问 AKShare/BaoStock 实时接口，未启动 TQCenter Windows 客户端，未执行全市场或全历史采集。
 - D1.9 离线功能实现与回归完成。RT-001–RT-114 真实数据验收状态保持原值，不能以本次离线 CI 通过代替真实数据验收。
+
+
+## D2：真实数据质量验收与健康度证据接入
+
+- [x] D2.1：将 RT-001～RT-114 权威验收台账解析为机器可读报告；严格保留真实验收状态，不由离线 CI 自动升级。
+- [ ] D2.2：把采集运行证据（run_id、来源、数据集、状态、行数、耗时、错误、Manifest、数据日期）与健康度报告建立可审计关联。
+- [ ] D2.3：为各数据域建立显式覆盖分母模板，覆盖率没有可靠分母时保持 unknown。
+- [ ] D2.4：为有界真实 Smoke 建立证据包导入流程，自动关联 RT ID，但必须人工确认状态变更。
+- [ ] D2.5：增加数据源/数据集/全局层次的验收摘要、阻断项和可复现报告测试。
+- [ ] D2.6：批次 CI 离线回归与文档验收；真实 Smoke 不默认执行。
