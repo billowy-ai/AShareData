@@ -780,6 +780,77 @@ def publish_reconciled_corporate_action_batch(
     }
 
 
+
+def publish_corporate_action_adjustment_factors(
+    previous_closes: Mapping[tuple[str, date], Any], *,
+    collected_at: datetime, run_id: str, data_root: str,
+    manifest_root: str, catalog: Any, schema_registry_path: str,
+    quality_rules_path: str, code_version: str,
+    dataset_version: str = "1.0.0",
+    calculation_version: str = "1.0.0",
+) -> dict[str, Any]:
+    """Calculate and publish factors exclusively from the latest canonical snapshot.
+
+    Previous closes are keyed by (security_code, ex_date) and must represent
+    the last valid trading close before the ex-date. This function deliberately
+    does not guess missing market prices or consume source-specific observations.
+    """
+    from pathlib import Path
+    from .corporate_actions import calculate_adjustment_factors
+    from .dataset_pipeline import build_dataset_table, publish_dataset
+    from .quality.validator import QualityValidator
+
+    if not run_id or any(ch in run_id for ch in ("/", "\\", "..")):
+        raise ValueError("run_id must be a safe non-empty identifier")
+    root = Path(data_root)
+    canonical_rows, parent_manifest_id = _load_latest_normalized_snapshot(catalog, root)
+    if parent_manifest_id is None:
+        return {"status": "no_canonical_snapshot", "factor_count": 0,
+                "manifest": None}
+    effective_rows = [row for row in canonical_rows if row.get("ex_date") is not None]
+    if not effective_rows:
+        return {"status": "no_effective_actions", "factor_count": 0,
+                "parent_manifest_id": parent_manifest_id, "manifest": None}
+    factors = calculate_adjustment_factors(
+        effective_rows, previous_closes=previous_closes,
+        calculation_version=calculation_version,
+    )
+    if not factors:
+        return {"status": "no_factors", "factor_count": 0,
+                "parent_manifest_id": parent_manifest_id, "manifest": None}
+
+    registry = Path(schema_registry_path)
+    validator = QualityValidator(registry, quality_rules_path)
+    table, report = build_dataset_table(
+        factors, dataset_name="adjustment_factors", registry_path=registry,
+        validator=validator, run_id=f"{run_id}-adjustment-factors",
+    )
+    dates = [row["ex_date"] for row in factors]
+    manifest, path = publish_dataset(
+        table, dataset_name="adjustment_factors",
+        path=root / "derived" / "adjustment_factors" / f"{run_id}.parquet",
+        data_root=root, manifest_root=manifest_root, catalog=catalog,
+        source_id=None, run_id=f"{run_id}-adjustment-factors",
+        dataset_version=dataset_version, schema_registry_path=registry,
+        code_version=code_version, quality_report=report,
+        parent_manifest_ids=(parent_manifest_id,),
+        min_date=min(dates), max_date=max(dates),
+        parameters={
+            "input_dataset": "corporate_actions",
+            "input_manifest_id": parent_manifest_id,
+            "calculation_version": calculation_version,
+            "factor_count": len(factors),
+        },
+    )
+    return {
+        "status": "adjustment_factors_published",
+        "factor_count": len(factors),
+        "parent_manifest_id": parent_manifest_id,
+        "manifest": manifest,
+        "path": path,
+    }
+
+
 def publish_corporate_action_batch(
     source: str,
     records: list[Mapping[str, Any]],
