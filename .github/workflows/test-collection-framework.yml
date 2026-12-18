@@ -1,54 +1,12 @@
 name: A1.7 collection framework and market-data tests
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - future
     paths:
-      - ".github/workflows/test-collection-framework.yml"
-      - "src/ashare_data/collection/engine.py"
-      - "src/ashare_data/collection/protocol.py"
-      - "src/ashare_data/collection/calendar.py"
-      - "src/ashare_data/collection/daily_bars.py"
-      - "src/ashare_data/collection/index_daily.py"
-      - "src/ashare_data/collection/index_constituents.py"
-      - "src/ashare_data/calendar.py"
-      - "src/ashare_data/market_data.py"
-      - "src/ashare_data/market_data_reconciliation.py"
-      - "src/ashare_data/index_data_reconciliation.py"
-      - "src/ashare_data/dataset_pipeline.py"
-      - "scripts/collect_daily_bars.py"
-      - "scripts/collect_index_daily.py"
-      - "scripts/collect_index_constituent_snapshots.py"
-      - "scripts/publish_index_master.py"
-      - "scripts/smoke_index_daily.py"
-      - "configs/indexes/**"
-      - "tests/unit/test_index_daily_pipeline.py"
-      - "tests/unit/test_index_master.py"
-      - "tests/unit/test_index_daily_smoke.py"
-      - "tests/unit/test_index_data_reconciliation.py"
-      - "scripts/reconcile_daily_bars.py"
-      - "scripts/reconcile_index_daily.py"
-      - "scripts/smoke_daily_bars.py"
-      - "scripts/collect_trade_calendar.py"
-      - "scripts/verify_trade_calendar_live.py"
-      - "tests/unit/test_collection_engine.py"
-      - "tests/unit/test_calendar_adapter.py"
-      - "tests/unit/test_calendar_market_data.py"
-      - "tests/unit/test_trade_calendar_pipeline.py"
-      - "tests/unit/test_daily_bars.py"
-      - "tests/unit/test_daily_bars_smoke.py"
-      - "tests/unit/test_daily_bars_coverage.py"
-      - "tests/unit/test_index_constituents.py"
-      - "tests/unit/test_index_daily.py"
-      - "tests/unit/test_dataset_pipeline.py"
-      - "configs/sources/registry.yaml"
-      - "configs/schemas/registry.yaml"
-      - "configs/quality/rules.yaml"
-      - "src/ashare_data/metadata/**"
-      - "requirements.txt"
-      - "requirements-dev.txt"
-  workflow_dispatch:
+      - ".github/ci/run-collection-tests"
 
 permissions:
   contents: read
