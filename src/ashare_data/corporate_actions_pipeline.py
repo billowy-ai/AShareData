@@ -176,3 +176,37 @@ class CorporateActionReconciliationPipeline:
             run_id=run_id, source_priority=self.source_priority,
             **dict(publish_options),
         )
+
+    def collect_and_publish(
+        self,
+        adapters: Mapping[str, CorporateActionSourceAdapter],
+        security_codes: Sequence[str], *,
+        start_date: date, end_date: date, collected_at: datetime,
+        run_id: str, publish_options: Mapping[str, Any],
+    ) -> dict[str, Any]:
+        """Execute the complete multi-source collection and canonical publication.
+
+        All configured providers are collected before reconciliation. This is
+        the production path: callers must not publish each provider separately
+        when the goal is a single cross-source fact set.
+        """
+        batch = self.collect(
+            adapters, security_codes, start_date=start_date,
+            end_date=end_date, run_id=run_id,
+        )
+        if batch.observation_count == 0:
+            return {
+                "status": "no_source_rows",
+                "sources": batch.sources,
+                "security_count": len(security_codes),
+                "source_observation_count": 0,
+                "normalized_manifest": None,
+            }
+        result = self.publish(
+            batch, collected_at=collected_at, start_date=start_date,
+            end_date=end_date, run_id=run_id,
+            publish_options=publish_options,
+        )
+        result["collected_sources"] = list(batch.sources)
+        result["security_count"] = len(security_codes)
+        return result
