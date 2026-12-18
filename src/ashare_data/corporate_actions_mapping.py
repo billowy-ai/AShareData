@@ -668,8 +668,6 @@ def publish_reconciled_corporate_action_batch(
     snapshot_conflicts = []
     for incoming in reconciled["canonical_records"]:
         prior = snapshot.get(incoming["action_id"])
-        if prior is None or prior.get("revision_id") != incoming.get("revision_id"):
-            changed_count += 1
         if prior is not None:
             try:
                 old_sources = set(json.loads(prior.get("source_ids_json") or "[]"))
@@ -699,6 +697,8 @@ def publish_reconciled_corporate_action_batch(
             merged_sources = sorted(old_sources | new_sources)
             if merged_sources:
                 incoming["source_ids_json"] = json.dumps(merged_sources, ensure_ascii=False)
+        if prior is None or prior.get("revision_id") != incoming.get("revision_id"):
+            changed_count += 1
         snapshot[incoming["action_id"]] = incoming
     canonical_rows = list(snapshot.values())
     unchanged_count = len(reconciled["canonical_records"]) - changed_count
@@ -744,7 +744,7 @@ def publish_reconciled_corporate_action_batch(
         "normalized_manifest_path": normalized_path,
         "source_observation_count": reconciled["source_observation_count"],
         "canonical_event_count": len(reconciled["canonical_records"]),
-        "published_event_count": len(reconciled["canonical_records"]),
+        "published_event_count": len(reconciled["canonical_records"]) - len(snapshot_conflicts),
         "unchanged_event_count": unchanged_count,
         "duplicates_skipped": unchanged_count,
         "conflicts": reconciled["conflicts"] + snapshot_conflicts,
