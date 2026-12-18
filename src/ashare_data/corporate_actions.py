@@ -17,9 +17,9 @@ def _decimal(value: Any, field: str, *, default: Decimal | None = None) -> Decim
     return result
 
 def normalize_corporate_actions(records: Iterable[Mapping[str, Any]], *, source: str,
-    collected_at: datetime, start_date: date, end_date: date, max_rows: int = 1000) -> list[dict[str, Any]]:
+    collected_at: datetime, start_date: date, end_date: date, max_rows: int | None = None) -> list[dict[str, Any]]:
     if start_date > end_date: raise ValueError("start_date cannot be later than end_date")
-    if not 1 <= max_rows <= 1000: raise ValueError("max_rows must be between 1 and 1000")
+    if max_rows is not None and max_rows < 1: raise ValueError("max_rows must be positive when provided")
     if collected_at.tzinfo is None or collected_at.utcoffset() is None: raise ValueError("collected_at must be timezone aware")
     rows, seen = [], set()
     for raw in records:
@@ -59,7 +59,8 @@ def normalize_corporate_actions(records: Iterable[Mapping[str, Any]], *, source:
         if row["rights_issue_ratio"] and row["rights_issue_price"] is None:
             raise ValueError("rights_issue_price is required when rights_issue_ratio is positive")
         rows.append(row)
-        if len(rows) > max_rows: raise ValueError(f"corporate-action sample exceeds max_rows={max_rows}")
+        if max_rows is not None and len(rows) > max_rows:
+            raise ValueError(f"corporate-action sample exceeds max_rows={max_rows}")
     return sorted(rows, key=lambda r: (r["security_code"], r["ex_date"], r["action_id"]))
 
 def calculate_adjustment_factors(actions: Iterable[Mapping[str, Any]], *,
