@@ -151,16 +151,16 @@ datasets:
   index_daily:
     layer: NORMALIZED
     primary_key: [index_code, trade_date]
-    units: {open: index_point, high: index_point, low: index_point, close: index_point, turnover: CNY}
+    units: {open: index_point, high: index_point, low: index_point, close: index_point, volume: share, turnover: CNY}
     fields:
       index_code: {type: string, nullable: false}
       trade_date: {type: date, nullable: false}
-      open: {type: decimal_or_float64, nullable: true}
-      high: {type: decimal_or_float64, nullable: true}
-      low: {type: decimal_or_float64, nullable: true}
-      close: {type: decimal_or_float64, nullable: true}
-      volume: {type: decimal_or_int64, nullable: true}
-      turnover: {type: decimal_or_float64, nullable: true}
+      open: {type: decimal_or_float64, nullable: false}
+      high: {type: decimal_or_float64, nullable: false}
+      low: {type: decimal_or_float64, nullable: false}
+      close: {type: decimal_or_float64, nullable: false}
+      volume: {type: decimal_or_int64, nullable: false}
+      turnover: {type: decimal_or_float64, nullable: false}
       source: {type: string, nullable: false}
       collected_at: {type: timestamp_us_utc, nullable: false}
   index_master:

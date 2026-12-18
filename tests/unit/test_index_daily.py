@@ -99,3 +99,30 @@ def test_akshare_index_fetch_supports_pre_rename_api(monkeypatch):
 def test_index_daily_provider_unit_contracts_are_explicit():
     with pytest.raises(ValueError,match="units must be"):
         IndexDailyCollector("akshare",lambda *_:[],columns={},volume_unit="share",turnover_unit="CNY")
+
+
+def test_index_daily_schema_requires_all_market_values_non_null():
+    from pathlib import Path
+    from ashare_data.dataset_pipeline import build_dataset_table
+    from ashare_data.quality.validator import QualityValidator
+
+    root = Path(__file__).resolve().parents[2]
+    rows = normalize_index_daily(
+        [{"d":"2026-12-14","o":3900,"h":3920,"l":3890,"c":3910,"v":100,"a":12345}],
+        index_code="000001.SH", source="tqcenter",
+        collected_at=datetime(2026,12,18,tzinfo=timezone.utc),
+        start_date=date(2026,12,10), end_date=date(2026,12,18),
+        columns={"trade_date":"d","open":"o","high":"h","low":"l","close":"c","volume":"v","turnover":"a"},
+        volume_unit="share", turnover_unit="CNY",
+    )
+    rows[0]["volume"] = None
+    validator = QualityValidator(
+        root / "configs/schemas/registry.yaml", root / "configs/quality/rules.yaml"
+    )
+    _, report = build_dataset_table(
+        rows, dataset_name="index_daily",
+        registry_path=root / "configs/schemas/registry.yaml",
+        validator=validator, run_id="index-null-volume",
+    )
+    assert report.passed is False
+    assert any(check.check_id == "schema_contract" and not check.passed for check in report.checks)

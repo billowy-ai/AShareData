@@ -706,3 +706,5 @@ AShareData 是数据资产和生产层；AShare 通过稳定的 Python API 消�
 - 指数日线 RAW/NORMALIZED Manifest 现在记录实际数据源 API 标识及成交量、成交额原始单位，便于复现单位转换；AKShare 记录运行时解析到的新旧接口名，TQCenter 记录注入 callable。
 
 - `index_master` 载入阶段校验代码格式、交易所后缀、名称/类别/优先级和来源代码映射，避免配置错误进入正式主数据表。
+
+- `index_daily` Schema 将 OHLC、成交量、成交额设为非空必填，标准成交量单位为股、成交额为 CNY；AKShare 手数按 100 股转换，BaoStock 直接使用股，TQCenter 按显式配置转换。
