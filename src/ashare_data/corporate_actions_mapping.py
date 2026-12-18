@@ -49,12 +49,14 @@ def _fingerprint(payload: Mapping[str, Any]) -> str:
 
 
 def _action_type(cash: Decimal | None, bonus: Decimal | None,
-                 transfer: Decimal | None, rights: Decimal | None = None) -> str:
+                 transfer: Decimal | None, rights: Decimal | None = None,
+                 share_bonus: Decimal | None = None) -> str:
     present = [
         cash is not None and cash != 0,
         bonus is not None and bonus != 0,
         transfer is not None and transfer != 0,
         rights is not None and rights != 0,
+        share_bonus is not None and share_bonus != 0,
     ]
     count = sum(present)
     if count == 0:
@@ -94,6 +96,7 @@ def map_akshare_cninfo_dividend_row(
         "bonus_share_ratio": bonus,
         "transfer_share_ratio": transfer,
         "rights_issue_ratio": None,
+        "share_bonus_ratio": None,
         "rights_issue_price": None,
         "currency": "CNY",
         "revision_id": _fingerprint(payload),
@@ -131,6 +134,73 @@ def map_baostock_dividend_row(
         "revision_id": _fingerprint(payload),
         "source_record_id": source_record_id,
     }
+
+
+def map_tqcenter_dividend_row(
+    security_code: str, payload: Mapping[str, Any]
+) -> dict[str, Any] | None:
+    """Map TQCenter Type=1 ex-rights rows; leave other Type codes RAW-only."""
+    if not isinstance(payload, Mapping):
+        raise TypeError("TQCenter dividend payload must be a mapping")
+    raw_type = _value(payload, "Type")
+    if raw_type is None:
+        raise ValueError("TQCenter dividend row is missing Type")
+    try:
+        type_code = int(Decimal(str(raw_type)))
+    except (InvalidOperation, ValueError) as exc:
+        raise ValueError(f"TQCenter Type must be an integer, got {raw_type!r}") from exc
+    # Provider documentation describes 11 as share expansion/contraction and
+    # 15 as a restatement. Their precise economic interpretation is not yet
+    # validated, so do not turn them into cash/share ratios.
+    if type_code != 1:
+        return None
+
+    cash_10 = _decimal(_value(payload, "Bonus"), "Bonus")
+    share_bonus_10 = _decimal(_value(payload, "ShareBonus"), "ShareBonus")
+    rights_10 = _decimal(_value(payload, "Allotment"), "Allotment")
+    cash = cash_10 / Decimal("10") if cash_10 is not None else None
+    share_bonus = share_bonus_10 / Decimal("10") if share_bonus_10 is not None else None
+    rights = rights_10 / Decimal("10") if rights_10 is not None else None
+    rights_price = _decimal(_value(payload, "AllotPrice"), "AllotPrice")
+    if rights is None or rights == 0:
+        rights_price = None
+    source_record_id = "tqcenter-dividend:" + _fingerprint(payload)
+    return {
+        "security_code": security_code,
+        "action_type": _action_type(cash, None, None, rights, share_bonus),
+        "announcement_date": None,
+        "plan_announcement_date": None,
+        "implementation_announcement_date": None,
+        "record_date": None,
+        "ex_date": optional_date(_value(payload, "Date")),
+        "pay_date": None,
+        "share_credit_date": None,
+        "bonus_share_listing_date": None,
+        "cash_dividend_per_share": cash,
+        "bonus_share_ratio": None,
+        "transfer_share_ratio": None,
+        "share_bonus_ratio": share_bonus,
+        "rights_issue_ratio": rights,
+        "rights_issue_price": rights_price,
+        "currency": "CNY",
+        "revision_id": _fingerprint(payload),
+        "source_record_id": source_record_id,
+    }
+
+
+def map_tqcenter_dividend_rows(
+    records: list[Mapping[str, Any]],
+) -> list[dict[str, Any]]:
+    """Return Type=1 rows only; unsupported Type codes remain available in RAW."""
+    output = []
+    for row in records:
+        payload = row.get("source_payload")
+        if not isinstance(payload, Mapping):
+            raise ValueError("TQCenter collector row is missing source_payload")
+        mapped = map_tqcenter_dividend_row(row["security_code"], payload)
+        if mapped is not None:
+            output.append(mapped)
+    return output
 
 
 def map_akshare_cninfo_dividend_rows(
@@ -307,10 +377,7 @@ def normalize_corporate_action_source_rows(
     elif source == "baostock":
         mapped = map_baostock_dividend_rows(records)
     elif source == "tqcenter":
-        raise NotImplementedError(
-            "TQCenter dividend-factor fields are not yet verified as corporate-action components; "
-            "retain them in corporate_actions_raw only"
-        )
+        mapped = map_tqcenter_dividend_rows(records)
     else:
         raise ValueError(f"unsupported corporate-action source: {source}")
 
@@ -376,22 +443,14 @@ def publish_corporate_action_batch(
         parameters={"source_mapping_status": "raw_preserved"},
     )
 
-    if source == "tqcenter":
-        return {
-            "status": "raw_only_unverified_source_semantics",
-            "raw_manifest": raw_manifest,
-            "raw_manifest_path": raw_manifest_path,
-            "normalized_manifest": None,
-            "normalized_manifest_path": None,
-        }
-
     normalized_rows = normalize_corporate_action_source_rows(
         source, records, collected_at=collected_at,
         start_date=start_date, end_date=end_date,
     )
     if not normalized_rows:
         return {
-            "status": "raw_published_no_normalized_rows",
+            "status": ("raw_only_unmapped_tqcenter_types" if source == "tqcenter"
+                       else "raw_published_no_normalized_rows"),
             "raw_manifest": raw_manifest,
             "raw_manifest_path": raw_manifest_path,
             "normalized_manifest": None,
@@ -416,14 +475,22 @@ def publish_corporate_action_batch(
         min_date=min(dates) if dates else None,
         max_date=max(dates) if dates else None,
         parameters={
-            "source_mapping_status": "verified_mapping",
+            "source_mapping_status": (
+                "partial_type1_only" if source == "tqcenter" else "verified_mapping"
+            ),
             "mapping_version": CORPORATE_ACTION_MAPPING_VERSION,
+            "raw_row_count": len(records),
+            "normalized_row_count": len(normalized_rows),
         },
     )
     return {
-        "status": "raw_and_normalized_published",
+        "status": (
+            "raw_and_normalized_partial_tqcenter_type1_only"
+            if source == "tqcenter" else "raw_and_normalized_published"
+        ),
         "raw_manifest": raw_manifest,
         "raw_manifest_path": raw_manifest_path,
         "normalized_manifest": normalized_manifest,
         "normalized_manifest_path": normalized_manifest_path,
+        "unmapped_raw_row_count": len(records) - len(normalized_rows),
     }
