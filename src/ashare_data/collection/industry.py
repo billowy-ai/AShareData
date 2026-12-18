@@ -194,8 +194,12 @@ class IndustryDailyCollector(BaseCollector):
         codes = request.parameters.get("industry_codes")
         if not isinstance(codes, (list, tuple)) or not codes:
             raise ValueError("industry-daily collection requires parameters.industry_codes")
-        if request.start_date is None or request.end_date is None:
-            raise ValueError("industry-daily collection requires date bounds")
+        if type(request.start_date) is not date or type(request.end_date) is not date:
+            raise TypeError("industry-daily collection requires pure date bounds")
+        if request.start_date > request.end_date:
+            raise ValueError("industry-daily start_date cannot be later than end_date")
+        if len(set(codes)) != len(codes):
+            raise ValueError("industry_codes must be unique")
         output_count = 0
         max_rows = request.parameters.get("max_rows", 10000)
         for raw_code in codes:
