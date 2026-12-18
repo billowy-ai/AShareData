@@ -520,3 +520,34 @@ def test_collect_and_publish_returns_no_source_rows_without_publishing(monkeypat
         run_id="collect-empty", publish_options={},
     )
     assert result["status"] == "no_source_rows"
+
+
+
+def test_full_history_and_annual_sources_filter_normalized_rows_to_exact_window():
+    ak_records = [
+        {"security_code": "600000.SH", "source_endpoint": "stock_dividend_cninfo",
+         "source_payload": {"除权日": "2024-06-01", "派息比例": 1}},
+        {"security_code": "600000.SH", "source_endpoint": "stock_dividend_cninfo",
+         "source_payload": {"除权日": "2025-06-01", "派息比例": 1}},
+        {"security_code": "600000.SH", "source_endpoint": "stock_dividend_cninfo",
+         "source_payload": {"实施方案公告日期": "2025-07-01", "派息比例": 1}},
+    ]
+    ak_normalized = normalize_corporate_action_source_rows(
+        "akshare", ak_records, collected_at=NOW,
+        start_date=date(2025, 1, 1), end_date=date(2025, 12, 31),
+    )
+    assert len(ak_normalized) == 2
+    assert {row["ex_date"] for row in ak_normalized} == {date(2025, 6, 1), None}
+
+    bs_records = [
+        {"security_code": "600000.SH", "dividOperateDate": "2024-06-01",
+         "dividCashPsBeforeTax": "0.1"},
+        {"security_code": "600000.SH", "dividOperateDate": "2025-06-01",
+         "dividCashPsBeforeTax": "0.1"},
+    ]
+    bs_normalized = normalize_corporate_action_source_rows(
+        "baostock", bs_records, collected_at=NOW,
+        start_date=date(2025, 1, 1), end_date=date(2025, 12, 31),
+    )
+    assert len(bs_normalized) == 1
+    assert bs_normalized[0]["ex_date"] == date(2025, 6, 1)
