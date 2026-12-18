@@ -145,3 +145,5 @@ BaoStock 的已有数据可用于交叉核验，但不能把返回行数当成�
 - TQCenter adapter is injected-callable based so Linux fixtures can validate normalization and contracts without a Windows client. Native Windows verification remains deferred; no fixture is recorded as live-source validation.
 - Weights are nullable and stored as provider-reported numeric values pending source-unit verification. Do not convert them to valid-from/valid-to intervals until update-date semantics are validated.
 - Unit tests cover date semantics, duplicate/empty rejection, weight validation, BaoStock support boundaries and TQCenter fixture injection.
+
+- AKShare CSI constituent APIs are current-snapshot-only. The adapter rejects historical query dates and labels the snapshot with the current Asia/Shanghai collection date; it must not be used to reconstruct past index membership.
