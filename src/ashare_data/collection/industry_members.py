@@ -185,3 +185,97 @@ def query_industry_members_as_of(
     if len(members) != len(set(members)):
         raise ValueError("overlapping effective membership intervals; PIT result is ambiguous")
     return selected
+
+
+class IndustryMemberSnapshotCollector(BaseCollector):
+    """Collect one bounded current-membership snapshot per requested industry."""
+
+    dataset_name = "industry_member_snapshots"
+
+    def __init__(self, source_id: str, fetch_one: Callable[[str], Iterable[Mapping[str, Any]]],
+                 *, member_code_column: str, industry_name_by_code: Mapping[str, str] | None = None):
+        if source_id not in {"akshare", "tqcenter", "baostock"}:
+            raise ValueError("unsupported industry membership source")
+        if not callable(fetch_one) or not member_code_column:
+            raise ValueError("fetch_one and member_code_column are required")
+        self.source_id = source_id
+        self.fetch_one = fetch_one
+        self.member_code_column = member_code_column
+        self.industry_name_by_code = dict(industry_name_by_code or {})
+
+    def collect(self, request):
+        if request.source_id != self.source_id or request.dataset_name != self.dataset_name:
+            raise ValueError("request does not match industry-member collector")
+        codes = request.parameters.get("industry_codes")
+        if not isinstance(codes, (list, tuple)) or not codes or len(set(codes)) != len(codes):
+            raise ValueError("industry member collection requires unique industry_codes")
+        snapshot_date = request.parameters.get("snapshot_date")
+        if type(snapshot_date) is not date:
+            raise TypeError("snapshot_date must be datetime.date")
+        max_rows = request.parameters.get("max_rows", 100_000)
+        count = 0
+        for raw_industry_code in codes:
+            industry_code = str(raw_industry_code).strip()
+            if not industry_code:
+                raise ValueError("industry_code cannot be empty")
+            rows = self.fetch_one(industry_code)
+            if not rows:
+                raise ValueError(f"{self.source_id} returned no members for {industry_code}")
+            seen = set()
+            for raw in rows:
+                if not isinstance(raw, Mapping):
+                    raise TypeError("provider membership rows must be mappings")
+                member_code = str(raw.get(self.member_code_column) or "").strip()
+                if not member_code:
+                    raise ValueError(f"missing member code for industry {industry_code}")
+                if member_code in seen:
+                    raise ValueError(f"duplicate member {member_code} in {industry_code}")
+                seen.add(member_code)
+                count += 1
+                if count > max_rows:
+                    raise ValueError(f"industry membership sample exceeds max_rows={max_rows}")
+                yield {
+                    "industry_code": industry_code,
+                    "member_code": member_code,
+                    "source_record_id": raw.get("source_record_id"),
+                    "source_update_date": raw.get("source_update_date"),
+                }
+
+
+def fetch_akshare_industry_members(industry_name: str):
+    """Fetch a current Eastmoney industry constituent list; no historical date support."""
+    try:
+        import akshare as ak
+    except ImportError as exc:
+        raise RuntimeError("AKShare is required for industry member collection") from exc
+    fetcher = getattr(ak, "stock_board_industry_cons_em", None)
+    if not callable(fetcher):
+        raise RuntimeError("AKShare stock_board_industry_cons_em is unavailable")
+    frame = fetcher(symbol=industry_name)
+    if frame is None or getattr(frame, "empty", False):
+        raise ValueError(f"AKShare returned no current members for {industry_name}")
+    return frame.to_dict(orient="records")
+
+
+def akshare_industry_member_collector(
+    industry_name_by_code: Mapping[str, str],
+) -> IndustryMemberSnapshotCollector:
+    def fetch_one(code: str):
+        try:
+            name = industry_name_by_code[code]
+        except KeyError as exc:
+            raise ValueError(f"industry name is not registered for {code}") from exc
+        return fetch_akshare_industry_members(name)
+    return IndustryMemberSnapshotCollector(
+        "akshare", fetch_one, member_code_column="代码",
+        industry_name_by_code=industry_name_by_code,
+    )
+
+
+def tqcenter_industry_member_collector(
+    fetch_one: Callable[[str], Iterable[Mapping[str, Any]]], *,
+    member_code_column: str,
+) -> IndustryMemberSnapshotCollector:
+    return IndustryMemberSnapshotCollector(
+        "tqcenter", fetch_one, member_code_column=member_code_column,
+    )
