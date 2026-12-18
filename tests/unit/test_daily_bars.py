@@ -447,3 +447,51 @@ def test_daily_bars_reconciliation_rejects_noncanonical_security_codes():
     }
     with pytest.raises(ValueError, match="canonical security"):
         reconcile_stock_daily_sources({"baostock": [row]})
+
+
+
+def test_daily_bars_reconciliation_publishes_derived_manifest_and_lineage(tmp_path):
+    import importlib.util
+    from datetime import datetime, timezone
+    from pathlib import Path
+    from ashare_data.metadata import MetadataCatalog, build_manifest, file_record, write_manifest
+    from ashare_data.metadata.source_registry import load_source_registry
+
+    root = Path(__file__).resolve().parents[2]
+    script_path = root / "scripts/reconcile_daily_bars.py"
+    spec = importlib.util.spec_from_file_location("reconcile_daily_bars_publish", script_path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+
+    data_root = tmp_path / "data"
+    data_root.mkdir()
+    input_file = data_root / "normalized.parquet"
+    input_file.write_bytes(b"normalized-fixture")
+    parent = build_manifest(
+        dataset_name="stock_daily", dataset_version="1.0.0", layer="NORMALIZED",
+        source_id="baostock", collected_at=datetime(2026,12,14,tzinfo=timezone.utc),
+        run_id="parent-run", schema_registry_version="1.4.0", code_version="test",
+        files=[file_record(input_file, root=data_root)], row_count=1,
+        min_date=date(2026,12,14), max_date=date(2026,12,14), quality_status="passed",
+    )
+    manifest_root = tmp_path / "manifests"
+    parent_path = write_manifest(parent, manifest_root)
+    catalog_path = tmp_path / "catalog.duckdb"
+    with MetadataCatalog(catalog_path) as catalog:
+        registry = load_source_registry(root / "configs/sources/registry.yaml")
+        catalog.register_source_registry(registry)
+        catalog.register_manifest(parent, manifest_path=parent_path)
+
+    output = data_root / "derived/report.json"
+    output.parent.mkdir(parents=True)
+    output.write_text('{"counts":{"matched":1}}', encoding="utf-8")
+    derived_id = module._publish_derived_report(
+        output=output, data_root=data_root, manifest_root=manifest_root,
+        catalog_path=catalog_path, parent_manifest_ids=[parent.manifest_id],
+        run_id="reconcile-run", code_version="test",
+    )
+    with MetadataCatalog(catalog_path) as catalog:
+        rows = catalog.list_manifests("daily_bars_reconciliation")
+        assert rows[0]["manifest_id"] == derived_id
+        assert rows[0]["quality_status"] == "passed"
+        assert catalog.lineage(derived_id) == [parent.manifest_id]

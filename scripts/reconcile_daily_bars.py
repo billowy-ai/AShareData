@@ -21,7 +21,7 @@ def _publish_derived_report(*,output,data_root,manifest_root,catalog_path,parent
     except ValueError as exc: raise ValueError("DERIVED report output must be located inside data_root") from exc
     manifest=build_manifest(dataset_name="daily_bars_reconciliation",dataset_version="1.0.0",
         layer="DERIVED",source_id=None,collected_at=datetime.now(timezone.utc),run_id=run_id,
-        schema_registry_version="1.0.0",code_version=code_version,
+        schema_registry_version="1.4.0",code_version=code_version,
         files=[file_record(target,root=root)],row_count=1,parent_manifest_ids=parent_manifest_ids,
         parameters={"report_type":"cross_source_daily_bars_reconciliation"},quality_status="passed")
     manifest_path=write_manifest(manifest,manifest_root)
@@ -53,7 +53,7 @@ def main():
     report=reconcile_stock_daily_sources(source_rows)
     counts={status:sum(r["comparison_status"]==status for r in report) for status in ("matched","mismatch","single_source")}
     output=Path(args.output); output.parent.mkdir(parents=True,exist_ok=True)
-    output.write_text(json.dumps({"counts":counts,"row_count":len(report),"rows":report},ensure_ascii=False,indent=2,default=str)+"\\n",encoding="utf-8")
+    output.write_text(json.dumps({"counts":counts,"row_count":len(report),"rows":report},ensure_ascii=False,indent=2,default=str)+"\n",encoding="utf-8")
     manifest_id=None
     publication=(args.data_root,args.manifest_root,args.catalog_path)
     if any(publication):

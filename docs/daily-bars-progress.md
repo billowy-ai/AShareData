@@ -19,7 +19,7 @@
 - [x] 对账结果区分 `single_source`、`matched`、`mismatch`；冲突报告逐字段列出来源值，不自动选择赢家、不覆盖源数据。
 - [x] 新增 `scripts/reconcile_daily_bars.py`，可读取本地多个来源的 NORMALIZED Parquet 并生成 JSON 对账报告；发现 mismatch 时以非零状态退出。
 - [x] 对账 CLI 支持显式传入各输入 NORMALIZED Manifest ID，将 JSON 报告发布为 DERIVED Manifest 并写入 DuckDB Catalog lineage；输入 Manifest 由本地采集 run 提供，避免通过路径猜测血缘。
-- [ ] 补齐三源相同样本的 RAW→NORMALIZED→Parquet→Manifest/Catalog 集成验收。
+- [ ] 补齐三源相同样本的 RAW→NORMALIZED→Parquet→Manifest/Catalog 集成验收；DERIVED Manifest/lineage 发布已有独立 fixture 测试，待 CI 复验。
 - [ ] 增加重复运行幂等性、跨来源补充和冲突回归测试。
 - [ ] 使用有界真实数据分别验证 BaoStock、AKShare；TQCenter 继续用注入 fixture 验证接口契约。
 - [ ] 与公司行为/复权因子链路进行日线级一致性核对。
