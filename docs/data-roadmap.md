@@ -750,3 +750,16 @@ Added integration tests that publish a small trade-calendar sample into temporar
 - 专项 CI [Run 50288997485](https://github.com/billowy-ai/AShareData/actions/runs/50288997485) 通过：**38 passed in 1.98s**；本地 CLI 的语法编译和 `--help` 检查通过。
 - 该里程碑验证了本地采集与 RAW → NORMALIZED 发布代码路径，不等于已完成全市场/全历史数据采集，也不等于 BaoStock、AKShare 日线真实接口逐行核验。真实样本验证仍需单独有界执行。
 
+
+
+## D07.3 指数成分快照对账与覆盖率（2026-12-19）
+
+- 新增跨源快照比较：按指数和完全相同的 snapshot_date 对齐成员，输出各来源成员数、并集/交集、成员差异和缺失来源。
+- 新增来源覆盖明细：按来源、指数、快照日期统计成分数量、带权重数量和来源实际更新日期集合。
+- 新增单来源多快照的成员变化分析，记录新增、剔除、变化比例及大幅变化提示；不推断成员有效日期。
+- 权重单位尚未确认时保留 provider_native，不做跨源权重比较；只有明确相同的非原生单位才比较数值。
+- 新增 CLI，可读入多个来源的 NORMALIZED Parquet，输出 JSON；可选写入 DERIVED 报告并登记父 Manifest 血缘。
+- 补齐 index_constituent_snapshots Schema Registry 和 quality rules；修复原采集发布入口依赖该 schema 但 registry 未登记的问题。
+- 补充裸北京证券代码 4/8 开头的 BJ 交易所映射测试。
+- 新增 reconciliation 单元测试。当前实现等待统一批次 CI；未执行真实来源全量采集。
+- 尚未完成：TQCenter Windows 原生验证；AKShare 当前快照不能提供历史回填；BaoStock 只覆盖适配器明确支持的指数。输入快照覆盖率不等于全市场历史覆盖率。
