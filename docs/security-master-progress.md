@@ -323,3 +323,15 @@ Status distinction: adapter implementation and mocked tests are present. Real li
 - 专项 CI Run [50233947630](https://github.com/billowy-ai/AShareData/actions/runs/50233947630) 在 `future` 分支通过：**28 passed in 1.13s**。
 - 该 CI 使用 mock 样本，不进行批量爬取；它验证代码和发布链路，不代表真实历史数据已全量采集或三源数据已完成逐行交叉对账。
 - 当前数据源状态：AKShare 有 600000.SH 的 26 条真实接口返回记录，但原始 smoke 未逐行审计；BaoStock 字段语义已完成映射设计，尚待真实小样本复核；TQCenter 仍待 Windows 本机验证。下一阶段继续做真实小样本映射核对、跨源重复/冲突处理和复权因子对账。
+
+
+## D04 公司行为批次发布入口与 Schema 1.1（2026-12-18）
+
+- 新增 `publish_corporate_action_batch()`：调用方传入已采集的单批源记录后，先封存 RAW Parquet 并登记 Manifest/Catalog；对 AKShare CNINFO、BaoStock 再执行来源映射和 NORMALIZED 发布。
+- NORMALIZED Manifest 通过 `parent_manifest_ids` 指向对应 RAW Manifest，形成可追溯血缘；映射失败时 RAW 已先落地，不会因标准化失败而丢失原始供应商记录。
+- TQCenter 当前只发布 RAW，返回 `raw_only_unverified_source_semantics`，不生成错误的 NORMALIZED 公司行为记录。
+- Schema Registry 升级到 1.1.0，送股/转增/配股比例单位明确为 `share/share`，可大于 1；不再错误套用 0–1 百分比比例约束。持股比例等真正百分比字段仍使用 fraction。
+- 专项 CI Run [50234165346](https://github.com/billowy-ai/AShareData/actions/runs/50234165346) 通过：**30 passed in 1.11s**，覆盖 RAW/normalized 批次发布、Manifest 血缘、DuckDB Catalog 和 TQCenter RAW-only 分支。
+- Schema/layout CI Run [50234233586](https://github.com/billowy-ai/AShareData/actions/runs/50234233586) 通过：**25 passed in 0.37s**。升级版本时首次发现测试仍固定断言 1.0.0，已同步更新为 1.1.0 后通过。
+- 同批次元数据注册、采集框架和既有安全主数据相关 CI 也通过：Runs [50233952899](https://github.com/billowy-ai/AShareData/actions/runs/50233952899)、[50233952905](https://github.com/billowy-ai/AShareData/actions/runs/50233952905)、[50234119572](https://github.com/billowy-ai/AShareData/actions/runs/50234119572)。
+- 以上均为代码/测试验证；没有触发全市场采集。真实 AKShare 26 条样本仍需重新运行逐行质量审计，BaoStock 仍需单证券小样本对照，TQCenter 仍需 Windows 本机核验。
