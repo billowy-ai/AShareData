@@ -11,6 +11,11 @@ datasets:
       volume: {min: 0}
       turnover: {min: 0}
     ohlc_consistency: true
+  index_constituent_snapshots:
+    allow_empty: false
+    date_field: snapshot_date
+    numeric_ranges:
+      weight: {min: 0}
   index_master:
     allow_empty: false
   index_daily:
