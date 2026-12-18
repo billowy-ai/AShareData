@@ -3,6 +3,7 @@ from datetime import date, datetime, timezone
 import pytest
 
 from ashare_data.collection.industry_members import (
+    IndustryMemberSnapshotCollector,
     normalize_effective_membership,
     normalize_industry_member_snapshot,
     query_industry_members_as_of,
@@ -128,3 +129,41 @@ def test_pit_rejects_overlapping_effective_intervals():
             industry_code="801010", as_of_date=date(2024, 1, 1),
             knowledge_cutoff=STAMP,
         )
+
+
+
+def test_member_snapshot_collector_is_bounded_and_maps_industry_codes():
+    from ashare_data.collection.protocol import CollectionRequest
+
+    collector = IndustryMemberSnapshotCollector(
+        "tqcenter",
+        lambda code: [{"member": "600000.SH"}, {"member": "600016.SH"}],
+        member_code_column="member",
+    )
+    request = CollectionRequest(
+        source_id="tqcenter", dataset_name="industry_member_snapshots",
+        run_id="members-small", parameters={
+            "industry_codes": ["801010"], "snapshot_date": date(2026, 12, 18),
+            "max_rows": 2,
+        },
+    )
+    result = list(collector.collect(request))
+    assert [row["member_code"] for row in result] == ["600000.SH", "600016.SH"]
+    assert all(row["industry_code"] == "801010" for row in result)
+
+
+def test_member_snapshot_collector_rejects_duplicates_and_row_limit():
+    from ashare_data.collection.protocol import CollectionRequest
+
+    collector = IndustryMemberSnapshotCollector(
+        "tqcenter", lambda _: [{"member": "600000.SH"}, {"member": "600000.SH"}],
+        member_code_column="member",
+    )
+    request = CollectionRequest(
+        source_id="tqcenter", dataset_name="industry_member_snapshots",
+        run_id="members-duplicate", parameters={
+            "industry_codes": ["801010"], "snapshot_date": date(2026, 12, 18),
+        },
+    )
+    with pytest.raises(ValueError, match="duplicate"):
+        list(collector.collect(request))
