@@ -25,6 +25,23 @@ def _day(value: Any, field: str) -> date:
         raise ValueError(f"invalid {field}: {value!r}") from exc
 
 
+def _member_code(value: Any) -> str:
+    raw = str(value or "").strip().upper()
+    if "." in raw:
+        code, exchange = raw.split(".", 1)
+    else:
+        code = raw
+        if code.startswith("6"):
+            exchange = "SH"
+        elif code.startswith(("0", "3")):
+            exchange = "SZ"
+        elif code.startswith(("4", "8")):
+            exchange = "BJ"
+        else:
+            raise ValueError(f"cannot infer exchange for industry member code: {value!r}")
+    return normalize_security_code(code, exchange)
+
+
 def normalize_industry_member_snapshot(
     records: Iterable[Mapping[str, Any]], *, classification_system: str,
     classification_version: str, snapshot_date: date, source: str,
@@ -48,7 +65,7 @@ def normalize_industry_member_snapshot(
         if not isinstance(raw, Mapping):
             raise TypeError("industry membership rows must be mappings")
         industry = str(raw.get("industry_code") or "").strip()
-        member = str(raw.get("member_code") or "").strip()
+        member = _member_code(raw.get("member_code"))
         if not industry or not member:
             raise ValueError("industry_code and member_code are required")
         key = (industry, member)
@@ -95,7 +112,7 @@ def reconcile_membership_snapshots(
         taxonomy = (row["classification_system"], row["classification_version"],
                     row["industry_code"], row["source"])
         day = _day(row["snapshot_date"], "snapshot_date")
-        member = str(row["member_code"]).strip()
+        member = _member_code(row["member_code"])
         if not member:
             raise ValueError("member_code cannot be empty")
         if member in taxonomies[taxonomy][day]:
