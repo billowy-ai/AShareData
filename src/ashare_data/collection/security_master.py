@@ -51,3 +51,46 @@ def normalize_record(record, *, source, columns, collected_at=None, status="unkn
         return map_tqcenter_record(record, exchange=exchange, columns=columns,
                                    collected_at=now, status=status)
     raise ValueError("unsupported source")
+
+
+def fetch_akshare_security(code: str):
+    """Fetch one security via AKShare's per-symbol endpoint.
+
+    AKShare is imported lazily, and this function performs exactly one
+    symbol-level request. It never calls a market-wide listing endpoint.
+    """
+    canonical = code.strip().upper()
+    if "." not in canonical:
+        raise ValueError("security code must include exchange suffix")
+    base, exchange = canonical.rsplit(".", 1)
+    canonical = security_code(base, exchange)
+
+    try:
+        import akshare as ak
+    except ImportError as exc:
+        raise RuntimeError("AKShare is required for live security-master collection") from exc
+
+    frame = ak.stock_individual_info_em(symbol=base)
+    if frame is None or getattr(frame, "empty", False):
+        raise ValueError(f"AKShare returned no security details for {canonical}")
+
+    # stock_individual_info_em returns a two-column item/value table.
+    info = {}
+    for _, row in frame.iterrows():
+        item = str(row.get("item", "")).strip()
+        if item:
+            info[item] = row.get("value")
+
+    source_code = info.get("股票代码")
+    if source_code is None or security_code(source_code, exchange) != canonical:
+        raise ValueError(f"AKShare response does not match requested security {canonical}")
+    name = info.get("股票简称")
+    if name is None or not str(name).strip():
+        raise ValueError(f"AKShare response has no security name for {canonical}")
+
+    return {
+        "代码": str(source_code).strip(),
+        "名称": str(name).strip(),
+        "上市时间": info.get("上市时间"),
+        "行业": info.get("行业"),
+    }
