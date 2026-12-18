@@ -1,4 +1,4 @@
-name: Manual AKShare one-symbol smoke test
+name: Manual one-symbol security-master smoke test
 
 on:
   push:
@@ -15,6 +15,14 @@ on:
       - "requirements.txt"
   workflow_dispatch:
     inputs:
+      source:
+        description: "Data source for one-symbol validation"
+        required: true
+        default: "baostock"
+        type: choice
+        options:
+          - baostock
+          - akshare
       security_code:
         description: "Exactly one A-share code with exchange suffix (for example 600000.SH)"
         required: true
@@ -25,7 +33,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: akshare-one-symbol-smoke-${{ github.ref }}-${{ inputs.security_code || '600000.SH' }}
+  group: security-master-one-symbol-smoke-\${{ github.ref }}-\${{ inputs.source || 'baostock' }}-\${{ inputs.security_code || '600000.SH' }}
   cancel-in-progress: false
 
 jobs:
@@ -42,8 +50,9 @@ jobs:
           cache-dependency-path: requirements.txt
       - name: Install runtime dependencies
         run: python -m pip install -r requirements.txt
-      - name: Fetch one symbol and validate the full pipeline
+      - name: Fetch one security and validate the full pipeline
         env:
           PYTHONPATH: src
-          SECURITY_CODE: ${{ inputs.security_code || '600000.SH' }}
-        run: python scripts/smoke_akshare_security_master.py --security-code "$SECURITY_CODE"
+          SECURITY_CODE: \${{ inputs.security_code || '600000.SH' }}
+          DATA_SOURCE: \${{ inputs.source || 'baostock' }}
+        run: python scripts/smoke_akshare_security_master.py --source "$DATA_SOURCE" --security-code "$SECURITY_CODE"
