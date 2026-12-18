@@ -864,3 +864,14 @@ See [industry data guide](industry-data.md). This is a code foundation milestone
 - PIT 风险和 RT-001–RT-114 真实数据验收状态不由元数据评分推断，不会被自动升级。
 - 当前仍需补充：采集运行事件/成功率、数据域历史覆盖基准、独立多源准确性证据、PIT 专项检查器，以及行业/概念成分专项对账检查器。
 - 本阶段只做离线代码和 fixture 测试，不运行真实数据 Smoke。
+
+
+### D1.9.2 采集运行历史与来源可靠性（离线实现，待批次 CI）
+
+- DuckDB Catalog 新增 `collection_attempts`，记录 CollectionEngine 管理的每次采集尝试：来源、数据集、run_id、开始/结束时间、耗时、状态、行数、Manifest、异常类型和截断后的错误摘要。
+- CollectionEngine 在成功和异常退出时自动记录尝试；元数据写入失败只记录日志，不覆盖原始采集结果或异常。
+- 幂等命中单独记为 `reused`，不进入成功率分母，避免重复调用虚增来源可靠性。
+- 来源可靠性按可配置滚动窗口统计成功/失败；样本少于 5 次最多为 warning，成功率低于 95% 为 fail，至少 5 次且成功率不低于 99% 才为 pass。
+- 健康度完整性增加 Manifest 声明文件数与 Catalog 实际登记文件数对账；报告增加维度覆盖率。
+- 运行历史仅覆盖通过 CollectionEngine 执行的任务；未接入 CollectionEngine 的专用 CLI/外部运行仍不会被虚构为有历史记录。
+- 本阶段不触发真实数据请求；RT-001–RT-114 状态不变。
