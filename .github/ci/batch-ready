@@ -1,12 +1,9 @@
-batch_id: 2026-12-19-d1.9-data-health-score-governance
+batch_id: 2026-12-19-d1.9-data-health-reliability-sample-guard
 branch: future
 scope:
-  - metadata-only six-dimension data health assessment
-  - collection attempt history and measured source reliability
-  - manifest declared versus registered file completeness reconciliation
-  - dataset and dimension assessment coverage ratios
-  - configurable freshness and reliability windows and dimension weights
-  - critical findings and explicit no-global-average governance
-  - source and dataset score evidence with unknown-state preservation
-  - docs and regression tests
-summary: "Final D1.9 health-score governance regression. Do not average unlike datasets into a misleading global score; expose coverage and critical findings. Offline-only; no live provider requests, no Parquet scans, no TQCenter Windows client, no full-market or full-history collection. RT-001 through RT-114 unchanged.";
+  - six-dimension metadata data health
+  - CollectionEngine attempt history and measured source reliability
+  - low-sample reliability guard: fewer than five attempts remains warning
+  - reliability thresholds and tests for low-sample failure evidence
+  - no cross-dataset aggregate score; coverage and critical findings retained
+summary: "D1.9 reliability sample-size guard regression. Offline-only, no Parquet scans or live provider calls. RT-001 through RT-114 unchanged.";
