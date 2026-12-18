@@ -26,3 +26,9 @@ PYTHONPATH=src python scripts/analyze_data_health.py \
 ## 当前边界与后续扩展
 
 当前运行历史可计算采集成功/失败率和最近成功/失败时间；尚未单独统计每个内部重试次数，没有全量覆盖基准，因此历史覆盖率为 unknown；没有独立多源基准，因此准确性只反映已有质量报告；PIT 风险、行业/概念历史快照差异和真实数据验收需要专用检查器。后续应先建立可审计的运行事件表和数据域覆盖基准，再增加这些检查器。
+
+### CLI 参数补充
+
+- `--reliability-window-days 30`：来源运行成功率的滚动统计窗口。
+- `--weights-json '{"completeness":1,"accuracy":1,"timeliness":1,"consistency":1,"reliability":1,"lineage":1}'`：可覆盖六维权重。
+- 来源运行历史仅统计 CollectionEngine 已自动登记的尝试；幂等复用不进入成功率分母。
