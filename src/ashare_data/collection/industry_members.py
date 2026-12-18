@@ -106,7 +106,6 @@ def reconcile_membership_snapshots(
         output.append({
             "classification_system": key[0], "classification_version": key[1],
             "industry_code": key[2], "member_code": key[3], "source": key[4],
-            "valid_from": None, "valid_to": None,
             "observed_from": start, "observed_to": None,
             "temporal_precision": "snapshot_only",
             "available_at": max((r.get("available_at") for _, r in values
@@ -140,16 +139,15 @@ def normalize_effective_membership(
         seen.add(key)
         available = raw.get("available_at")
         collected = raw.get("collected_at")
-        if available is not None and available.tzinfo is None:
-            raise ValueError("available_at must be timezone-aware")
-        if collected is not None and collected.tzinfo is None:
-            raise ValueError("collected_at must be timezone-aware")
+        if available is None or collected is None:
+            raise ValueError("effective membership requires available_at and collected_at evidence")
+        if available.tzinfo is None or collected.tzinfo is None:
+            raise ValueError("available_at and collected_at must be timezone-aware")
         output.append({
             "classification_system": classification_system,
             "classification_version": classification_version,
             "industry_code": industry, "member_code": member,
             "valid_from": start, "valid_to": end,
-            "observed_from": None, "observed_to": None,
             "temporal_precision": "effective_interval",
             "source": source, "available_at": available,
             "collected_at": collected,
