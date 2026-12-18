@@ -156,7 +156,11 @@ def prepare_corporate_actions_raw_rows(
         code = record.get("security_code")
         if not isinstance(code, str) or "." not in code:
             raise ValueError("provider record requires canonical security_code")
-        raw_id = f"{source}:" + _fingerprint(record)
+        # Preserve repeated observations across collection runs, even when the
+        # provider returns an unchanged source row.
+        raw_id = f"{source}:" + _fingerprint({
+            "record": record, "collected_at": collected_at.astimezone(timezone.utc).isoformat()
+        })
         output.append({
             "raw_record_id": raw_id,
             "security_code": code,
