@@ -66,6 +66,7 @@ def run_bounded_real_data_smoke(
     fetch_calendar: Callable[[date, date], list[dict[str, Any]]] | None = None,
     fetch_daily_bars: Callable[[str, date, date], list[dict[str, Any]]] | None = None,
     fetch_index_daily: Callable[[str, date, date], list[dict[str, Any]]] | None = None,
+    fetch_index_constituents: Callable[[str, date], list[dict[str, Any]]] | None = None,
     provider_version: str | None = None,
     branch: str | None = None,
     commit_sha: str | None = None,
@@ -194,7 +195,7 @@ def run_bounded_real_data_smoke(
             )
             quality = {"quality_passed": bool(report.passed), "row_count": table.num_rows,
                        "quality_findings": report.to_dict() if hasattr(report, "to_dict") else str(report)}
-        else:
+        elif kind == "index_daily":
             if fetch_index_daily is None:
                 if provider == "baostock":
                     from .collection.index_daily import fetch_baostock_index_daily_bars
