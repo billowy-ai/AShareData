@@ -159,7 +159,7 @@ def test_industry_collectors_enforce_request_contract():
     from ashare_data.collection.protocol import CollectionRequest
     request = CollectionRequest(
         source_id="tqcenter", dataset_name="industry_daily", run_id="industry-test",
-        start_date=START, end_date=END, security_codes=("BK0475",),
+        start_date=START, end_date=END, parameters={"industry_codes": ["BK0475"]},
     )
     collector = tqcenter_industry_daily_collector(
         lambda *_: [{"d": "2026-12-02", "o": 10, "h": 11, "l": 9,
@@ -171,4 +171,4 @@ def test_industry_collectors_enforce_request_contract():
     )
     result = collector.collect(request)
     assert result[0]["industry_code"] == "BK0475"
-    assert result[0]["trade_date"] == date(2026, 12, 2)
+    assert result[0]["trade_date"] == "2026-12-02"
