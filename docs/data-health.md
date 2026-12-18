@@ -297,3 +297,11 @@ PYTHONPATH=src python scripts/run_real_data_smoke.py \
 - 缺少对应证据时拒绝导入，不允许仅凭本地 Schema/quality 通过宣称 L2-L4 通过。
 - 即使证据导入成功，也只追加 Catalog 记录，不修改 RT Markdown 状态；人工审阅后才更新台账。
 
+
+
+### D3.6 L2-L4 证据门禁回归结果（2026-12-19）
+
+- Batch CI [Run #29](https://github.com/billowy-ai/AShareData/actions/runs/50361976135)：**success**。
+- Python 3.12 compileall 通过；完整测试 **382 passed、0 failed、3 warnings**。
+- L2 缺少独立参考、L3 缺少分母/分子证据或观测数超过分母、L4 缺少版本化业务检查时，证据导入会拒绝。
+- RT 状态仍只由人工维护权威台账；本轮没有执行任何真实数据 Smoke。
