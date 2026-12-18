@@ -113,6 +113,7 @@ def test_collection_retries_transient_connection_failure(tmp_path, caplog):
     result = engine.run(_request())
 
     assert result.row_count == 2
+    assert result.retry_count == 1
     assert collector.calls == 2
     assert "collection_retry" in caplog.text
     assert "collection_completed" in caplog.text
@@ -188,6 +189,11 @@ def test_collection_attempt_history_measures_success_and_excludes_reuse(tmp_path
     assert stats["akshare"]["measured_attempt_count"] == 1
     assert stats["akshare"]["success_count"] == 1
     assert stats["akshare"]["reused_count"] == 1
+    assert stats["akshare"]["retry_count"] == 0
+    dataset_stats = catalog.dataset_run_health()
+    assert dataset_stats[0]["dataset_name"] == "raw_stock_daily"
+    assert dataset_stats[0]["measured_attempt_count"] == 1
+    assert dataset_stats[0]["reused_count"] == 1
     catalog.close()
 
 
