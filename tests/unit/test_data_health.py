@@ -330,3 +330,31 @@ def test_health_report_includes_ledger_without_upgrading_rt_status():
     assert validation["item_count"] == 1
     assert validation["status_counts"]["partial"] == 1
     assert validation["passed_count"] == 0
+
+
+
+def test_health_report_contains_json_safe_collection_attempt_evidence(tmp_path):
+    import json
+
+    now = datetime(2026, 12, 19, tzinfo=timezone.utc)
+    with MetadataCatalog(tmp_path / "run-evidence.duckdb") as catalog:
+        catalog.register_source_registry({"sources": [
+            {"source_id": "tqcenter", "name": "TQ", "source_type": "desktop",
+             "status": "configured", "priority": 1, "domains": [], "notes": ""}
+        ]})
+        manifest = _manifest(layer="RAW")
+        catalog.register_manifest(manifest)
+        catalog.record_collection_attempt(
+            source_id="tqcenter", dataset_name="raw_stock_daily", run_id="run-123",
+            started_at=now, finished_at=now, status="success", retry_count=1,
+            row_count=2, manifest_id=manifest.manifest_id,
+        )
+        report = analyze_data_health(catalog, as_of=now)
+    json.dumps(report)
+    assert report["collection_runs"][0]["retry_count"] == 1
+    attempt = report["collection_attempts"][0]
+    assert attempt["run_id"] == "run-123"
+    assert attempt["manifest_id"] == manifest.manifest_id
+    assert attempt["started_at"].endswith("+00:00")
+    assert attempt["data_max_date"] is None
+    assert "error_message" not in attempt
