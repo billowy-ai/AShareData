@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import importlib
+import hashlib
 import json
 import os
 import re
@@ -27,8 +28,9 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def _load_index_registry(path: str | Path) -> dict[str, Any]:
-    with Path(path).open("r", encoding="utf-8") as stream:
-        data = yaml.safe_load(stream)
+    registry_path = Path(path)
+    raw_content = registry_path.read_bytes()
+    data = yaml.safe_load(raw_content)
     if not isinstance(data, dict) or data.get("market") != "CN":
         raise ValueError("index registry must declare market: CN")
     if not isinstance(data.get("index_registry_version"), str) or not data["index_registry_version"].strip():
@@ -60,6 +62,7 @@ def _load_index_registry(path: str | Path) -> dict[str, Any]:
             raise ValueError(f"BaoStock symbol mapping does not match canonical code: {code}")
         if providers.get("akshare") != base:
             raise ValueError(f"AKShare symbol mapping does not match canonical code: {code}")
+    data["_registry_sha256"] = hashlib.sha256(raw_content).hexdigest()
     return data
 
 
@@ -160,7 +163,7 @@ def main() -> None:
     request = CollectionRequest(
         source_id=args.source, dataset_name="index_daily", run_id=args.run_id,
         start_date=start, end_date=end, security_codes=codes,
-        parameters={"adjustment":"none", "collection_mode":"local", "index_registry_version":index_registry["index_registry_version"], "index_names":{item["index_code"]:item["name"] for item in selected_entries}},
+        parameters={"adjustment":"none", "collection_mode":"local", "index_registry_version":index_registry["index_registry_version"], "index_registry_sha256":index_registry["_registry_sha256"], "index_names":{item["index_code"]:item["name"] for item in selected_entries}},
     )
     raw_collector, columns, volume_unit, turnover_unit = _source_config(args)
     registry = CollectorRegistry()
@@ -186,6 +189,7 @@ def main() -> None:
                 "requested_start_date":start.isoformat(),
                 "requested_end_date":end.isoformat(),
                 "index_registry_version":index_registry["index_registry_version"],
+                "index_registry_sha256":index_registry["_registry_sha256"],
                 "max_rows":args.max_rows,
             }
             if existing_manifest.source_id != args.source or existing_manifest.parent_manifest_ids != (raw_result.manifest_id,):

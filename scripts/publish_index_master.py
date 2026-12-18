@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -20,8 +21,9 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def load_index_master(path: str | Path, *, collected_at: datetime) -> list[dict[str, Any]]:
-    with Path(path).open("r", encoding="utf-8") as stream:
-        registry = yaml.safe_load(stream)
+    registry_path = Path(path)
+    raw_content = registry_path.read_bytes()
+    registry = yaml.safe_load(raw_content)
     if not isinstance(registry, dict) or registry.get("market") != "CN":
         raise ValueError("index registry must declare market: CN")
     version = registry.get("index_registry_version")
@@ -53,6 +55,10 @@ def load_index_master(path: str | Path, *, collected_at: datetime) -> list[dict[
     return rows
 
 
+def _registry_sha256(path: str | Path) -> str:
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Publish the curated CN index master registry to Parquet and DuckDB.")
     parser.add_argument("--registry", default=str(ROOT / "configs/indexes/cn_important.yaml"))
@@ -82,8 +88,10 @@ def main() -> None:
             if len(existing) != 1:
                 raise RuntimeError(f"multiple index_master manifests found for run_id={args.run_id}")
             old = read_manifest(existing[0]["manifest_path"])
-            if old.source_id is not None or old.parameters.get("index_registry_version") != rows[0]["index_registry_version"]:
-                raise ValueError("run_id already exists for a different index registry version")
+            if (old.source_id is not None
+                    or old.parameters.get("index_registry_version") != rows[0]["index_registry_version"]
+                    or old.parameters.get("registry_sha256") != _registry_sha256(args.registry)):
+                raise ValueError("run_id already exists for a different index registry version/content")
             if old.quality_status != "passed":
                 raise RuntimeError("existing index_master manifest is not quality-passed")
             for item in old.files:
@@ -104,7 +112,8 @@ def main() -> None:
             schema_registry_path=ROOT / "configs/schemas/registry.yaml",
             code_version=args.code_version, quality_report=report,
             parameters={"registry_path":str(Path(args.registry).resolve()),
-                        "index_registry_version":rows[0]["index_registry_version"]},
+                        "index_registry_version":rows[0]["index_registry_version"],
+                        "registry_sha256":_registry_sha256(args.registry)},
         )
         if not any(item["manifest_id"] == manifest.manifest_id for item in catalog.list_manifests("index_master")):
             raise RuntimeError("index_master manifest was not registered in DuckDB")
