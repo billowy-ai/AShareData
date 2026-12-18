@@ -237,3 +237,12 @@ Status distinction: adapter implementation and mocked tests are present. Real li
 - Commit `d50dd9c1` added a full stock_daily publication test: normalizer -> Arrow/schema/quality validation -> Parquet -> manifest -> DuckDB catalog.
 - Core test run [#31](https://github.com/billowy-ai/AShareData/actions/runs/50207004915) passed: **58 passed in 1.87s**.
 - Real BaoStock/AKShare daily-history requests have not yet been executed. The one-symbol security-master live smoke is a separate endpoint and does not validate daily bars. Use the dedicated manual daily-bars workflow for the live endpoint check.
+
+
+## BaoStock calendar adapter milestone (2026-12-18)
+
+- Added a bounded BaoStock `query_trade_dates(start_date, end_date)` adapter. It requires an explicit range of at most 10 calendar days and preserves the provider-native `calendar_date` / `is_trading_day` fields.
+- Validates returned fields, date bounds, duplicate dates and the 0/1 trading flag; logout is guaranteed on query/row-validation errors.
+- The provider response has no exchange identifier. The adapter deliberately does not manufacture SH/SZ/BJ labels or publish directly into the exchange-keyed `trade_calendar` schema. A market-level schema or independently evidenced exchange mapping is still required.
+- Added mocked API-contract tests for exact request parameters, source-field preservation, out-of-range rejection and logout.
+- Status: adapter and offline mocked tests implemented; live calendar endpoint remains unverified. No full-history collection was run.

@@ -709,3 +709,12 @@ Added integration tests that publish a small trade-calendar sample into temporar
 - 提交 `d50dd9c1` 新增 stock_daily 完整发布测试，覆盖标准化 -> Arrow/schema/quality 校验 -> Parquet -> Manifest -> DuckDB Catalog。
 - 核心测试 [#31](https://github.com/billowy-ai/AShareData/actions/runs/50207004915) 通过：**58 passed in 1.87s**。
 - BaoStock/AKShare 日线真实网络请求仍未执行。证券主数据单标的 live smoke 是另一个接口，不能代表日线验证通过。真实日线验证需单独运行手动触发的 daily-bars workflow。
+
+
+## BaoStock 交易日历原始适配器（2026-12-18）
+
+- 新增 `src/ashare_data/collection/calendar.py`，使用 BaoStock `query_trade_dates(start_date, end_date)`，只接受显式日期范围且最多 10 个自然日。
+- 保留来源原始字段 `calendar_date` / `is_trading_day`，校验响应字段、日期边界、重复日期和 0/1 标志，并保证异常时登出。
+- BaoStock 响应不包含 exchange 字段，因此适配器不伪造 SH/SZ/BJ 归属，也不直接写入当前按交易所分区的 `trade_calendar` schema。后续需结合交易所官方日历或明确的市场级 schema 决定标准化映射。
+- 新增 mock API 契约测试，覆盖请求参数、来源字段保留、边界异常和登出。
+- 当前仅完成适配器与离线 mock 测试；真实日历接口尚未执行。没有进行全历史或全市场采集。
