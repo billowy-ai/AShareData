@@ -125,16 +125,22 @@ def normalize_industry_daily(
         if (values["high"] < max(values["open"], values["close"], values["low"])
                 or values["low"] > min(values["open"], values["close"])):
             raise ValueError(f"inconsistent industry OHLC values on {day}")
+        volume = values["volume"]
+        if volume != volume.to_integral_value():
+            raise ValueError(f"industry volume must be an integer quantity on {day}")
         if volume_unit == "lot":
-            values["volume"] *= Decimal(100)
+            volume *= Decimal(100)
+        turnover = values["turnover"]
         if turnover_unit == "10k_CNY":
-            values["turnover"] *= Decimal(10000)
+            turnover *= Decimal(10000)
         output.append({
             "classification_system": classification_system,
             "classification_version": classification_version,
             "industry_code": code,
             "trade_date": day,
-            **values,
+            "open": float(values["open"]), "high": float(values["high"]),
+            "low": float(values["low"]), "close": float(values["close"]),
+            "volume": int(volume), "turnover": float(turnover),
             "source": source,
             "collected_at": timestamp,
         })
