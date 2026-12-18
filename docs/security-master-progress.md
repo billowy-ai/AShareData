@@ -392,7 +392,7 @@ Status distinction: adapter implementation and mocked tests are present. Real li
 
 ### 2026-12-18 multi-source single-fact pipeline refactor
 
-Added `corporate_actions_pipeline.py` as the application-service abstraction (`CorporateActionBatch`, `CorporateActionSourceAdapter`, `CorporateActionReconciliationPipeline`). The shared publisher writes source-scoped RAW evidence and one source-neutral NORMALIZED snapshot. Event identity is stable across provider enrichment; revisions update the same event in the latest snapshot while old manifests remain lineage history. Adjustment-factor publication reads only the latest canonical snapshot and records that snapshot as its Manifest parent. The focused corporate-action workflow passed 89 tests in Run 50242711179; previous-close Parquet loading and CLI validation are being added in the next run.
+Added `corporate_actions_pipeline.py` as the application-service abstraction (`CorporateActionBatch`, `CorporateActionSourceAdapter`, `CorporateActionReconciliationPipeline`). The shared publisher writes source-scoped RAW evidence and one source-neutral NORMALIZED snapshot. Event identity is stable across provider enrichment; revisions update the same event in the latest snapshot while old manifests remain lineage history. Adjustment-factor publication reads only the latest canonical snapshot and records that snapshot as its Manifest parent. The focused corporate-action workflow passed 90 tests in Run 50242968668, including automatic previous-trading-close lookup from stock_daily Parquet and local CLI syntax/help validation.
 
 ### 公司行为统一生产入口与冲突隔离（2026-12-18）
 
@@ -409,6 +409,7 @@ Added `corporate_actions_pipeline.py` as the application-service abstraction (`C
 - Windows TQCenter 通过 module:attribute 方式注入真实客户端 wrapper；GitHub Actions 不启动桌面程序。
 - 该 CLI 不设证券数量或行数硬上限；大规模任务由本地调用者按证券批次执行。CI 继续使用小样本单测和显式 smoke。
 - adjustment_factors 发布接口可从本地 stock_daily Parquet 自动读取除权日前最近一个交易日收盘价；CLI 的 --publish-adjustment-factors 显式开启此步骤，缺少前收数据时拒绝发布。
+- 专项 CI Run [50242968668](https://github.com/billowy-ai/AShareData/actions/runs/50242968668) 通过：90 passed in 5.12s；同时通过本地 CLI py_compile 和 --help 检查。
 
 ### 有界真实多源 E2E 验证
 

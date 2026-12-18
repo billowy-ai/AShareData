@@ -49,3 +49,17 @@ Run `python scripts/collect_corporate_actions.py` with an explicit security list
 ## Manual live integration validation
 
 The Manual multi-source corporate-action E2E smoke workflow is manually dispatched with one security and a single calendar-year date window. It invokes AKShare and BaoStock together through the production local CLI and writes only to the ephemeral runner directory. It is an interface/reconciliation smoke, not a historical completeness run. TQCenter is excluded from Linux CI and must be verified through the injected Windows client wrapper.
+
+### 本地执行示例
+
+在仓库根目录、已安装 requirements 且设置 PYTHONPATH=src 后执行：
+
+```bash
+python scripts/collect_corporate_actions.py \
+  --security-codes 600000.SH,000001.SZ \
+  --start-date 2025-01-01 \
+  --end-date 2025-12-31 \
+  --sources akshare,baostock
+```
+
+若本地已有对应 stock_daily Parquet，并希望同步生成复权因子，追加 `--publish-adjustment-factors`。Windows TQCenter 需额外传入 `--sources akshare,baostock,tqcenter --tqcenter-callable your_module:your_wrapper`。
