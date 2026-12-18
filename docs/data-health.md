@@ -57,3 +57,6 @@ CLI 可通过 `--pit-audit-json` 和 `--pit-dataset` 导入一份受控 JSON 审
 
 
 准确性维度只有存在独立多源比较证据时才给出 pass/warning/fail。单一来源的 quality_status=passed 只作为辅助证据，不等价于独立准确性验证；因此准确性维度仍为 unknown。
+
+
+覆盖率多个 scope 不做简单平均，采用各 scope 中最低的实测覆盖率作为该数据集的保守覆盖评分，避免完整的小范围掩盖其他范围缺口。多源成员对账会将一侧缺失的 taxonomy/version/category/snapshot_date scope 计入差异，不会只比较交集。
