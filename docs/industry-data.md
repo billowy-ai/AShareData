@@ -119,4 +119,4 @@ The `ashare_data.collection.concepts` module provides concept master/member norm
 
 AKShare candidates are `stock_board_concept_name_em()` and `stock_board_concept_cons_em(symbol=...)`. These are treated as current master/current member endpoints only. No historical effective dates are inferred. TQCenter support is provider-neutral through the bounded injected collector; native Windows client mapping remains unverified. BaoStock is not claimed as a concept-history source.
 
-The current D1.8 code foundation is intentionally separate from D1.7 industry data. Live interface verification, full RAW-to-Parquet publication CLI, and historical coverage remain open and are tracked under RT-087–RT-090.
+The D1.8 code foundation is intentionally separate from D1.7 industry data. The bounded local entry point `scripts/collect_concept_members.py` publishes provider-native RAW JSONL/Manifest and NORMALIZED Parquet/Manifest with DuckDB lineage. AKShare is restricted to the current Asia/Shanghai snapshot date; no historical backdating is allowed. Live interface verification and historical coverage remain open under RT-087–RT-090.
