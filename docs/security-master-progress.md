@@ -433,3 +433,17 @@ Added `corporate_actions_pipeline.py` as the application-service abstraction (`C
 - The production collection CLI already invokes `CorporateActionReconciliationPipeline.collect_and_publish()`; the adjustment-factor publisher reads only the latest canonical `corporate_actions` snapshot and records its manifest as the DERIVED factor dataset parent.
 - The remaining acceptance work is a three-provider pipeline E2E fixture (AKShare + BaoStock + TQCenter) and one consolidated CI run after the documentation/test updates. The latest prior focused run is 93 passed in Run 50244300013; it predates this acceptance clarification.
 - Historical notes elsewhere in this file describing Windows verification as pending are historical status snapshots. They do not represent a current blocker or a required acceptance step.
+
+### D04 unified corporate-action pipeline acceptance update (2026-12-18)
+
+- The six-item review is now reconciled against the implementation:
+  1. TQCenter legacy status compatibility: implemented and covered by unit tests.
+  2. Historical legacy `action_id` migration: intentionally not required. The prior data was unpublished test data; the project starts formal ingestion from an empty canonical store. Stable business IDs are used for new facts.
+  3. Multi-source enrichment, conflict quarantine and repeat-collection idempotency: implemented and covered by focused tests, including source-lineage union and same-source ambiguity isolation.
+  4. Production collection orchestration: implemented. `scripts/collect_corporate_actions.py` invokes `CorporateActionReconciliationPipeline.collect_and_publish()`.
+  5. Adjustment-factor consumption of canonical facts: implemented and now has an end-to-end publication test verifying latest canonical snapshot selection, previous trading-session close lookup from stock_daily Parquet, derived factor Parquet output, and Manifest parent lineage.
+  6. Progress documentation and consolidated CI: this update records the acceptance evidence; the focused workflow passed after the final test correction.
+- Latest focused CI: commit `5d823fc931e2e673629cb5c91d65af514e175669`, Run [50260414426](https://github.com/billowy-ai/AShareData/actions/runs/50260414426), **93 passed in 5.60s**. Both local collection CLI validation and focused corporate-action tests passed.
+- The factor E2E fixture confirms the previous close is taken from 2025-06-09 (10.20), not the ex-date close on 2025-06-10 (9.95), and checks the calculated theoretical ex-price and factor.
+- Remaining hardening: add a dedicated repeated factor-publication test to define and verify derived-output idempotency; verify missing prior-close and invalid/conflicting event behavior; rerun the bounded live AKShare row audit and BaoStock sample mapping check when appropriate. These are distinct from the now-passing mock/fixture CI.
+- TQCenter CI acceptance uses injected deterministic responses through the full pipeline. Windows desktop execution remains optional and is not a blocker. GitHub Actions must remain limited to code tests and small, bounded live samples; no full-history or market-wide collection.
