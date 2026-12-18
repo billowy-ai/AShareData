@@ -4,7 +4,11 @@ from decimal import Decimal
 import pytest
 
 from ashare_data.corporate_actions import calculate_adjustment_factors, normalize_corporate_actions
+from ashare_data.dataset_pipeline import build_dataset_table
+from ashare_data.quality.validator import QualityValidator
 from ashare_data.corporate_actions_mapping import (
+    normalize_corporate_action_source_rows,
+    prepare_corporate_actions_raw_rows,
     map_akshare_cninfo_dividend_row,
     map_akshare_cninfo_dividend_rows,
     map_baostock_dividend_row,
@@ -108,3 +112,56 @@ def test_source_revision_fingerprint_is_deterministic_and_changes_with_payload()
     c = map_akshare_cninfo_dividend_row("600000.SH", {"派息比例": 2, "除权日": "2025-06-10"})
     assert a["revision_id"] == b["revision_id"]
     assert a["revision_id"] != c["revision_id"]
+
+
+
+def test_akshare_raw_to_normalized_arrow_dataset_pipeline(tmp_path):
+    root = __import__("pathlib").Path(__file__).resolve().parents[2]
+    registry = root / "configs/schemas/registry.yaml"
+    validator = QualityValidator(registry, root / "configs/quality/rules.yaml")
+    source_rows = [{
+        "security_code": "600000.SH",
+        "source_endpoint": "stock_dividend_cninfo",
+        "source_payload": {
+            "实施方案公告日期": "2025-06-01",
+            "股权登记日": "2025-06-09",
+            "除权日": "2025-06-10",
+            "派息日": "2025-06-10",
+            "派息比例": 1.0,
+            "送股比例": 0.5,
+            "转增比例": 0,
+        },
+    }]
+    raw_rows = prepare_corporate_actions_raw_rows("akshare", source_rows, collected_at=NOW)
+    raw_table, raw_report = build_dataset_table(
+        raw_rows, dataset_name="corporate_actions_raw", registry_path=registry,
+        validator=validator, run_id="ca-raw-test",
+    )
+    assert raw_report.passed and raw_table.num_rows == 1
+    normalized = normalize_corporate_action_source_rows(
+        "akshare", source_rows, collected_at=NOW,
+        start_date=date(2025, 1, 1), end_date=date(2025, 12, 31),
+    )
+    table, report = build_dataset_table(
+        normalized, dataset_name="corporate_actions", registry_path=registry,
+        validator=validator, run_id="ca-normalized-test",
+    )
+    assert report.passed and table.num_rows == 1
+    assert table.column("cash_dividend_per_share")[0].as_py() == Decimal("0.1")
+    assert table.column("bonus_share_ratio")[0].as_py() == Decimal("0.05")
+    assert table.column("currency")[0].as_py() == "CNY"
+
+
+def test_tqcenter_is_retained_raw_but_not_falsely_mapped_as_action():
+    raw = prepare_corporate_actions_raw_rows("tqcenter", [{
+        "security_code": "600000.SH",
+        "ex_date": "2025-06-10",
+        "source_payload": {"Date": "2025-06-10", "Type": 1, "Bonus": 5.0},
+    }], collected_at=NOW)
+    assert raw[0]["source"] == "tqcenter"
+    assert '"Bonus":5.0' in raw[0]["source_payload_json"]
+    with pytest.raises(NotImplementedError, match="not yet verified"):
+        normalize_corporate_action_source_rows(
+            "tqcenter", [{"security_code": "600000.SH", "source_payload": {"Date": "2025-06-10"}}],
+            collected_at=NOW, start_date=date(2025, 1, 1), end_date=date(2025, 12, 31),
+        )
