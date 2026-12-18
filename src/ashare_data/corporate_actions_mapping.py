@@ -787,6 +787,7 @@ def load_previous_closes_from_parquet(
     """Load each action's immediately preceding trading close from stock_daily Parquet."""
     import duckdb
     import pyarrow as pa
+    from pathlib import Path
 
     root = Path(data_root) / "normalized" / "market" / "stock_daily"
     files = sorted(root.rglob("*.parquet")) if root.exists() else []
