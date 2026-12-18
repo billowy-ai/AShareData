@@ -824,7 +824,7 @@ See [industry data guide](industry-data.md). This is a code foundation milestone
 本阶段离线 CI 通过前不得标记 D1.7 完成。自动 CI 仅在本批代码与文档集中完成后更新一次 `.github/ci/batch-ready`。
 
 
-## D1.8 概念板块数据模型与 PIT（开发中）
+## D1.8 概念板块数据模型与 PIT（离线开发完成；真实数据验收待执行）
 
 - 新增独立 `concept_master`、`concept_member_snapshots`、`concept_members` 和 `concept_membership_observations` Schema；概念 taxonomy/version 与行业分类完全隔离。
 - 新增概念主数据和成员快照归一化、沪深北证券代码规范化、来源明确有效区间、快照观测区间归并和 PIT knowledge cutoff 查询。
@@ -842,3 +842,12 @@ See [industry data guide](industry-data.md). This is a code foundation milestone
 - 新增 `scripts/collect_concept_master.py` 与 `scripts/collect_concept_members.py`，分别接入概念主数据和成分快照的 RAW JSONL → NORMALIZED Parquet → Manifest → DuckDB Catalog。
 - 新增概念归一化、快照差异、有效区间、PIT、AKShare 参数契约和 Arrow Schema 测试。
 - 离线 CI 尚待本批次集中验收；RT-087–RT-090 真实数据状态均未通过。
+
+
+### D1.8 集中回归验收结果（2026-12-19）
+
+- 批次 CI：[Run #10](https://github.com/billowy-ai/AShareData/actions/runs/50349234428) **success**。
+- Python 3.12 `compileall src scripts` 通过。
+- 完整测试套件：**320 passed，0 failed，3 warnings**。
+- 真实数据 Smoke 按默认策略跳过；未访问 AKShare/BaoStock 实时接口，未启动 TQCenter Windows 客户端，未执行全市场或全历史采集。
+- 本次 CI 仅证明 D1.8 离线代码、Schema、质量规则、采集入口和回归测试通过。RT-087–RT-090 仍为未验证，必须在有界真实接口测试及历史证据覆盖后再更新。
