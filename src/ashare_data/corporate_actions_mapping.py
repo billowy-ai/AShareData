@@ -583,6 +583,147 @@ def _load_latest_normalized_snapshot(catalog: Any, data_root: Path) -> tuple[lis
     return rows, latest["manifest_id"]
 
 
+
+def _load_latest_normalized_snapshot(catalog: Any, data_root: Any) -> tuple[list[dict[str, Any]], str | None]:
+    """Read the latest canonical snapshot only; prior manifests are history."""
+    from pathlib import Path
+    import pyarrow.parquet as pq
+
+    manifests = catalog.list_manifests("corporate_actions")
+    if not manifests:
+        return [], None
+    latest = manifests[0]
+    rows: list[dict[str, Any]] = []
+    for item in catalog.list_files(latest["manifest_id"]):
+        relative = Path(item["file_path"])
+        if relative.suffix.lower() == ".parquet":
+            path = Path(data_root) / relative
+            if not path.is_file():
+                raise FileNotFoundError(f"catalogued Parquet file is missing: {path}")
+            rows.extend(pq.read_table(path).to_pylist())
+    return rows, latest["manifest_id"]
+
+
+def publish_reconciled_corporate_action_batch(
+    source_records: Mapping[str, list[Mapping[str, Any]]], *,
+    collected_at: datetime, start_date: date, end_date: date,
+    run_id: str, data_root: str, manifest_root: str, catalog: Any,
+    schema_registry_path: str, quality_rules_path: str, code_version: str,
+    dataset_version: str = "1.0.0",
+    source_priority: Mapping[str, int] | None = None,
+    max_rows: int | None = None,
+) -> dict[str, Any]:
+    """Persist provider evidence separately and publish one canonical snapshot."""
+    from pathlib import Path
+    from .dataset_pipeline import build_dataset_table, publish_dataset
+    from .quality.validator import QualityValidator
+
+    if not run_id or any(ch in run_id for ch in ("/", "\\", "..")):
+        raise ValueError("run_id must be a safe non-empty identifier")
+    nonempty = {key: list(rows) for key, rows in source_records.items() if rows}
+    if not nonempty:
+        raise ValueError("source_records must contain at least one provider row")
+    registry = Path(schema_registry_path)
+    validator = QualityValidator(registry, quality_rules_path)
+    root = Path(data_root)
+    raw_manifests, raw_results = [], {}
+    for source in sorted(nonempty):
+        records = nonempty[source]
+        raw_run_id = f"{run_id}-{source}-raw"
+        raw_rows = prepare_corporate_actions_raw_rows(
+            source, records, collected_at=collected_at, batch_id=run_id
+        )
+        raw_table, raw_report = build_dataset_table(
+            raw_rows, dataset_name="corporate_actions_raw",
+            registry_path=registry, validator=validator, run_id=raw_run_id,
+            max_rows=max_rows,
+        )
+        raw_manifest, raw_path = publish_dataset(
+            raw_table, dataset_name="corporate_actions_raw",
+            path=root / "raw" / "corporate_actions_raw" / f"{run_id}-{source}.parquet",
+            data_root=root, manifest_root=manifest_root, catalog=catalog,
+            source_id=source, run_id=raw_run_id, dataset_version=dataset_version,
+            schema_registry_path=registry, code_version=code_version,
+            quality_report=raw_report,
+            parameters={"source_mapping_status": "raw_preserved", "source": source},
+        )
+        raw_manifests.append(raw_manifest)
+        raw_results[source] = {"manifest": raw_manifest, "path": raw_path,
+                               "row_count": len(records)}
+
+    if source_priority is None:
+        from .metadata.source_registry import load_source_registry
+        source_registry_path = registry.parent.parent / "sources" / "registry.yaml"
+        if source_registry_path.is_file():
+            source_registry = load_source_registry(source_registry_path)
+            source_priority = {item["source_id"]: item["priority"]
+                               for item in source_registry["sources"]}
+    reconciled = normalize_reconciled_corporate_action_sources(
+        nonempty, collected_at=collected_at, start_date=start_date,
+        end_date=end_date, source_priority=source_priority,
+    )
+    previous_rows, previous_manifest_id = _load_latest_normalized_snapshot(catalog, root)
+    snapshot = {row["action_id"]: row for row in previous_rows}
+    changed_count = 0
+    for incoming in reconciled["canonical_records"]:
+        prior = snapshot.get(incoming["action_id"])
+        if prior is None or prior.get("revision_id") != incoming.get("revision_id"):
+            changed_count += 1
+        if prior is not None:
+            # A missing value in a later source response cannot erase known facts.
+            incoming = {**prior, **{k: v for k, v in incoming.items() if v is not None}}
+        snapshot[incoming["action_id"]] = incoming
+    canonical_rows = list(snapshot.values())
+    unchanged_count = len(reconciled["canonical_records"]) - changed_count
+    normalized_manifest = normalized_path = None
+    if canonical_rows and (changed_count or previous_manifest_id is None):
+        normalized_run_id = f"{run_id}-normalized"
+        table, report = build_dataset_table(
+            canonical_rows, dataset_name="corporate_actions",
+            registry_path=registry, validator=validator, run_id=normalized_run_id,
+            max_rows=max_rows,
+        )
+        dates = [row["ex_date"] for row in canonical_rows if row.get("ex_date")]
+        parents = [item.manifest_id for item in raw_manifests]
+        if previous_manifest_id:
+            parents.append(previous_manifest_id)
+        normalized_manifest, normalized_path = publish_dataset(
+            table, dataset_name="corporate_actions",
+            path=root / "normalized" / "corporate_actions" / f"{run_id}.parquet",
+            data_root=root, manifest_root=manifest_root, catalog=catalog,
+            source_id=None, run_id=normalized_run_id,
+            dataset_version=dataset_version, schema_registry_path=registry,
+            code_version=code_version, quality_report=report,
+            parent_manifest_ids=tuple(parents),
+            min_date=min(dates) if dates else None,
+            max_date=max(dates) if dates else None,
+            parameters={
+                "publication_mode": "multi_source_single_fact_snapshot",
+                "source_count": len(nonempty),
+                "source_observation_count": reconciled["source_observation_count"],
+                "canonical_event_count": len(reconciled["canonical_records"]),
+                "snapshot_row_count": len(canonical_rows),
+                "changed_event_count": changed_count,
+                "unchanged_event_count": unchanged_count,
+                "conflict_count": len(reconciled["conflicts"]),
+                "unmatched_observations": reconciled["unmatched_observations"],
+                "mapping_version": CORPORATE_ACTION_MAPPING_VERSION,
+            },
+        )
+    return {
+        "status": "canonical_published" if normalized_manifest else "raw_and_reconciliation_only",
+        "raw": raw_results, "raw_manifests": raw_manifests,
+        "normalized_manifest": normalized_manifest,
+        "normalized_manifest_path": normalized_path,
+        "source_observation_count": reconciled["source_observation_count"],
+        "canonical_event_count": len(reconciled["canonical_records"]),
+        "published_event_count": len(reconciled["canonical_records"]),
+        "unchanged_event_count": unchanged_count,
+        "conflicts": reconciled["conflicts"],
+        "unmatched_observations": reconciled["unmatched_observations"],
+    }
+
+
 def publish_corporate_action_batch(
     source: str,
     records: list[Mapping[str, Any]],
