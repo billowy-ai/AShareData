@@ -1,4 +1,4 @@
-batch_id: 2026-12-19-d1.7-industry-membership-pit-final
+batch_id: 2026-12-19-d1.7-industry-membership-pit-final2
 branch: future
 scope:
   - industry member snapshot and effective-interval normalized schemas
@@ -8,5 +8,5 @@ scope:
   - snapshot observation intervals kept separate from business-effective intervals
   - PIT query with knowledge cutoff and overlapping-interval conflict rejection
   - schema, quality, regression tests and D1.7 documentation
-  - fix collector base/security normalizer imports found in initial batch run
-summary: "Final consolidated offline D1.7 membership implementation batch. Includes the import fix from initial CI feedback. No live provider requests, no Windows TQCenter access, no full-market or full-history collection."
+  - corrected collector imports and schema/quality version assertions from prior CI feedback
+summary: "Consolidated final D1.7 offline regression batch after fixing import and stale version assertions. No live provider requests, no Windows TQCenter access, no full-market or full-history collection."
