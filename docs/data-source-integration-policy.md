@@ -44,3 +44,4 @@ All entry points, including the legacy single-source API, must route through the
 ## Local production entry point
 
 Run `python scripts/collect_corporate_actions.py` with an explicit security list and date window. By default it collects AKShare and BaoStock observations together before reconciliation. On Windows, TQCenter can be added by supplying an injected callable with `--tqcenter-callable module.path:attribute`; the script never starts the desktop client itself. The command writes RAW Parquet, the current canonical NORMALIZED snapshot, conflict quarantine Parquet, manifests, quality reports and the DuckDB catalog beneath the selected local paths. It does not impose a CI-sized security or row cap; callers should batch large universes deliberately.
+- 复权因子发布只能从当前 canonical corporate_actions 快照读取事件；前收盘价必须来自除权日前最近交易日的 stock_daily 数据，不能使用自然日前一日或猜测值。若本地行情 Parquet 缺失对应前收，因子发布失败并报告缺失证券/日期。

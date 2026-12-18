@@ -894,3 +894,20 @@ def test_adjustment_factor_publisher_consumes_only_latest_canonical_snapshot(tmp
             canonical["normalized_manifest"].manifest_id
         ]
 
+def test_load_previous_closes_from_parquet_uses_prior_trading_session(tmp_path):
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+    from ashare_data.corporate_actions_mapping import load_previous_closes_from_parquet
+
+    root = tmp_path / "normalized" / "market" / "stock_daily" / "year=2025"
+    root.mkdir(parents=True)
+    pq.write_table(pa.Table.from_pylist([
+        {"security_code": "600000.SH", "trade_date": date(2025, 6, 6), "close": 9.8},
+        {"security_code": "600000.SH", "trade_date": date(2025, 6, 9), "close": 10.2},
+        {"security_code": "600000.SH", "trade_date": date(2025, 6, 10), "close": 9.95},
+    ]), root / "part.parquet")
+    closes = load_previous_closes_from_parquet(tmp_path, [{
+        "security_code": "600000.SH", "ex_date": date(2025, 6, 10),
+    }])
+    assert closes == {("600000.SH", date(2025, 6, 10)): Decimal("10.2")}
+

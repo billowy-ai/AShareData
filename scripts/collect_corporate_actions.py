@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from ashare_data.corporate_actions_pipeline import CorporateActionReconciliationPipeline
+from ashare_data.corporate_actions_mapping import publish_corporate_action_adjustment_factors
 from ashare_data.metadata import MetadataCatalog
 from ashare_data.metadata.source_registry import load_source_registry
 
@@ -47,6 +48,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--data-root", type=Path, default=ROOT / "data")
     parser.add_argument("--manifest-root", type=Path, default=ROOT / "metadata" / "manifests")
     parser.add_argument("--catalog-path", type=Path, default=ROOT / "metadata" / "catalog.duckdb")
+    parser.add_argument("--publish-adjustment-factors", action="store_true", help="Publish factors using previous closes from local stock_daily Parquet")
+    parser.add_argument("--factor-calculation-version", default="1.0.0")
     parser.add_argument("--run-id")
     parser.add_argument("--code-version", default=os.environ.get("GITHUB_SHA", "local"))
     return parser.parse_args()
@@ -54,7 +57,7 @@ def parse_args() -> argparse.Namespace:
 
 def main() -> int:
     args = parse_args()
-    codes = tuple(item.strip().upper() for item in args.security_codes.split(",") if item.strip())
+    codes = tuple(dict.fromkeys(item.strip().upper() for item in args.security_codes.split(",") if item.strip()))
     if not codes or any(not _CODE.fullmatch(code) for code in codes):
         raise SystemExit("--security-codes must contain canonical NNNNNN.SH/SZ/BJ codes")
     start_date, end_date = date.fromisoformat(args.start_date), date.fromisoformat(args.end_date)
@@ -77,11 +80,12 @@ def main() -> int:
         tq_get_divid_factors=tq_callable,
     )
     selected_adapters = {source: adapters[source] for source in requested_sources}
-    run_id = args.run_id or datetime.now(timezone.utc).strftime("corporate-actions-%Y%m%dT%H%M%SZ")
+    run_id = args.run_id or datetime.now(timezone.utc).strftime("corporate-actions-%Y%m%dT%H%M%S%fZ")
     pipeline = CorporateActionReconciliationPipeline(source_priority=priorities)
 
     args.data_root.mkdir(parents=True, exist_ok=True)
     args.manifest_root.mkdir(parents=True, exist_ok=True)
+    factor_result = None
     with MetadataCatalog(args.catalog_path) as catalog:
         catalog.register_source_registry(source_registry)
         result = pipeline.collect_and_publish(
@@ -97,6 +101,16 @@ def main() -> int:
                 "code_version": args.code_version,
             },
         )
+        if args.publish_adjustment_factors:
+            factor_result = publish_corporate_action_adjustment_factors(
+                None, collected_at=datetime.now(timezone.utc),
+                run_id=f"{run_id}-factors", data_root=str(args.data_root),
+                manifest_root=str(args.manifest_root), catalog=catalog,
+                schema_registry_path=str(ROOT / "configs" / "schemas" / "registry.yaml"),
+                quality_rules_path=str(ROOT / "configs" / "quality" / "rules.yaml"),
+                code_version=args.code_version,
+                calculation_version=args.factor_calculation_version,
+            )
 
     summary = {
         "status": result["status"],
@@ -112,6 +126,9 @@ def main() -> int:
         ],
         "normalized_manifest_id": getattr(result.get("normalized_manifest"), "manifest_id", None),
         "quarantine_manifest_id": getattr(result.get("quarantine_manifest"), "manifest_id", None),
+        "adjustment_factor_status": factor_result.get("status") if factor_result else None,
+        "adjustment_factor_count": factor_result.get("factor_count", 0) if factor_result else 0,
+        "adjustment_factor_manifest_id": getattr(factor_result.get("manifest"), "manifest_id", None) if factor_result else None,
     }
     print(json.dumps(summary, ensure_ascii=False, indent=2, default=str))
     return 0 if result["status"] in {"canonical_published", "raw_and_reconciliation_only", "no_source_rows"} else 2

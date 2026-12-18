@@ -51,6 +51,12 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt
           python -m pip install -r requirements-dev.txt
+      - name: Validate local collection CLI
+        env:
+          PYTHONPATH: src
+        run: |
+          python -m py_compile scripts/collect_corporate_actions.py
+          python scripts/collect_corporate_actions.py --help
       - name: Run focused corporate action tests
         env:
           PYTHONPATH: src

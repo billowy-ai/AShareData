@@ -781,8 +781,54 @@ def publish_reconciled_corporate_action_batch(
 
 
 
+def load_previous_closes_from_parquet(
+    data_root: str | Path, actions: list[Mapping[str, Any]],
+) -> dict[tuple[str, date], Decimal]:
+    """Load each action's immediately preceding trading close from stock_daily Parquet."""
+    import duckdb
+    import pyarrow as pa
+
+    root = Path(data_root) / "normalized" / "market" / "stock_daily"
+    files = sorted(root.rglob("*.parquet")) if root.exists() else []
+    if not files:
+        raise FileNotFoundError(f"no stock_daily Parquet files found under {root}")
+    requested = sorted({
+        (str(row["security_code"]), optional_date(row["ex_date"]))
+        for row in actions if row.get("ex_date") is not None
+    })
+    if not requested:
+        return {}
+    requested_table = pa.Table.from_pylist([
+        {"security_code": code, "ex_date": ex_date}
+        for code, ex_date in requested
+    ])
+    connection = duckdb.connect(":memory:")
+    try:
+        connection.register("requested_actions", requested_table)
+        rows = connection.execute(
+            """
+            SELECT requested.security_code, requested.ex_date, prior.close
+            FROM requested_actions AS requested
+            LEFT JOIN LATERAL (
+                SELECT bars.close
+                FROM read_parquet(?, union_by_name = true) AS bars
+                WHERE bars.security_code = requested.security_code
+                  AND bars.trade_date < requested.ex_date
+                ORDER BY bars.trade_date DESC
+                LIMIT 1
+            ) AS prior ON TRUE
+            """,
+            [[str(path) for path in files]],
+        ).fetchall()
+    finally:
+        connection.close()
+    missing = [(code, ex_date) for code, ex_date, close in rows if close is None]
+    if missing:
+        raise ValueError(f"previous trading close missing for corporate actions: {missing[:10]}")
+    return {(code, ex_date): Decimal(str(close)) for code, ex_date, close in rows}
+
 def publish_corporate_action_adjustment_factors(
-    previous_closes: Mapping[tuple[str, date], Any], *,
+    previous_closes: Mapping[tuple[str, date], Any] | None = None, *,
     collected_at: datetime, run_id: str, data_root: str,
     manifest_root: str, catalog: Any, schema_registry_path: str,
     quality_rules_path: str, code_version: str,
@@ -811,6 +857,8 @@ def publish_corporate_action_adjustment_factors(
     if not effective_rows:
         return {"status": "no_effective_actions", "factor_count": 0,
                 "parent_manifest_id": parent_manifest_id, "manifest": None}
+    if previous_closes is None:
+        previous_closes = load_previous_closes_from_parquet(root, effective_rows)
     factors = calculate_adjustment_factors(
         effective_rows, previous_closes=previous_closes,
         calculation_version=calculation_version,
