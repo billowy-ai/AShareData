@@ -32,3 +32,25 @@ PYTHONPATH=src python scripts/analyze_data_health.py \
 - `--reliability-window-days 30`：来源运行成功率的滚动统计窗口。
 - `--weights-json '{"completeness":1,"accuracy":1,"timeliness":1,"consistency":1,"reliability":1,"lineage":1}'`：可覆盖六维权重。
 - 来源运行历史仅统计 CollectionEngine 已自动登记的尝试；幂等复用不进入成功率分母。
+
+
+## 覆盖率、多源准确性与 PIT 专项证据
+
+健康度 Catalog 提供显式证据登记 API：
+
+- `register_health_coverage_target`：登记数据集/范围的预期分母（证券数、交易日数或证券-交易日组合数由调用方明确定义）。
+- `record_health_coverage`：登记已覆盖数量和测量证据。健康度只使用最近且不晚于报告时点的观测；没有分母或观测时保持 unknown。覆盖率 >=99% 为 pass，95%–99% 为 warning，低于 95% 为 fail。
+- `record_health_comparison`：登记两数据源在同一范围内的样本量和差异量。样本少于 10 只标 warning；差异率 >5% 为 fail，>1% 为 warning。比较类型可用 `price_bar`、`index_bar`、`industry_membership`、`concept_membership` 等。
+- `record_health_pit_finding`：持久化 PIT 审计结果。error/critical 且发现数大于 0 会阻断对应数据集健康状态；没有 PIT 审计记录仍为 unknown。
+
+### PIT 审计工具
+
+`audit_pit_records(records, as_of_date, knowledge_cutoff)` 对调用方提供的有界记录检查：
+- 缺失 `available_at`；
+- `available_at` 晚于 knowledge cutoff 的未来信息；
+- effective query 中混入 `snapshot_only`；
+- 无效/倒置的 `valid_from` / `valid_to` 区间。
+
+CLI 可通过 `--pit-audit-json` 和 `--pit-dataset` 导入一份受控 JSON 审计样本。输入包含 `as_of_date`、带时区的 `knowledge_cutoff` 和 `records`。不自动读取/扫描全量 Parquet，也不自动调用数据源。
+
+行业/概念成分差异通过 comparison_type 分别登记；必须保持 taxonomy、taxonomy_version、source、snapshot_date 和有效期语义，不得把 snapshot-only 观测当作业务有效期。
