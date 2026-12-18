@@ -154,3 +154,16 @@ D2 报告 Schema 升级为 `1.2.0`，包含：
 - 已导入的真实测试证据引用和层级结果。
 
 固定 `as_of`、Catalog 内容和台账内容时，报告必须可重复生成。RT 台账没有通过的项目不会因 Catalog 里存在证据记录而自动变为通过；没有 Catalog 观测或可信分母的覆盖率仍为 unknown。报告生成不扫描 Parquet payload，也不发起外部请求。
+
+
+## D2.6 最终离线回归验收
+
+- 批次 CI：[Run #23](https://github.com/billowy-ai/AShareData/actions/runs/50358304759) 成功。
+- Python 3.12 `compileall` 通过。
+- **364 passed、0 failed、3 warnings**。
+- Live Smoke 按策略跳过；本轮没有请求 BaoStock、AKShare 或 TQCenter 真实数据接口。
+- 没有扫描 Parquet 全量数据，没有执行全市场或全历史采集。
+- RT-001～RT-114 的真实验收状态未被本轮离线 CI 或证据工具自动升级。
+- 最终报告 Schema：`1.2.0`。
+
+D2 完成的是“真实数据验收证据接入、组织和健康度呈现能力”，不代表 114 项真实数据验收已经完成。真实接口、字段正确性、历史覆盖和业务一致性仍按 RT 台账分批有界验证。
