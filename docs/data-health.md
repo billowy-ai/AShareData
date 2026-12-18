@@ -109,7 +109,7 @@ CollectionEngine 的每次执行记录继续写入 DuckDB `collection_attempts`�
 - success / failed / reused 分开统计；reused 幂等命中不计入成功率分母。
 - 成功运行记录真实发生的重试次数；达到重试上限后失败记录重试次数。
 - Catalog 同时提供来源级和数据集级滚动运行统计，包括成功/失败/复用次数、重试次数、耗时累计和最近成功/失败时间。
-- Data Health 报告新增 `collection_runs`，逐数据集暴露运行统计；来源摘要增加 retry_count。
+- Data Health 报告新增 `collection_runs`，逐数据集暴露运行统计；新增有界 `collection_attempts` 明细，包含 run_id、source_id、dataset_name、status、retry_count、row_count、duration_ms、Manifest ID 和数据日期边界。明细默认最多 500 条（Catalog API 上限 5000），并刻意排除原始错误消息，避免健康报告传播可能含敏感内容的异常文本；来源摘要增加 retry_count。
 - 旧 Catalog 通过 `ALTER TABLE ... ADD COLUMN IF NOT EXISTS` 兼容迁移，旧记录的 retry_count 默认为 0（代表历史上未记录，不代表历史上没有发生重试）。
 
 该证据只覆盖 CollectionEngine 登记的运行；绕过 CollectionEngine 的脚本或手工采集不会自动出现在运行统计中。
