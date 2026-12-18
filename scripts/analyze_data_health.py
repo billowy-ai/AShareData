@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import json
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 from ashare_data.metadata import MetadataCatalog
@@ -26,10 +27,10 @@ def main() -> int:
                 parser.error("--pit-dataset is required with --pit-audit-json")
             payload = json.loads(Path(args.pit_audit_json).read_text(encoding="utf-8"))
             audit = audit_pit_records(
-                payload["records"], as_of_date=__import__("datetime").date.fromisoformat(payload["as_of_date"]),
-                knowledge_cutoff=__import__("datetime").datetime.fromisoformat(payload["knowledge_cutoff"]),
+                payload["records"], as_of_date=date.fromisoformat(payload["as_of_date"]),
+                knowledge_cutoff=datetime.fromisoformat(payload["knowledge_cutoff"]),
             )
-            checked_at = __import__("datetime").datetime.now(__import__("datetime").timezone.utc)
+            checked_at = datetime.now(timezone.utc)
             for finding in audit["findings"]:
                 catalog.record_health_pit_finding(
                     dataset_name=args.pit_dataset, finding_type=finding["finding_type"],
