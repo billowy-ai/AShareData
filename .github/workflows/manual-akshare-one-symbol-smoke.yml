@@ -1,0 +1,37 @@
+name: Manual AKShare one-symbol smoke test
+
+on:
+  workflow_dispatch:
+    inputs:
+      security_code:
+        description: "Exactly one A-share code with exchange suffix (for example 600000.SH)"
+        required: true
+        default: "600000.SH"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: akshare-one-symbol-smoke-${{ inputs.security_code }}
+  cancel-in-progress: false
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - name: Install runtime dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Fetch one symbol and validate the full pipeline
+        env:
+          PYTHONPATH: src
+        run: >-
+          python scripts/smoke_akshare_security_master.py
+          --security-code "${{ inputs.security_code }}"
