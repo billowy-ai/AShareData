@@ -1,4 +1,4 @@
-batch_id: 2026-12-19-d1.8-concept-membership-regression2
+batch_id: 2026-12-19-d1.8-concept-membership-regression3
 branch: future
 scope:
   - independent concept taxonomy and versioned concept master schema
@@ -10,5 +10,5 @@ scope:
   - AKShare current-only snapshots cannot be backdated
   - local RAW JSONL to NORMALIZED Parquet, Manifest and DuckDB pipelines for concept master and members
   - concept Arrow schema, quality rules, unit tests, source registry and RT documentation
-  - corrected schema registry test assertion formatting found in first batch
-summary: "Consolidated D1.8 offline regression after fixing the schema-test syntax issue and completing concept master/member publication paths. No live provider requests, no Windows TQCenter access, no full-market or full-history collection. Real-data acceptance remains open under RT-087 through RT-090."
+  - corrected schema syntax and daily-bar lineage schema-version assertions
+summary: "Consolidated D1.8 offline regression after fixing the schema-test formatting and legacy manifest version expectation. No live provider requests, no Windows TQCenter access, no full-market or full-history collection. Real-data acceptance remains open under RT-087 through RT-090."
