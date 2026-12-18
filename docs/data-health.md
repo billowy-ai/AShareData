@@ -210,3 +210,20 @@ PYTHONPATH=src python scripts/import_real_data_validation_evidence.py \
 - Live Smoke 按策略 skipped；没有调用真实 BaoStock/AKShare 接口。
 - 首批执行器的单元测试覆盖 RT 映射、10 日范围、单证券约束、RAW/NORMALIZED 保存、失败证据保留，以及与 D2 evidence importer 的兼容性。
 - D3.1 仅表示离线执行器通过，不代表 RT-007/008/017/018 的真实数据验收已通过。
+
+
+### D3.2 指数日线 Smoke 扩展（离线实现，待 CI）
+
+在首批日历/股票日线基础上，Smoke 白名单增加：
+- RT-032：BaoStock 指数日线，单指数、最多 10 个日历日，未复权。
+- RT-033：AKShare Eastmoney 指数日线，单指数、最多 10 个日历日，使用当前 `index_zh_hist_em`（旧版接口兼容仍由 adapter 处理）。
+
+调用示例：
+
+```bash
+PYTHONPATH=src python scripts/run_real_data_smoke.py \
+  --test-id RT-032 --index-code 000001.SH \
+  --start-date 2026-12-01 --end-date 2026-12-10 --max-rows 10
+```
+
+这两项只扩展离线执行器和 mock 测试覆盖；真实数据 Smoke 仍需人工运行，L2-L4 不自动通过。
