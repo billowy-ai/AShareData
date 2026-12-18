@@ -68,6 +68,7 @@ def register_coverage_evidence(
     from datetime import date
 
     target_ids: dict[tuple[str, str], str] = {}
+    expected_counts: dict[tuple[str, str], int] = {}
     for target in payload.get("targets", []):
         dataset = target.get("dataset_name")
         if dataset not in benchmarks:
@@ -93,6 +94,7 @@ def register_coverage_evidence(
             denominator_evidence={**evidence, "measured_at": measured_at.isoformat()},
         )
         target_ids[(dataset, scope_key)] = target_id
+        expected_counts[(dataset, scope_key)] = target["expected_count"]
 
     observation_count = 0
     for observation in payload.get("observations", []):
@@ -109,9 +111,14 @@ def register_coverage_evidence(
             for key in ("reference", "method")
         ):
             raise ValueError(f"{dataset}/{scope_key} requires observation reference and method")
+        observed_count = observation.get("observed_count")
+        if isinstance(observed_count, bool) or not isinstance(observed_count, int) or observed_count < 0:
+            raise ValueError("observed_count must be a non-negative integer")
+        if observed_count > expected_counts[(dataset, scope_key)]:
+            raise ValueError(f"observed_count exceeds expected_count for {dataset}/{scope_key}")
         measured_at = _timestamp(observation.get("measured_at"), "observation.measured_at")
         catalog.record_health_coverage(
-            target_id=target_id, observed_count=observation.get("observed_count"),
+            target_id=target_id, observed_count=observed_count,
             measured_at=measured_at, evidence={**evidence, "scope_key": scope_key},
         )
         observation_count += 1
