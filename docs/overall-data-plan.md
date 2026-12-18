@@ -671,3 +671,10 @@ AShareData 是数据资产和生产层；AShare 通过稳定的 Python API 消�
 - DERIVED 质量状态在 mismatch 或 coverage_gap 时均为 failed；脚本也会以非零退出码提示需要人工审查。
 - 同步修复股票日线对账 DERIVED Manifest 的质量状态判定：coverage_gap 不能再被错误登记为 passed。
 - 新增对账离线测试，覆盖匹配、缺口、冲突叠加缺口、重复记录和单源状态。
+
+
+### B1.7 指数日线有界真实样本验证入口（2026-12-18）
+
+- 新增 `scripts/smoke_index_daily.py`：仅支持一个指数、最多 10 个自然日，执行 BaoStock 指数日线读取、Schema/质量检查、临时 Parquet、Manifest 与 DuckDB Catalog 发布验证。
+- 专项 CI 增加上证综指 `000001.SH` 有界样本验证；不将样本写入仓库，也不执行全量指数采集。
+- AKShare 指数在线验证暂不自动触发，需在确认接口字段和成交量口径后手动执行；TQCenter 仍需 Windows 本地客户端验证。
