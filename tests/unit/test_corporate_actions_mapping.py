@@ -1098,6 +1098,13 @@ def test_adjustment_factor_publisher_rejects_missing_previous_close_without_publ
             schema_registry_path=str(root / "configs/schemas/registry.yaml"),
             quality_rules_path=str(root / "configs/quality/rules.yaml"), code_version="test",
         )
+        import pyarrow as pa
+        import pyarrow.parquet as pq
+        unrelated_daily = tmp_path / "data/normalized/market/stock_daily/year=2025"
+        unrelated_daily.mkdir(parents=True)
+        pq.write_table(pa.Table.from_pylist([
+            {"security_code": "000001.SZ", "trade_date": date(2025, 6, 9), "close": 12.3},
+        ]), unrelated_daily / "part.parquet")
         with pytest.raises(ValueError, match="previous trading close missing"):
             publish_corporate_action_adjustment_factors(
                 None, collected_at=NOW, run_id="factor-no-close",
