@@ -253,6 +253,15 @@ def analyze_data_health(
             "data_range": {"min_date": _iso(item.get("min_date")), "max_date": _iso(max_date)},
         })
 
+    validation_evidence_rows = (catalog.real_data_validation_evidence()
+                               if hasattr(catalog, "real_data_validation_evidence") else [])
+    validation_evidence_records = [{
+        **entry, "tested_at": _iso(entry["tested_at"]),
+        "scope": json.loads(entry["scope_json"]),
+        "levels": json.loads(entry["levels_json"]),
+        "evidence": json.loads(entry["evidence_json"]),
+        "issues": json.loads(entry["issues_json"]),
+    } for entry in validation_evidence_rows]
     assessed_datasets = [item for item in dataset_reports if item["score"] is not None]
     total = len(dataset_reports)
     critical_findings = []
@@ -266,9 +275,9 @@ def analyze_data_health(
     assessed_dimension_count = sum(item["assessed_dimensions"] for item in dataset_reports)
     possible_dimension_count = total * len(DIMENSIONS)
     return {
-        "report_schema_version": "1.1.0",
+        "report_schema_version": "1.2.0",
         "generated_at": now.isoformat(),
-        "assessment_scope": "metadata_catalog_only",
+        "assessment_scope": "metadata_catalog_plus_real_data_validation_ledger",
         "status": "not_assessed" if not total or not assessed_datasets else
                   "fail" if any(item["status"] == "fail" for item in dataset_reports) else
                   "warning" if any(item["status"] == "warning" for item in dataset_reports) else
@@ -332,22 +341,14 @@ def analyze_data_health(
                                 for attempt in inventory.get("collection_attempts", [])],
         "real_data_validation": ({**validation_ledger,
                                   "status": "ledger_imported_not_independently_verified",
-                                  "evidence_count": len(catalog.real_data_validation_evidence())
-                                  if hasattr(catalog, "real_data_validation_evidence") else 0,
-                                  "evidence_records": [{
-                                      **entry, "tested_at": _iso(entry["tested_at"]),
-                                      "scope": json.loads(entry["scope_json"]),
-                                      "levels": json.loads(entry["levels_json"]),
-                                      "evidence": json.loads(entry["evidence_json"]),
-                                      "issues": json.loads(entry["issues_json"]),
-                                  } for entry in (catalog.real_data_validation_evidence()
-                                                  if hasattr(catalog, "real_data_validation_evidence") else [])],
+                                  "evidence_count": len(validation_evidence_records),
+                                  "evidence_records": validation_evidence_records,
                                   "note": "RT statuses are copied from the authoritative ledger; evidence links do not upgrade them automatically."
                                   } if validation_ledger is not None else {
                                       "ledger": "docs/real-data-validation-plan.md",
                                       "status": "not_loaded",
-                                      "evidence_count": len(catalog.real_data_validation_evidence())
-                                      if hasattr(catalog, "real_data_validation_evidence") else 0,
+                                      "evidence_count": len(validation_evidence_records),
+                                      "evidence_records": validation_evidence_records,
                                       "note": "No RT item is upgraded by this report."
                                   }),
     }
