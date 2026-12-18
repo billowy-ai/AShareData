@@ -412,3 +412,33 @@ def test_daily_bars_reconciliation_cli_exits_nonzero_on_conflicts(tmp_path, monk
     with pytest.raises(SystemExit, match="found conflicts"):
         main()
     assert output.exists()
+
+
+
+def test_daily_bars_reconciliation_rejects_non_date_and_datetime_keys():
+    from datetime import date, datetime
+    from ashare_data.market_data_reconciliation import reconcile_stock_daily_sources
+
+    base = {
+        "security_code": "600000.SH",
+        "open": 10, "high": 11, "low": 9, "close": 10.5,
+        "volume": 100, "turnover": 1000,
+    }
+    for invalid_day in ("2026-12-14", datetime(2026, 12, 14)):
+        with pytest.raises(ValueError, match="date trade_date"):
+            reconcile_stock_daily_sources({
+                "baostock": [dict(base, trade_date=invalid_day)]
+            })
+
+
+def test_daily_bars_reconciliation_rejects_noncanonical_security_codes():
+    from datetime import date
+    from ashare_data.market_data_reconciliation import reconcile_stock_daily_sources
+
+    row = {
+        "security_code": "600000.sh", "trade_date": date(2026, 12, 14),
+        "open": 10, "high": 11, "low": 9, "close": 10.5,
+        "volume": 100, "turnover": 1000,
+    }
+    with pytest.raises(ValueError, match="canonical security"):
+        reconcile_stock_daily_sources({"baostock": [row]})

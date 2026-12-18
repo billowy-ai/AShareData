@@ -6,8 +6,11 @@ winning provider or overwrite source observations.
 from __future__ import annotations
 
 from collections import defaultdict
+from datetime import date
 from decimal import Decimal, InvalidOperation
 from typing import Iterable, Mapping, Any
+
+from .security_master import security_code
 
 _COMPARE_FIELDS = ("open", "high", "low", "close", "volume", "turnover")
 
@@ -44,8 +47,13 @@ def reconcile_stock_daily_sources(
             if not isinstance(row, Mapping):
                 raise TypeError("normalized daily-bar rows must be mappings")
             code, day = row.get("security_code"), row.get("trade_date")
-            if not isinstance(code, str) or not code or day is None:
-                raise ValueError("daily-bar reconciliation requires security_code and trade_date")
+            if not isinstance(code, str) or not code or type(day) is not date:
+                raise ValueError("daily-bar reconciliation requires a canonical security_code and date trade_date")
+            if "." not in code:
+                raise ValueError("daily-bar reconciliation requires exchange-suffixed security codes")
+            base, exchange = code.rsplit(".", 1)
+            if security_code(base, exchange) != code:
+                raise ValueError("daily-bar reconciliation requires canonical security codes")
             row_source = row.get("source")
             if row_source is not None and row_source != source_id:
                 raise ValueError("row source does not match source_rows key")

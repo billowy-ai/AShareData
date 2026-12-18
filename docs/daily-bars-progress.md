@@ -47,3 +47,10 @@ python scripts/reconcile_daily_bars.py \
 截至本次记录，56 项核心测试在 Run [50295927325](https://github.com/billowy-ai/AShareData/actions/runs/50295927325) 通过；该运行覆盖数值边界和对账函数测试。新增 CLI 集成测试提交晚于该次运行，尚未取得对应 CI 结果，不计入已通过数量。
 
 以上提交均在 `future`；测试是否通过以对应 GitHub Actions 结果为准。当前对账函数尚未接入本地采集 CLI，因此不能将“对账编排完成”或“真实三源对账通过”标记为完成。
+
+
+## 本轮迭代补强（2026-12-18）
+- [x] 对账主键校验收紧：要求标准交易所后缀证券代码和严格的 `datetime.date`，拒绝字符串日期及 `datetime`，避免混合键类型排序异常。
+- [ ] 本轮新增边界测试等待 GitHub Actions 验证。
+- [ ] 对账结果登记 DERIVED Manifest/Catalog 血缘仍未完成；本轮不将其误报为完成。
+- [ ] 三源同样本 RAW→NORMALIZED→Parquet 集成验收及复权因子联动仍待完成。
