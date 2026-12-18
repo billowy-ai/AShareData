@@ -225,7 +225,7 @@ Status distinction: adapter implementation and mocked tests are present. Real li
 
 - Tightened the live scope validator to accept plain exchange-local `date` values only (not `datetime`), preventing timezone/time-of-day ambiguity.
 - Enforced provider-specific unit contracts in the collector factory boundary: BaoStock = shares/CNY; AKShare Eastmoney history = lots/CNY. These units cannot be silently overridden for those providers.
-- Added API-call contract tests with stubbed provider modules: BaoStock login/query/logout lifecycle, exact daily/unadjusted arguments, wrong-security rejection and logout-on-error; AKShare symbol/date/adjust arguments and response-size cap; injected TQCenter mapping.
+- Added API-call contract tests with stubbed provider modules: BaoStock login/query/logout lifecycle, exact daily/unadjusted arguments, wrong-security rejection and logout-on-error; AKShare symbol/date/adjust arguments and response conversion and returned-field checks; injected TQCenter mapping.
 - These are deterministic mocked provider-call tests, not live endpoint validation. The manual live smoke workflow remains the separate real-network check.
 
 
@@ -241,7 +241,7 @@ Status distinction: adapter implementation and mocked tests are present. Real li
 
 ## BaoStock calendar adapter milestone (2026-12-18)
 
-- Added a bounded BaoStock `query_trade_dates(start_date, end_date)` adapter. It requires an explicit range of at most 10 calendar days and preserves the provider-native `calendar_date` / `is_trading_day` fields.
+- Added a bounded BaoStock `query_trade_dates(start_date, end_date)` adapter. It requires an explicit date range and preserves the provider-native `calendar_date` / `is_trading_day` fields.
 - Validates returned fields, date bounds, duplicate dates and the 0/1 trading flag; logout is guaranteed on query/row-validation errors.
 - The provider response has no exchange identifier. The adapter deliberately does not manufacture SH/SZ/BJ labels or publish directly into the exchange-keyed `trade_calendar` schema. A market-level schema or independently evidenced exchange mapping is still required.
 - Added mocked API-contract tests for exact request parameters, source-field preservation, out-of-range rejection and logout.
@@ -249,11 +249,11 @@ Status distinction: adapter implementation and mocked tests are present. Real li
 
 ## Synchronized three-provider calendar adapters (2026-12-18)
 
-- Implemented BaoStock, AKShare and TQCenter adapters together for `trade_calendar_raw`, with a common bounded collector contract and mock API tests.
+- Implemented BaoStock, AKShare and TQCenter adapters together for `trade_calendar_raw`, with a common explicit-range collector contract and mock API tests.
 - BaoStock uses its date-bounded `query_trade_dates` endpoint and preserves explicit open/closed flags. Its response has no exchange field; none is fabricated.
 - AKShare deliberately avoids `tool_trade_date_hist_sina`, which has no date parameters and returns multi-decade history. It uses date-bounded `index_zh_a_hist` for an explicitly configured index (default `000001`) and marks only returned dates as observed trading days. Missing dates remain unknown, not closed.
 - TQCenter uses an injected `get_trading_dates` callable, currently restricted to the documented SH market. GitHub Actions never launches the Windows desktop client.
-- All three enforce a maximum ten-calendar-day range and validate date types, returned scope and duplicate dates.
+- All three validate date types, returned scope and duplicate dates; no arbitrary 10-day or 10-row cap is imposed in production adapters. CI smoke callers must explicitly choose a small sample.
 - Adapter and mocked contract coverage exists for all three providers. BaoStock/AKShare live samples remain unverified; TQCenter requires Windows-side validation.
 - Provider semantics are not interchangeable yet: BaoStock returns open/closed flags, while AKShare and TQCenter return trading dates only. Do not merge these as equivalent exchange calendars without additional evidence.
 
@@ -266,3 +266,15 @@ Status distinction: adapter implementation and mocked tests are present. Real li
 - TQCenter 使用注入式 `get_divid_factors(stock_code, start_time, end_time)`，限定单证券和最多 10 个自然日；CI 不启动 Windows 客户端。
 - 新增三源 mock 契约测试，覆盖精确请求参数、代码范围、日期边界、重复事件、AKShare 不允许无界查询、BaoStock logout。
 - 该阶段只完成 RAW 适配和 mock 测试，不代表 NORMALIZED corporate_actions、复权因子对账或真实接口验证已完成。
+
+
+## 采集能力与 CI 测试边界修正（2026-12-18）
+
+本次修正明确区分生产采集能力与 GitHub Actions 的真实接口 smoke 限制：
+
+- 日线 adapter/collector 不再强制单证券、10 个自然日或 10 条记录；collector 接受多证券并逐证券调用供应商接口。CI smoke 脚本单独限制单证券和最多 10 个自然日。
+- 交易日历仍要求调用方显式提供 start/end，但适配器不限制日期跨度、返回天数或行数。BaoStock、AKShare、TQCenter 的返回语义仍按各自来源保留。
+- 公司行为 adapter 移除测试用途的 10 天、100 行等硬限制。BaoStock 年度查询粒度、AKShare 已知除权日期明细粒度属于供应商接口能力，不是 CI 测试边界。
+- TQCenter 公司行为改为注入式位置参数 wrapper，避免在非 Windows CI 环境假定未经核验的关键字参数名；Windows 本机仍需验证实际调用签名和字段。
+- 正式全历史、批量、分段和增量采集由上层任务编排；CI 只传入小样本，不下载全市场或全历史数据。后续在任务层补充限流、重试和断点续采。
+- 当前 CI 仍是 mock/API 契约测试，不代表 BaoStock、AKShare 的真实网络接口或 TQCenter Windows 集成已验证。
