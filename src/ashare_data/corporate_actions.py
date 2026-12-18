@@ -44,7 +44,9 @@ def normalize_corporate_actions(records: Iterable[Mapping[str, Any]], *, source:
             "collected_at": collected_at.astimezone(timezone.utc)}
         for field in ("cash_dividend_per_share","bonus_share_ratio","transfer_share_ratio","rights_issue_ratio","rights_issue_price"):
             row[field] = _decimal(raw.get(field), field, default=None if field == "rights_issue_price" else Decimal("0"))
-        if row["rights_issue_price"] is not None and row["rights_issue_price"] < 0:\n            raise ValueError("rights_issue_price cannot be negative")\n        if row["cash_dividend_per_share"] < 0 or any(row[f] < 0 for f in ("bonus_share_ratio","transfer_share_ratio","rights_issue_ratio")):
+        if row["rights_issue_price"] is not None and row["rights_issue_price"] < 0:
+            raise ValueError("rights_issue_price cannot be negative")
+        if row["cash_dividend_per_share"] < 0 or any(row[f] < 0 for f in ("bonus_share_ratio","transfer_share_ratio","rights_issue_ratio")):
             raise ValueError("dividend and share ratios cannot be negative")
         if row["rights_issue_ratio"] and row["rights_issue_price"] is None:
             raise ValueError("rights_issue_price is required when rights_issue_ratio is positive")
