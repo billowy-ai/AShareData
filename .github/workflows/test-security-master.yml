@@ -9,8 +9,11 @@ on:
       - 'tests/unit/test_security_master.py'
       - 'tests/unit/test_security_pipeline.py'
       - 'src/ashare_data/security_lifecycle.py'
-      - 'tests/unit/test_security_lifecycle.py'
+      - 'tests/unit/test_security_lifecycle.py tests/unit/test_calendar_market_data.py'
       - 'configs/schemas/registry.yaml'
+      - 'src/ashare_data/calendar.py'
+      - 'src/ashare_data/market_data.py'
+      - 'tests/unit/test_calendar_market_data.py'
       - '.github/workflows/test-security-master.yml'
   workflow_dispatch:
 permissions:

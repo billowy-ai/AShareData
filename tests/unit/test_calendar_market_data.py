@@ -1,0 +1,90 @@
+from datetime import date, datetime, timezone
+
+import pytest
+
+from ashare_data.calendar import (
+    is_exchange_open, is_security_suspended, normalize_trade_calendar,
+    normalize_trading_status_events,
+)
+from ashare_data.market_data import normalize_stock_daily
+
+NOW = datetime(2026, 12, 18, tzinfo=timezone.utc)
+
+
+def test_calendar_is_bounded_sorted_and_parses_boolean():
+    rows = normalize_trade_calendar([
+        {"d": "2026-01-05", "open": "1"},
+        {"d": "2026-01-02", "open": "0"},
+    ], exchange="SH", source="fixture", collected_at=NOW,
+       start_date=date(2026, 1, 1), end_date=date(2026, 1, 10),
+       date_column="d", open_column="open")
+    assert [r["trade_date"] for r in rows] == [date(2026, 1, 2), date(2026, 1, 5)]
+    assert is_exchange_open(rows, "SH", date(2026, 1, 5)) is True
+    assert is_exchange_open(rows, "SH", date(2026, 1, 3)) is None
+
+
+def test_calendar_rejects_out_of_range_duplicate_and_ambiguous_boolean():
+    args = dict(exchange="SZ", source="fixture", collected_at=NOW,
+                start_date=date(2026, 1, 1), end_date=date(2026, 1, 5))
+    with pytest.raises(ValueError, match="outside"):
+        normalize_trade_calendar([{"trade_date": "2025-12-31", "is_open": True}], **args)
+    with pytest.raises(ValueError, match="duplicate"):
+        normalize_trade_calendar([
+            {"trade_date": "2026-01-02", "is_open": True},
+            {"trade_date": "2026-01-02", "is_open": True}], **args)
+    with pytest.raises(ValueError, match="unsupported"):
+        normalize_trade_calendar([{"trade_date": "2026-01-02", "is_open": "maybe"}], **args)
+
+
+def test_suspend_resume_reconstruction_is_explicit_and_pit():
+    events = normalize_trading_status_events([
+        {"security_code": "600000.SH", "status_type": "suspended",
+         "effective_date": "2026-01-02", "announcement_date": "2026-01-01"},
+        {"security_code": "600000.SH", "status_type": "resumed",
+         "effective_date": "2026-01-05"},
+    ], source="fixture", collected_at=NOW)
+    assert is_security_suspended(events, "600000.SH", date(2026, 1, 3)) is True
+    assert is_security_suspended(events, "600000.SH", date(2026, 1, 6)) is False
+    assert is_security_suspended(events, "000001.SZ", date(2026, 1, 3)) is None
+
+
+def test_status_event_rejects_wrong_security_and_bad_interval():
+    with pytest.raises(ValueError, match="different security"):
+        normalize_trading_status_events([{
+            "security_code": "000001.SZ", "status_type": "suspended",
+            "effective_date": "2026-01-02",
+        }], source="fixture", collected_at=NOW, security_code_value="600000.SH")
+    with pytest.raises(ValueError, match="later"):
+        normalize_trading_status_events([{
+            "security_code": "600000.SH", "status_type": "suspended",
+            "effective_date": "2026-01-02", "end_date": "2026-01-02",
+        }], source="fixture", collected_at=NOW)
+
+
+def test_stock_daily_normalizes_units_and_requires_unadjusted_bars():
+    rows = normalize_stock_daily([{
+        "date": "2026-01-02", "o": 10, "h": 11, "l": 9, "c": 10.5,
+        "v": 12, "a": 123.45,
+    }], security="600000.SH", source="fixture", collected_at=NOW,
+       start_date=date(2026, 1, 1), end_date=date(2026, 1, 5),
+       columns={"trade_date": "date", "open": "o", "high": "h", "low": "l",
+                "close": "c", "volume": "v", "turnover": "a"},
+       volume_unit="lot", turnover_unit="10k_CNY")
+    assert rows[0]["volume"] == 1200
+    assert rows[0]["turnover"] == 1234500
+    assert rows[0]["close"] == 10.5
+    with pytest.raises(ValueError, match="unadjusted"):
+        normalize_stock_daily([], security="600000.SH", source="fixture",
+            collected_at=NOW, start_date=date(2026, 1, 1), end_date=date(2026, 1, 5),
+            volume_unit="share", turnover_unit="CNY", adjustment="qfq")
+
+
+def test_stock_daily_rejects_bad_ohlc_and_dates():
+    args = dict(security="600000.SH", source="fixture", collected_at=NOW,
+                start_date=date(2026, 1, 1), end_date=date(2026, 1, 5),
+                volume_unit="share", turnover_unit="CNY")
+    with pytest.raises(ValueError, match="OHLC"):
+        normalize_stock_daily([{"trade_date": "2026-01-02", "open": 10, "high": 9,
+            "low": 8, "close": 9, "volume": 1, "turnover": 1}], **args)
+    with pytest.raises(ValueError, match="outside"):
+        normalize_stock_daily([{"trade_date": "2025-12-31"}], **args)
