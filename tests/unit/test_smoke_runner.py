@@ -50,3 +50,39 @@ def test_smoke_runner_refuses_unregistered_rt_targets(tmp_path):
             output_dir=tmp_path, provider_version="test", branch="future",
             commit_sha="a" * 40,
         )
+
+
+
+def test_smoke_runner_persists_failure_evidence_without_retry(tmp_path):
+    def unavailable(start, end):
+        raise ConnectionError("private provider detail should not be copied into evidence")
+
+    report = run_bounded_real_data_smoke(
+        test_id="RT-008", start_date=date(2026, 12, 17), end_date=date(2026, 12, 18),
+        output_dir=tmp_path, fetch_calendar=unavailable,
+        provider_version="test", branch="future", commit_sha="a" * 40,
+    )
+    target = tmp_path / report["run_id"]
+    evidence = json.loads((target / "evidence.json").read_text(encoding="utf-8"))
+    assert report["status"] == "failed"
+    assert report["error_type"] == "ConnectionError"
+    assert evidence["evidence_records"][0]["levels"]["L1"] == "failed"
+    assert evidence["evidence_records"][0]["evidence"]["raw"]
+    assert "private provider detail" not in (target / "report.json").read_text(encoding="utf-8")
+
+
+def test_daily_bars_smoke_uses_one_raw_response_and_persists_quality(tmp_path):
+    raw = [{
+        "date": "2026-12-17", "open": "10", "high": "11", "low": "9",
+        "close": "10.5", "volume": "1200", "amount": "12345",
+    }]
+    report = run_bounded_real_data_smoke(
+        test_id="RT-017", start_date=date(2026, 12, 17), end_date=date(2026, 12, 17),
+        security_code="600000.SH", output_dir=tmp_path,
+        fetch_daily_bars=lambda code, start, end: raw,
+        provider_version="test", branch="future", commit_sha="a" * 40,
+    )
+    assert report["raw_row_count"] == 1
+    assert report["normalized_row_count"] == 1
+    assert report["quality"]["quality_passed"] is True
+    assert report["scope"]["securities"] == ["600000.SH"]
