@@ -163,6 +163,21 @@ datasets:
       turnover: {type: decimal_or_float64, nullable: true}
       source: {type: string, nullable: false}
       collected_at: {type: timestamp_us_utc, nullable: false}
+  index_master:
+    layer: NORMALIZED
+    primary_key: [index_code]
+    fields:
+      index_code: {type: string, nullable: false}
+      name: {type: string, nullable: false}
+      market: {type: string, nullable: false, enum: [CN]}
+      exchange: {type: string, nullable: false, enum: [SH, SZ, BJ]}
+      category: {type: string, nullable: false}
+      priority: {type: string, nullable: false, enum: [P0, P1]}
+      baostock_symbol: {type: string, nullable: true}
+      akshare_symbol: {type: string, nullable: true}
+      tqcenter_symbol: {type: string, nullable: true}
+      index_registry_version: {type: string, nullable: false}
+      collected_at: {type: timestamp_us_utc, nullable: false}
   corporate_actions_raw:
     layer: RAW
     primary_key: [raw_record_id]

@@ -11,6 +11,8 @@ datasets:
       volume: {min: 0}
       turnover: {min: 0}
     ohlc_consistency: true
+  index_master:
+    allow_empty: false
   index_daily:
     allow_empty: false
     date_field: trade_date

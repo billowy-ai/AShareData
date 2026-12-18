@@ -678,3 +678,11 @@ AShareData 是数据资产和生产层；AShare 通过稳定的 Python API 消�
 - 新增 `scripts/smoke_index_daily.py`：仅支持一个指数、最多 10 个自然日，执行 BaoStock 指数日线读取、Schema/质量检查、临时 Parquet、Manifest 与 DuckDB Catalog 发布验证。
 - 专项 CI 增加上证综指 `000001.SH` 有界样本验证；不将样本写入仓库，也不执行全量指数采集。
 - AKShare 指数在线验证暂不自动触发，需在确认接口字段和成交量口径后手动执行；TQCenter 仍需 Windows 本地客户端验证。
+
+
+### B1.7 指数主数据标准化发布（2026-12-18）
+
+- 新增 `index_master` NORMALIZED Schema，包含统一指数代码、名称、CN 市场、交易所、类别、优先级、各来源原始代码映射和注册表版本。
+- 新增 `scripts/publish_index_master.py`，将受版本控制的 `configs/indexes/cn_important.yaml` 发布为 Parquet，并登记 Manifest、质量报告和 DuckDB Catalog。
+- 指数日线采集入口支持从注册表选择指数：默认 P0，支持 P1、ALL 或显式 `--index-codes`；注册表版本和名称映射写入采集 Manifest 参数。
+- 主数据清单与行情采集解耦；新增指数不需要修改采集器，只需更新并验证注册表。
