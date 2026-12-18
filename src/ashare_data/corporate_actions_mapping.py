@@ -388,6 +388,13 @@ def normalize_corporate_action_source_rows(
     else:
         raise ValueError(f"unsupported corporate-action source: {source}")
 
+    # AKShare returns full per-security history and BaoStock queries whole
+    # calendar years. Preserve all fetched rows in RAW, but normalize only the
+    # caller's exact requested date window. Undated plans remain NORMALIZED.
+    mapped = [
+        row for row in mapped
+        if row.get("ex_date") is None or start_date <= row["ex_date"] <= end_date
+    ]
     return normalize_corporate_actions(
         mapped, source=source, collected_at=collected_at,
         start_date=start_date, end_date=end_date,
