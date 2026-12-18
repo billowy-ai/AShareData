@@ -99,6 +99,10 @@ def run_bounded_real_data_smoke(
             raise ValueError(f"{test_id} requires exactly one --index-code")
         if type(snapshot_date) is not date or start_date != snapshot_date or end_date != snapshot_date:
             raise ValueError(f"{test_id} requires start_date=end_date=snapshot_date")
+        if index_code.strip().upper() != "000016.SH":
+            raise ValueError("initial constituent Smoke is restricted to CSI 50 (000016.SH)")
+        if max_rows < 50:
+            raise ValueError("CSI 50 constituent Smoke requires max_rows between 50 and 100")
     else:
         raise ValueError(f"{test_id} is not enabled for the initial bounded smoke runner")
 
