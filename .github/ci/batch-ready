@@ -1,9 +1,10 @@
-batch_id: 2026-12-19-d1.6-industry-data-foundation
+batch_id: 2026-12-19-d1.6-industry-data-foundation-fix1
 branch: future
 scope:
-  - add industry taxonomy and industry-index daily normalized schemas
-  - add AKShare bounded industry master and daily adapters
-  - add injected TQCenter adapter contracts with explicit units
-  - add local RAW-to-NORMALIZED industry publication CLI
-  - validate schemas, quality rules, date bounds, units and provider contracts
-summary: "One consolidated offline CI run; no live provider calls, no Windows TQCenter access, no full-market or full-history collection."
+  - industry taxonomy and industry-index daily normalized schemas
+  - AKShare bounded industry master and daily adapters
+  - injected TQCenter adapter contracts with explicit units
+  - local RAW-to-NORMALIZED industry publication CLI
+  - strict date-only collection request validation
+  - Arrow-compatible industry numeric normalization and full offline regression suite
+summary: "One consolidated offline CI retry after fixing three D1.6 test failures; no live provider calls, no Windows TQCenter access, no full-market or full-history collection."
