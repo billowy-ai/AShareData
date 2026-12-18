@@ -793,3 +793,5 @@ python scripts/collect_index_daily.py --source akshare \
 - 采集按指定快照日期和显式指数列表执行，不自动扫描全指数/全历史。相同 run_id 的 RAW 结果复用；NORMALIZED 发布校验来源、代码版本、父 RAW Manifest 和已发布文件哈希。
 - CI 增加 CLI 编译与帮助检查、离线 fixture 测试；不会在 CI 调用 TQCenter，也不会触发全市场成分采集。
 - 当前待办：跨源快照对账、成分覆盖率/成分数量变化检查，以及 Windows 环境下 TQCenter 原生接口实测。
+
+- AKShare 的成分接口没有历史日期参数；采集入口现强制 `snapshot_date` 等于 Asia/Shanghai 当日日期，防止把当前快照伪装成历史成分。
