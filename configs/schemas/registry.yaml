@@ -195,6 +195,9 @@ datasets:
       currency: {type: string, nullable: true}
       revision_id: {type: string, nullable: false}
       source: {type: string, nullable: false}
+      source_ids_json: {type: string, nullable: true}
+      source_record_ids_json: {type: string, nullable: true}
+      reconciliation_status: {type: string, nullable: true}
       source_record_id: {type: string, nullable: true}
       collected_at: {type: timestamp_us_utc, nullable: false}
   adjustment_factors:
