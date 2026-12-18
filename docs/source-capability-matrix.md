@@ -147,3 +147,15 @@ BaoStock 的已有数据可用于交叉核验，但不能把返回行数当成�
 - Unit tests cover date semantics, duplicate/empty rejection, weight validation, BaoStock support boundaries and TQCenter fixture injection.
 
 - AKShare CSI constituent APIs are current-snapshot-only. The adapter rejects historical query dates and labels the snapshot with the current Asia/Shanghai collection date; it must not be used to reconstruct past index membership.
+
+
+## Concept-board source capability (D1.8)
+
+| Provider | Candidate interface | Safe current interpretation | Historical boundary |
+|---|---|---|---|
+| AKShare | `stock_board_concept_name_em()` | Current Eastmoney concept list | No historical taxonomy/effective-date claim |
+| AKShare | `stock_board_concept_cons_em(symbol=...)` | Current constituents for one selected concept | Snapshot only; no historical membership reconstruction |
+| TQCenter | `get_sector_list`, `get_stock_list_in_sector` | Candidate board list/member calls through explicit injected mapping | Native Windows behavior and board-type semantics must be verified |
+| BaoStock | No concept-history adapter registered | Not used as a concept source in this milestone | No inferred capability |
+
+AKShare candidate calls are isolated in the concept adapter and must be confirmed against the installed AKShare version with a bounded sample before any RT item is upgraded. Industry and concept taxonomies are not interchangeable.
