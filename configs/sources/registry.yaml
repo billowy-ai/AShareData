@@ -12,7 +12,7 @@ sources:
     source_type: python_library
     status: configured
     priority: 2
-    domains: [security, calendar, market, index, corporate_actions, events, financial, industry, shareholders]
+    domains: [security, calendar, market, index, corporate_actions, events, financial, industry, concepts, shareholders]
     notes: Configurable supplementary source; index history uses index_zh_hist_em (legacy name index_zh_a_hist); endpoint availability and history must be tested.
   - source_id: baostock
     name: BaoStock
