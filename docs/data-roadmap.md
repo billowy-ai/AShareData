@@ -886,3 +886,15 @@ See [industry data guide](industry-data.md). This is a code foundation milestone
 - 小样本可靠性保护回归 [Run #14](https://github.com/billowy-ai/AShareData/actions/runs/50352025904)：**329 passed，0 failed，3 warnings**。
 - 所有批次 Python 3.12 compileall 均通过；真实数据 Smoke 均 skipped，没有请求 AKShare/BaoStock，没有启动 TQCenter Windows 客户端，没有全市场或全历史采集。
 - D1.9 元数据健康度基础与 CollectionEngine 来源运行可靠性离线实现完成。真实数据健康验收仍未完成；RT-001–RT-114 状态不变。
+
+
+### D1.9.3 覆盖率、多源对账与 PIT 风险检查（离线实现，待集中 CI）
+
+- Catalog 新增显式覆盖率分母/观测、多源比较结果、PIT 审计发现三类证据表和写入 API。
+- 覆盖率只依据显式注册的 universe/scope 分母与最近观测计算；缺分母或观测时为 unknown，不根据 manifest 行数猜测全市场覆盖率。
+- 多源准确性对账记录来源组合、样本量、差异量、测量时间和证据；独立对账优先于单一来源 quality_status。
+- 行业/概念成员对账作为独立 comparison_type 展示，不混用 taxonomy 或将 snapshot-only 当有效区间。
+- 新增 `audit_pit_records`，检查 available_at 缺失/晚于 knowledge cutoff、snapshot-only 混入有效区间查询、无效有效期；可将结果持久化并纳入数据集阻断状态。
+- CLI 支持输入有界 PIT JSON 样本，不扫描全量 Parquet，不请求真实数据源。
+- 离线测试覆盖覆盖率阈值、多源差异、成员对账分类、PIT 风险和未知状态。
+- RT-001–RT-114 不因离线审计工具或 fixture 自动升级。
