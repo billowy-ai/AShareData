@@ -1,0 +1,51 @@
+index_registry_version: "1.0.0"
+market: CN
+indexes:
+  - index_code: "000001.SH"
+    name: "上证综合指数"
+    exchange: SH
+    provider_symbols: {baostock: "sh.000001", akshare: "000001"}
+    category: broad_market
+    priority: P0
+  - index_code: "399001.SZ"
+    name: "深证成指"
+    exchange: SZ
+    provider_symbols: {baostock: "sz.399001", akshare: "399001"}
+    category: broad_market
+    priority: P0
+  - index_code: "000300.SH"
+    name: "沪深300"
+    exchange: SH
+    provider_symbols: {baostock: "sh.000300", akshare: "000300"}
+    category: broad_market
+    priority: P0
+  - index_code: "000905.SH"
+    name: "中证500"
+    exchange: SH
+    provider_symbols: {baostock: "sh.000905", akshare: "000905"}
+    category: broad_market
+    priority: P0
+  - index_code: "000852.SH"
+    name: "中证1000"
+    exchange: SH
+    provider_symbols: {baostock: "sh.000852", akshare: "000852"}
+    category: broad_market
+    priority: P0
+  - index_code: "399006.SZ"
+    name: "创业板指"
+    exchange: SZ
+    provider_symbols: {baostock: "sz.399006", akshare: "399006"}
+    category: growth
+    priority: P0
+  - index_code: "000016.SH"
+    name: "上证50"
+    exchange: SH
+    provider_symbols: {baostock: "sh.000016", akshare: "000016"}
+    category: large_cap
+    priority: P1
+  - index_code: "000688.SH"
+    name: "科创50"
+    exchange: SH
+    provider_symbols: {baostock: "sh.000688", akshare: "000688"}
+    category: growth
+    priority: P1

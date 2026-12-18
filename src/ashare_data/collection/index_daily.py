@@ -2,12 +2,13 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
-from datetime import date
+from datetime import date, datetime, timezone
 from typing import Any
 
 from .daily_bars import _validated_scope
 from .protocol import BaseCollector
 from ..market_data import normalize_stock_daily
+from ..security_master import optional_date
 
 
 _INDEX_COLUMNS = {
@@ -22,12 +23,7 @@ def normalize_index_daily(
     volume_unit: str, turnover_unit: str, adjustment: str = "none",
     max_rows: int | None = None,
 ):
-    """Normalize index bars to index points, shares and CNY.
-
-    Index codes use the canonical six-digit exchange-suffixed form. The common
-    OHLCV validator is reused, then its stock identity field is mapped to the
-    index_daily contract; stock-only source_record_id is not emitted.
-    """
+    """Normalize index bars to index points, shares and CNY."""
     canonical = _validated_scope(index_code, start_date, end_date)
     rows = normalize_stock_daily(
         records, security=canonical, source=source, collected_at=collected_at,
@@ -36,7 +32,10 @@ def normalize_index_daily(
         adjustment=adjustment, max_rows=max_rows,
     )
     return [
-        {"index_code": row["security_code"], **{k: v for k, v in row.items() if k not in {"security_code", "source_record_id"}}}
+        {"index_code": row["security_code"], **{
+            key: value for key, value in row.items()
+            if key not in {"security_code", "source_record_id"}
+        }}
         for row in rows
     ]
 
@@ -50,7 +49,10 @@ class IndexDailyCollector(BaseCollector):
             raise ValueError("unsupported index-daily source")
         expected = {"baostock": ("share", "CNY"), "akshare": ("lot", "CNY")}
         if source_id in expected and (volume_unit, turnover_unit) != expected[source_id]:
-            raise ValueError(f"{source_id} index-daily units must be volume={expected[source_id][0]}, turnover={expected[source_id][1]}")
+            raise ValueError(
+                f"{source_id} index-daily units must be "
+                f"volume={expected[source_id][0]}, turnover={expected[source_id][1]}"
+            )
         if not callable(fetch_one):
             raise TypeError("fetch_one must be callable")
         self.source_id, self.fetch_one = source_id, fetch_one
@@ -63,20 +65,63 @@ class IndexDailyCollector(BaseCollector):
         if not request.security_codes or request.start_date is None or request.end_date is None:
             raise ValueError("index-daily collection requires index codes and date bounds")
         rows = []
+        collected_at = request.parameters.get("collected_at") or datetime.now(timezone.utc)
         for requested_code in request.security_codes:
             code = _validated_scope(requested_code, request.start_date, request.end_date)
             raw = self.fetch_one(code, request.start_date, request.end_date)
             if not raw:
                 raise ValueError(f"{self.source_id} returned no index bars for {code}")
             rows.extend(normalize_index_daily(
-                raw, index_code=code, source=self.source_id,
-                collected_at=request.parameters.get("collected_at") or __import__("datetime").datetime.now(__import__("datetime").timezone.utc),
+                raw, index_code=code, source=self.source_id, collected_at=collected_at,
                 start_date=request.start_date, end_date=request.end_date,
                 columns=self.columns, volume_unit=self.volume_unit,
                 turnover_unit=self.turnover_unit, adjustment="none",
                 max_rows=request.parameters.get("max_rows"),
             ))
         return rows
+
+
+class RawIndexDailyCollector(BaseCollector):
+    """Preserve provider-native index bars with a canonical identity/date envelope."""
+
+    dataset_name = "index_daily"
+
+    def __init__(self, source_id: str, fetch_one: Callable, *, date_column: str,
+                 identity_column: str | None = None):
+        if source_id not in {"baostock", "akshare", "tqcenter"}:
+            raise ValueError("unsupported index-daily source")
+        if not callable(fetch_one):
+            raise TypeError("fetch_one must be callable")
+        if not isinstance(date_column, str) or not date_column:
+            raise ValueError("date_column must be non-empty")
+        self.source_id, self.fetch_one = source_id, fetch_one
+        self.date_column, self.identity_column = date_column, identity_column
+
+    def collect(self, request):
+        if request.source_id != self.source_id or request.dataset_name != self.dataset_name:
+            raise ValueError("request does not match raw index-daily collector")
+        if not request.security_codes or request.start_date is None or request.end_date is None:
+            raise ValueError("raw index-daily collection requires index codes and date bounds")
+        for requested_code in request.security_codes:
+            code = _validated_scope(requested_code, request.start_date, request.end_date)
+            raw_rows = self.fetch_one(code, request.start_date, request.end_date)
+            if not raw_rows:
+                raise ValueError(f"{self.source_id} returned no index bars for {code}")
+            expected_provider_code = None
+            if self.identity_column == "code":
+                base, exchange = code.rsplit(".", 1)
+                expected_provider_code = f"{exchange.lower()}.{base}"
+            for raw in raw_rows:
+                if not isinstance(raw, Mapping):
+                    raise TypeError("provider index-bar rows must be mappings")
+                day = optional_date(raw.get(self.date_column))
+                if day is None or not request.start_date <= day <= request.end_date:
+                    raise ValueError(
+                        f"{self.source_id} returned an invalid/out-of-range date for {code}"
+                    )
+                if expected_provider_code and str(raw.get(self.identity_column, "")).lower() != expected_provider_code:
+                    raise ValueError(f"{self.source_id} returned a different index than requested: {code}")
+                yield {**dict(raw), "index_code": code, "trade_date": day.isoformat()}
 
 
 def fetch_baostock_index_daily_bars(code: str, start_date: date, end_date: date):
@@ -121,7 +166,9 @@ def fetch_akshare_index_daily_bars(code: str, start_date: date, end_date: date):
             end_date=end_date.strftime("%Y%m%d"), adjust="",
         )
     except Exception as exc:
-        raise RuntimeError(f"AKShare index-daily request failed for {canonical}: {type(exc).__name__}: {exc}") from exc
+        raise RuntimeError(
+            f"AKShare index-daily request failed for {canonical}: {type(exc).__name__}: {exc}"
+        ) from exc
     if frame is None or getattr(frame, "empty", False):
         raise ValueError(f"AKShare returned no index bars for {canonical}")
     return frame.to_dict(orient="records")
@@ -143,3 +190,20 @@ def tqcenter_index_collector(fetch_one: Callable, *, columns: Mapping[str, str],
                              volume_unit: str, turnover_unit: str) -> IndexDailyCollector:
     return IndexDailyCollector("tqcenter", fetch_one, columns=columns,
         volume_unit=volume_unit, turnover_unit=turnover_unit)
+
+
+def raw_baostock_index_collector() -> RawIndexDailyCollector:
+    return RawIndexDailyCollector(
+        "baostock", fetch_baostock_index_daily_bars, date_column="date",
+        identity_column="code",
+    )
+
+
+def raw_akshare_index_collector() -> RawIndexDailyCollector:
+    return RawIndexDailyCollector(
+        "akshare", fetch_akshare_index_daily_bars, date_column="日期",
+    )
+
+
+def raw_tqcenter_index_collector(fetch_one: Callable, *, date_column: str = "trade_date") -> RawIndexDailyCollector:
+    return RawIndexDailyCollector("tqcenter", fetch_one, date_column=date_column)

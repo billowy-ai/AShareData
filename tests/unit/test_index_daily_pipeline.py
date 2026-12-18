@@ -1,0 +1,82 @@
+from datetime import date
+import json
+from pathlib import Path
+import subprocess
+import sys
+
+import pyarrow.parquet as pq
+import yaml
+
+from ashare_data.collection.index_daily import RawIndexDailyCollector
+from ashare_data.collection.protocol import CollectionRequest
+
+
+def test_raw_index_collector_preserves_provider_fields_and_canonical_scope():
+    collector = RawIndexDailyCollector(
+        "tqcenter", lambda code, *_: [{"d":"2026-12-14","open":3900,"close":3910}],
+        date_column="d",
+    )
+    request = CollectionRequest(
+        "tqcenter", "index_daily", "raw-index-test",
+        start_date=date(2026,12,10), end_date=date(2026,12,18),
+        security_codes=("000001.SH",),
+    )
+    rows = list(collector.collect(request))
+    assert rows == [{
+        "d":"2026-12-14","open":3900,"close":3910,
+        "index_code":"000001.SH","trade_date":"2026-12-14",
+    }]
+
+
+def test_raw_index_collector_rejects_wrong_baostock_index():
+    collector = RawIndexDailyCollector(
+        "baostock", lambda *_: [{"date":"2026-12-14","code":"sz.399001"}],
+        date_column="date", identity_column="code",
+    )
+    request = CollectionRequest(
+        "baostock", "index_daily", "wrong-index-test",
+        start_date=date(2026,12,10), end_date=date(2026,12,18),
+        security_codes=("000001.SH",),
+    )
+    import pytest
+    with pytest.raises(ValueError, match="different index"):
+        list(collector.collect(request))
+
+
+def test_index_registry_contains_curated_cn_benchmarks():
+    path = Path(__file__).resolve().parents[2] / "configs/indexes/cn_important.yaml"
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    codes = {item["index_code"] for item in data["indexes"]}
+    assert data["market"] == "CN"
+    assert {"000001.SH","399001.SZ","000300.SH","000905.SH","000852.SH","399006.SZ","000016.SH","000688.SH"} <= codes
+    assert all(item["provider_symbols"]["baostock"] for item in data["indexes"])
+
+
+def test_collect_index_daily_cli_publishes_raw_normalized_manifest_and_catalog(tmp_path):
+    root = Path(__file__).resolve().parents[2]
+    module = tmp_path / "fake_index_source.py"
+    module.write_text(
+        "def fetch(code, start, end):\n"
+        "    return [{'d':'2026-12-14','o':3900,'h':3920,'l':3890,'c':3910,'v':100,'a':123456}]\n",
+        encoding="utf-8",
+    )
+    output = subprocess.run([
+        sys.executable, str(root / "scripts/collect_index_daily.py"),
+        "--source","tqcenter","--index-codes","000001.SH,399001.SZ",
+        "--start-date","2026-12-10","--end-date","2026-12-18",
+        "--run-id","index-pipeline-e2e","--data-root",str(tmp_path/"data"),
+        "--manifest-root",str(tmp_path/"manifests"),"--catalog-path",str(tmp_path/"catalog.duckdb"),
+        "--tqcenter-callable","fake_index_source:fetch",
+        "--tqcenter-columns",'{"trade_date":"d","open":"o","high":"h","low":"l","close":"c","volume":"v","turnover":"a"}',
+        "--tqcenter-volume-unit","share","--tqcenter-turnover-unit","CNY",
+    ], cwd=root, env={**__import__("os").environ,"PYTHONPATH":f"{root/'src'}:{tmp_path}"}, capture_output=True, text=True)
+    assert output.returncode == 0, output.stdout + output.stderr
+    result = json.loads(output.stdout)
+    assert result["quality_passed"] is True
+    assert result["raw_row_count"] == 2
+    assert result["normalized_row_count"] == 2
+    parquet_path = Path(result["normalized_manifest_path"]).parents[2] / "data" / "normalized" / "market" / "index_daily" / "tqcenter" / "index-pipeline-e2e.parquet"
+    assert parquet_path.exists()
+    rows = pq.read_table(parquet_path).to_pylist()
+    assert {row["index_code"] for row in rows} == {"000001.SH","399001.SZ"}
+    assert all(row["adjustment"] if "adjustment" in row else True for row in rows)

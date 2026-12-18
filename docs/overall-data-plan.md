@@ -650,3 +650,14 @@ AShareData 是数据资产和生产层；AShare 通过稳定的 Python API 消�
 - BaoStock 使用单指数 `query_history_k_data_plus` 并明确 `adjustflag=3`；AKShare 使用 `index_zh_a_hist` 的日线、不复权、有界日期参数；TQCenter 通过 callable 和字段/单位映射接入。
 - 新增 fixture 测试覆盖指数代码、OHLC、成交量/成交额单位、BaoStock 登出、来源代码校验和 AKShare 参数。
 - 当前仅完成 adapter/normalizer 首轮实现，尚未接入本地 Parquet/Manifest/Catalog CLI，也未进行真实指数接口验证；B1.7 保持进行中。
+
+
+### B1.7 指数日线 RAW → NORMALIZED 发布流水线（2026-12-18）
+
+- 新增 `RawIndexDailyCollector`，保留 BaoStock、AKShare、TQCenter 原始字段，并增加统一 `index_code` 与 `trade_date` 信封字段；BaoStock 原始 `code` 会校验请求身份。
+- 新增本地完整采集入口 `scripts/collect_index_daily.py`：按来源、指数代码和日期区间采集，写入 RAW JSONL 与 RAW Manifest，再标准化为 `index_daily` Parquet，登记 NORMALIZED Manifest、质量报告和 DuckDB Catalog。
+- 采集入口不设置全市场/历史硬限制；`--max-rows` 是可选的本次标准化结果安全上限。GitHub CI 只运行 fixture E2E，不运行全量指数下载。
+- 新增 `configs/indexes/cn_important.yaml` 首批宽基清单：上证综指、深证成指、沪深300、中证500、中证1000、创业板指、上证50、科创50。清单包含规范代码、市场、名称、类别、优先级及 BaoStock/AKShare 原始代码。
+- 指数日线质量规则启用 OHLC 一致性校验；数据源注册表明确登记 index 数据域。
+- 新增离线 E2E 测试，验证 RAW 保留、标准化、Parquet、Manifest、DuckDB Catalog 和多指数采集范围。
+- 当前状态：代码已提交，等待专项 CI；真实来源样本验证尚未执行。AKShare 在线指数采集需先确认当前版本接口与单位，再执行极小范围手动验证；TQCenter 仍需 Windows 客户端环境实测。
