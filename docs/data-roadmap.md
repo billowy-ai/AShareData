@@ -947,3 +947,17 @@ See [industry data guide](industry-data.md). This is a code foundation milestone
 ### D2 阶段结项（2026-12-19）
 
 D2.1～D2.6 全部完成。Data Health 1.2.0 已接入 RT 验收台账、采集运行明细、覆盖分母证据和有界真实测试证据引用。最终离线回归见 [Batch CI Run #23](https://github.com/billowy-ai/AShareData/actions/runs/50358304759)：364 passed、0 failed、3 warnings。RT-001～RT-114 状态保持原样；真实数据验证仍需独立执行。
+
+
+## D3：有界真实数据验收执行器
+
+- [x] D3.1：人工 Smoke 执行器首批开放 RT-007/008/017/018；Run #24：369 passed、0 failed、3 warnings。
+- [x] D3.2：增加 RT-032/033 指数日线；单指数、最多 10 个日历日；Run #25：371 passed、0 failed、3 warnings。
+- [x] D3.3：增加 RT-038/039 指数成分快照；只开放 CSI 50，严格 snapshot-only；Run #26：375 passed、0 failed、3 warnings。
+- [x] D3.4：增加 RT-051/052 公司行为 RAW Smoke；单证券、单年度/单除权日、max_rows；Run #28：379 passed、0 failed、3 warnings。Run #27 曾暴露注入式 fetcher 兼容问题，已修复后通过。
+- [ ] D3.5：ST/停复牌/退市事件 Smoke 暂缓。AKShare 当前 ST 名单只是状态快照，BaoStock isST 是日频辅助字段，退市名单不覆盖 ST 实施/撤销；待发现有公告/生效日期证据的可靠来源。
+- [x] D3.6：L2 独立来源 reference、L3 覆盖分子/分母、L4 版本化业务检查证据门禁；Run #29：382 passed、0 failed、3 warnings。
+- [ ] D3.7：TQCenter Windows 原生客户端 Smoke 工具与 RT-009/019/034/040/053 验收；Linux CI 不模拟真实通过。
+- [x] D3.8：集中离线 CI 回归机制已覆盖 D3.1～D3.6；Live Smoke 全部按策略 skipped，没有自动触发真实请求。
+
+D3 当前完成了执行器、证据保存和层级验收门禁；未完成项主要依赖真实来源能力和 Windows 客户端环境。任何离线 CI 通过都不代表 RT-001～RT-114 的真实数据验收状态通过。
