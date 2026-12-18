@@ -1,0 +1,57 @@
+name: Corporate action mapping and storage tests
+
+on:
+  push:
+    branches:
+      - future
+    paths:
+      - ".github/workflows/test-corporate-actions.yml"
+      - "src/ashare_data/corporate_actions.py"
+      - "src/ashare_data/corporate_actions_mapping.py"
+      - "src/ashare_data/schema/**"
+      - "src/ashare_data/quality/**"
+      - "src/ashare_data/dataset_pipeline.py"
+      - "src/ashare_data/storage/**"
+      - "src/ashare_data/metadata/**"
+      - "tests/unit/test_corporate_actions.py"
+      - "tests/unit/test_corporate_actions_adapter.py"
+      - "tests/unit/test_corporate_actions_mapping.py"
+      - "configs/schemas/registry.yaml"
+      - "configs/quality/rules.yaml"
+      - "configs/storage-layout.yaml"
+      - "requirements.txt"
+      - "requirements-dev.txt"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: corporate-action-mapping-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  corporate-action-tests:
+    name: Corporate action mapping, schema and pipeline
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+          python -m pip install -r requirements-dev.txt
+      - name: Run focused corporate action tests
+        env:
+          PYTHONPATH: src
+        run: |
+          python -m pytest -q \
+            tests/unit/test_corporate_actions.py \
+            tests/unit/test_corporate_actions_adapter.py \
+            tests/unit/test_corporate_actions_mapping.py
