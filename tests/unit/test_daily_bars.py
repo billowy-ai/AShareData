@@ -500,3 +500,82 @@ def test_daily_bars_reconciliation_publishes_derived_manifest_and_lineage(tmp_pa
         assert rows[0]["manifest_id"] == derived_id
         assert rows[0]["quality_status"] == "passed"
         assert catalog.lineage(derived_id) == [parent.manifest_id]
+
+
+
+def test_three_provider_daily_bars_normalize_to_the_same_canonical_observation():
+    from datetime import timezone
+    from ashare_data.market_data import normalize_stock_daily
+    from ashare_data.market_data_reconciliation import reconcile_stock_daily_sources
+
+    collected_at = datetime(2026, 12, 18, tzinfo=timezone.utc)
+    start = end = date(2026, 12, 14)
+    expected = {
+        "security_code": "600000.SH",
+        "trade_date": date(2026, 12, 14),
+        "open": 10.0,
+        "high": 11.0,
+        "low": 9.0,
+        "close": 10.5,
+        "volume": 1200,
+        "turnover": 12345.0,
+    }
+    provider_fixtures = {
+        "baostock": {
+            "raw": {"date": "2026-12-14", "open": "10", "high": "11",
+                    "low": "9", "close": "10.5", "volume": "1200", "amount": "12345"},
+            "columns": {"trade_date": "date", "open": "open", "high": "high",
+                        "low": "low", "close": "close", "volume": "volume", "turnover": "amount"},
+            "volume_unit": "share",
+            "turnover_unit": "CNY",
+        },
+        "akshare": {
+            "raw": {"日期": "2026-12-14", "开盘": "10", "最高": "11",
+                    "最低": "9", "收盘": "10.5", "成交量": "12", "成交额": "12345"},
+            "columns": {"trade_date": "日期", "open": "开盘", "high": "最高",
+                        "low": "最低", "close": "收盘", "volume": "成交量", "turnover": "成交额"},
+            "volume_unit": "lot",
+            "turnover_unit": "CNY",
+        },
+        "tqcenter": {
+            "raw": {"trade_date": "2026-12-14", "o": "10", "h": "11",
+                    "l": "9", "c": "10.5", "v": "1.2", "a": "1.2345"},
+            "columns": {"trade_date": "trade_date", "open": "o", "high": "h",
+                        "low": "l", "close": "c", "volume": "v", "turnover": "a"},
+            "volume_unit": "10k_CNY",
+            "turnover_unit": "10k_CNY",
+        },
+    }
+    normalized = {}
+    for source, fixture in provider_fixtures.items():
+        # TQCenter fixture uses 1.2 lots, while the other sources use
+        # 1,200 shares. Keep the unit conversion explicit at the adapter boundary.
+        volume_unit = fixture["volume_unit"]
+        raw = dict(fixture["raw"])
+        if source == "tqcenter":
+            raw["v"] = "12"
+            volume_unit = "lot"
+        rows = normalize_stock_daily(
+            [raw], security="600000.SH", source=source,
+            collected_at=collected_at, start_date=start, end_date=end,
+            columns=fixture["columns"], volume_unit=volume_unit,
+            turnover_unit=fixture["turnover_unit"], adjustment="none",
+        )
+        normalized[source] = rows
+        for field, value in expected.items():
+            assert rows[0][field] == value, f"{source} normalized {field}"
+
+    report = reconcile_stock_daily_sources(normalized)
+    assert len(report) == 1
+    assert report[0]["comparison_status"] == "matched"
+    assert report[0]["source_ids"] == ["akshare", "baostock", "tqcenter"]
+
+    # A provider disagreement must survive normalization and be reported,
+    # rather than being silently hidden by a source-precedence rule.
+    normalized["akshare"][0]["close"] = 10.51
+    conflict = reconcile_stock_daily_sources(normalized)
+    assert conflict[0]["comparison_status"] == "mismatch"
+    assert conflict[0]["field_differences"] == [{
+        "field": "close",
+        "values": {"akshare": "10.51", "baostock": "10.5", "tqcenter": "10.5"},
+    }]
