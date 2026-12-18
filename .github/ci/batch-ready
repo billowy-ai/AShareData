@@ -1,9 +1,11 @@
-batch_id: 2026-12-19-d1.9-data-health-reliability-sample-guard
+batch_id: 2026-12-19-d1.9-coverage-reconciliation-pit
 branch: future
 scope:
-  - six-dimension metadata data health
-  - CollectionEngine attempt history and measured source reliability
-  - low-sample reliability guard: fewer than five attempts remains warning
-  - reliability thresholds and tests for low-sample failure evidence
-  - no cross-dataset aggregate score; coverage and critical findings retained
-summary: "D1.9 reliability sample-size guard regression. Offline-only, no Parquet scans or live provider calls. RT-001 through RT-114 unchanged.";
+  - explicit dataset coverage denominators and measured observations
+  - independent cross-source comparison evidence and mismatch thresholds
+  - industry and concept membership reconciliation evidence
+  - bounded PIT audit for availability timestamps, snapshot-only rows and interval validity
+  - persisted PIT findings included in dataset health blocking status
+  - optional bounded PIT JSON input in health CLI
+  - documentation and offline regression tests
+summary: "D1.9 coverage, reconciliation and PIT audit batch. Metadata and caller-supplied bounded evidence only; no full Parquet scans, live provider requests, full-market or full-history collection. RT-001 through RT-114 unchanged.";
