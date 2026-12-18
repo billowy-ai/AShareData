@@ -308,3 +308,18 @@ Status distinction: adapter implementation and mocked tests are present. Real li
 - 为后续真实样本复核增强 smoke：检查六类日期字段的非空值格式、派息/送股/转增比例的非空值是否为有限非负数、源行重复数；不转换比例单位，不覆盖原始字段。
 - 质量审计只针对单只证券本次返回样本，不判断历史完整性，也不把空字段视为错误；供应商源字段和值仍原样保留。
 - 新增 mock 单测覆盖合法记录、非法日期/比例和重复源行。下一次手动运行将把逐字段审计计数写入日志；当前真实 26 条样本的逐行审计状态仍为待复跑确认。
+
+
+## D04 公司行为 RAW → NORMALIZED → Parquet/Manifest/Catalog 闭环（2026-12-18）
+
+- 新增 `corporate_actions_raw` RAW schema：统一封装证券代码、来源、endpoint、原始 JSON payload 和采集时间；每次采集观察使用内容与采集时间指纹生成 raw_record_id，重复采集同一源行不会与旧观察冲突。
+- 新增 `corporate_actions_mapping.py`：AKShare CNINFO 和 BaoStock 分别按已核实的单位语义映射到每股标准模型；映射后再调用 `normalize_corporate_actions`，不是直接将供应商字段写入标准表。
+- AKShare CNINFO 的派息、送股、转增源值按每 10 股换算为每股口径；BaoStock 的税前每股现金分红、每股送股、每股转增字段不做二次缩放。
+- 日期字段分别保留方案公告、实施公告、股权登记、除权、派息、股份到账/红股上市日期；供应商未提供的日期仍为 null。原始报告期、税后派息值、分红说明等不在标准模型中丢弃，继续保存在 RAW JSON。
+- 修正 NORMALIZED 规则：未知数值保留 null，不再默认写 0；没有除权日的已公告方案可以进入 NORMALIZED，但复权因子计算明确拒绝无 ex_date 记录。
+- 移除公司行为 normalizer 的默认 1,000 行上限，并移除通用 dataset table builder 的默认 5,000 行/最大 100,000 行硬上限；CI smoke 应显式传入小样本限制，本地完整采集不受测试上限影响。
+- TQCenter 的当前接口仍是供应商复权因子原始行，不等同于现金分红/送股/转增事实。已接入 RAW 保存，但在 Windows API 字段、因子方向和单位完成核验前，标准化入口会明确拒绝把它映射成 corporate_actions。
+- 新增端到端测试：RAW schema/质量检查、NORMALIZED schema/质量检查、Parquet 文件发布、Manifest 写入、DuckDB Catalog 注册；同时覆盖 AKShare/BaoStock 单位映射、日期字段、空值、异常值、修订指纹和 TQCenter 防误映射。
+- 专项 CI Run [50233947630](https://github.com/billowy-ai/AShareData/actions/runs/50233947630) 在 `future` 分支通过：**28 passed in 1.13s**。
+- 该 CI 使用 mock 样本，不进行批量爬取；它验证代码和发布链路，不代表真实历史数据已全量采集或三源数据已完成逐行交叉对账。
+- 当前数据源状态：AKShare 有 600000.SH 的 26 条真实接口返回记录，但原始 smoke 未逐行审计；BaoStock 字段语义已完成映射设计，尚待真实小样本复核；TQCenter 仍待 Windows 本机验证。下一阶段继续做真实小样本映射核对、跨源重复/冲突处理和复权因子对账。
