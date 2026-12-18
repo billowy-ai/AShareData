@@ -988,6 +988,39 @@ def publish_corporate_action_adjustment_factors(
         factors, dataset_name="adjustment_factors", registry_path=registry,
         validator=validator, run_id=f"{run_id}-adjustment-factors",
     )
+
+    # Derived factors are content-idempotent for the same canonical parent and
+    # calculation inputs, even when an orchestration retry uses a new run_id.
+    import pyarrow.parquet as pq
+    expected_rows = sorted(
+        json.dumps(row, sort_keys=True, default=str, separators=(",", ":"))
+        for row in table.to_pylist()
+    )
+    for existing in catalog.list_manifests("adjustment_factors"):
+        if parent_manifest_id not in catalog.lineage(existing["manifest_id"]):
+            continue
+        parquet_files = [
+            item for item in catalog.list_files(existing["manifest_id"])
+            if item["file_path"].endswith(".parquet")
+        ]
+        if len(parquet_files) != 1:
+            continue
+        existing_path = root / parquet_files[0]["file_path"]
+        if not existing_path.is_file():
+            continue
+        existing_rows = sorted(
+            json.dumps(row, sort_keys=True, default=str, separators=(",", ":"))
+            for row in pq.read_table(existing_path).to_pylist()
+        )
+        if existing_rows == expected_rows:
+            return {
+                "status": "already_published",
+                "factor_count": len(factors),
+                "parent_manifest_id": parent_manifest_id,
+                "manifest": None,
+                "existing_manifest_id": existing["manifest_id"],
+                "existing_path": str(existing_path),
+            }
     dates = [row["ex_date"] for row in factors]
     manifest, path = publish_dataset(
         table, dataset_name="adjustment_factors",
