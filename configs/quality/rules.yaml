@@ -40,3 +40,16 @@ datasets:
     allow_empty: false
   corporate_actions_quarantine:
     allow_empty: true
+  industry_master:
+    allow_empty: false
+  industry_daily:
+    allow_empty: false
+    date_field: trade_date
+    numeric_ranges:
+      open: {min: 0.0000001}
+      high: {min: 0.0000001}
+      low: {min: 0.0000001}
+      close: {min: 0.0000001}
+      volume: {min: 0}
+      turnover: {min: 0}
+    ohlc_consistency: true
