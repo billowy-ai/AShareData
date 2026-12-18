@@ -779,18 +779,27 @@ def publish_corporate_action_batch(
         dataset_version=dataset_version, max_rows=max_rows,
     )
     raw = result["raw"].get(source, {})
+    unmapped_raw_row_count = 0
+    if source == "tqcenter":
+        # Preserve the legacy status contract: Type=1 is normalized, while
+        # unsupported Type codes remain available in RAW and make publication
+        # explicitly partial even when Type=1 rows were also published.
+        unmapped_raw_row_count = len(records) - len(map_tqcenter_dividend_rows(records))
+    status = (
+        "raw_only_unmapped_tqcenter_types"
+        if source == "tqcenter" and result["canonical_event_count"] == 0
+        else "raw_and_normalized_partial_tqcenter_type1_only"
+        if source == "tqcenter" and unmapped_raw_row_count > 0
+        else "raw_published_no_new_normalized_rows"
+        if result["normalized_manifest"] is None
+        else "raw_and_normalized_published"
+    )
     return {
         **result,
-        "status": (
-            "raw_only_unmapped_tqcenter_types"
-            if result["canonical_event_count"] == 0 and source == "tqcenter"
-            else "raw_published_no_new_normalized_rows"
-            if result["normalized_manifest"] is None
-            else "raw_and_normalized_published"
-        ),
+        "status": status,
         "raw_manifest": raw.get("manifest"),
         "raw_manifest_path": raw.get("path"),
-        "unmapped_raw_row_count": len(records) - result["canonical_event_count"],
+        "unmapped_raw_row_count": unmapped_raw_row_count,
         "duplicates_skipped": result["duplicates_skipped"],
     }
 
