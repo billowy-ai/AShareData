@@ -120,5 +120,5 @@ def test_calendar_collectors_enforce_source_and_scope():
 
 def test_akshare_unbounded_calendar_api_is_not_called():
     # tool_trade_date_hist_sina has no date arguments and returns decades of data;
-    # this bounded collector intentionally uses index_zh_a_hist instead.
+    # this bounded collector intentionally uses index_zh_hist_em instead.
     assert callable(akshare_calendar_collector)
