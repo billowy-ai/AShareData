@@ -95,4 +95,4 @@ def adjust_price(raw_price: Any, security: str, bar_date: date,
     factors: Iterable[Mapping[str, Any]], **kwargs: Any) -> Decimal:
     price = _decimal(raw_price, "raw_price")
     if price is None: raise ValueError("raw_price is required")
-    return price * adjustment_multiplier(security, bar_date, factors, **kwargs)
+    return (price * adjustment_multiplier(security, bar_date, factors, **kwargs)).quantize(Decimal("0.0000000001"))
