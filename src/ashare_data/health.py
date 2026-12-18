@@ -93,8 +93,8 @@ def analyze_data_health(
                 "evidence": json.loads(observation["evidence_json"]),
             })
         coverage_score = sum(coverage_scores) / len(coverage_scores) if coverage_scores else None
-        coverage_status = ("pass" if coverage_score >= 0.99 else
-                           "warning" if coverage_score >= 0.95 else "fail") if coverage_score is not None else "unknown"
+        coverage_status = ("pass" if coverage_score >= 99.0 else
+                           "warning" if coverage_score >= 95.0 else "fail") if coverage_score is not None else "unknown"
         dims["completeness"] = {
             "status": "fail" if not file_complete else coverage_status if coverage_score is not None else "pass",
             "score": min(100.0 if file_complete else 0.0, coverage_score)
