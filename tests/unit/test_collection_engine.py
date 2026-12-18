@@ -114,6 +114,9 @@ def test_collection_retries_transient_connection_failure(tmp_path, caplog):
 
     assert result.row_count == 2
     assert result.retry_count == 1
+    stats = {item["source_id"]: item for item in catalog.source_run_health()}
+    assert stats["akshare"]["retry_count"] == 1
+    assert catalog.dataset_run_health()[0]["retry_count"] == 1
     assert collector.calls == 2
     assert "collection_retry" in caplog.text
     assert "collection_completed" in caplog.text
