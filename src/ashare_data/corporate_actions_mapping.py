@@ -536,3 +536,79 @@ def publish_corporate_action_batch(
         "unmapped_raw_row_count": len(records) - mapped_row_count,
         "duplicates_skipped": duplicates_skipped,
     }
+
+
+def collect_and_publish_corporate_actions(
+    source: str,
+    security_codes: list[str] | tuple[str, ...],
+    *,
+    collected_at: datetime,
+    start_date: date,
+    end_date: date,
+    run_id: str,
+    publish_options: Mapping[str, Any],
+    baostock_year_type: str = "operate",
+    tq_get_divid_factors: Any = None,
+) -> dict[str, Any]:
+    """Run a source collector and publish one unified corporate-action batch.
+
+    AKShare discovers per-security history; BaoStock is queried year by year;
+    TQCenter uses an injected Windows API callable and an explicit date range.
+    Full-history collection is local and caller-batched; this function imposes
+    no CI-sized security or row limit.
+    """
+    from .collection.corporate_actions import (
+        AKShareDividendHistoryCollector,
+        BaoStockDividendYearCollector,
+        TQCenterDividendCollector,
+    )
+    from .collection.protocol import CollectionRequest
+
+    codes = tuple(security_codes)
+    if not codes:
+        raise ValueError("security_codes cannot be empty")
+    if start_date > end_date:
+        raise ValueError("start_date cannot be later than end_date")
+
+    records: list[dict[str, Any]] = []
+    if source == "akshare":
+        request = CollectionRequest(
+            source_id="akshare", dataset_name="corporate_actions_raw",
+            run_id=run_id, security_codes=codes,
+        )
+        records.extend(AKShareDividendHistoryCollector().collect(request))
+    elif source == "baostock":
+        if baostock_year_type not in {"operate", "report"}:
+            raise ValueError("baostock_year_type must be operate or report")
+        collector = BaoStockDividendYearCollector()
+        for year in range(start_date.year, end_date.year + 1):
+            request = CollectionRequest(
+                source_id="baostock", dataset_name="corporate_actions_raw",
+                run_id=run_id, security_codes=codes,
+                parameters={"year": year, "year_type": baostock_year_type},
+            )
+            records.extend(collector.collect(request))
+    elif source == "tqcenter":
+        if tq_get_divid_factors is None:
+            raise ValueError("TQCenter requires tq_get_divid_factors from the Windows client")
+        request = CollectionRequest(
+            source_id="tqcenter", dataset_name="corporate_actions_raw",
+            run_id=run_id, start_date=start_date, end_date=end_date,
+            security_codes=codes,
+        )
+        records.extend(TQCenterDividendCollector(tq_get_divid_factors).collect(request))
+    else:
+        raise ValueError(f"unsupported corporate-action source: {source}")
+
+    if not records:
+        return {
+            "status": "no_source_rows",
+            "source": source,
+            "security_count": len(codes),
+            "row_count": 0,
+        }
+    return publish_corporate_action_batch(
+        source, records, collected_at=collected_at,
+        start_date=start_date, end_date=end_date, run_id=run_id,
+        **dict(publish_options),
+    )
