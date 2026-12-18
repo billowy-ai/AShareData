@@ -263,7 +263,7 @@ AShareData 是数据资产和生产层；AShare 通过稳定的 Python API 消�
 | A 阶段数据基础设施 | 进行中 | A1.1–A1.9 已完成 |
 | B 阶段基础证券与行情 | 进行中 | B1.1 已完成；B1.2–B1.6 已有实现并分项验证，仍有来源覆盖/真实数据验收；B1.7 待开始；B1.8 进行中 |
 | C 阶段公司行为与风险事件 | 未开始 | 现有部分 ST/生命周期资产需审计，不代表模块完成 |
-| D 阶段财务与市场结构 | 未开始 | 尚待 Schema 和来源验证 |
+| D 阶段财务与市场结构 | 进行中 | D07 指数成分快照适配、RAW/NORMALIZED 发布与 D07.3 对账代码已实现；等待批次 CI 验收，真实来源覆盖及 TQCenter Windows 实测仍未完成 |
 | E 阶段股东与资金行为 | 未开始 | 接口覆盖待验证 |
 | F 阶段量化衍生与性能 | 未开始 | 依赖上游数据质量 |
 | 全量数据质量验收 | 未开始 | 需各数据域逐项通过 |
@@ -318,7 +318,7 @@ AShareData 是数据资产和生产层；AShare 通过稳定的 Python API 消�
 | D1.2 | 建设三大财务报表标准化数据 | income/balance/cashflow | 单位、报告期、证券代码和主键校验通过 | 未开始 |
 | D1.3 | 建设财务指标、预告和快报 | financial indicators/forecasts | 指标口径、公告时间和来源可追溯 | 未开始 |
 | D1.4 | 建设财务更正和 PIT 查询 | revisions、PIT views | 历史时点查询不读取未来公告或后续更正 | 未开始 |
-| D1.5 | 建设重要指数主表和历史成分 | index_master、constituents | 成分生效时间和历史样本核验 | 未开始 |
+| D1.5 | 建设重要指数主表和历史成分 | index_master、index_constituent_snapshots、对账与覆盖率报告 | 快照来源对账、跨日期变化报告、时间语义和历史样本核验；不得由快照推断生效区间 | 进行中 |
 | D1.6 | 建设行业分类、行业指数行情 | industry_master、industry_daily | 分类标准/版本明确，指数历史覆盖可查 | 未开始 |
 | D1.7 | 建设行业历史成分 | industry_members | 调入调出及生效时间有样本证据 | 未开始 |
 | D1.8 | 建设通达信概念/板块及历史成分（可得范围内） | sector datasets | 明确区分行业、概念、风格和自定义板块 | 未开始 |
@@ -350,6 +350,20 @@ AShareData 是数据资产和生产层；AShare 通过稳定的 Python API 消�
 | F1.7 | 建设 Qlib BIN 转换与读取验证 | Qlib BIN | 本地 Qlib 可读取，关键数值与源数据一致 | 未开始 |
 | F1.8 | 建立 DuckDB / Polars / ClickHouse 基准测试 | benchmark report | 同机、同数据、冷/热缓存和资源指标可复现 | 未开始 |
 | F1.9 | 建立 AShare Python 数据接口契约和 E2E | API contract、E2E report | AShare 可读取行情、事件、公司行为和 PIT 数据 | 未开始 |
+
+
+#### D07.3 指数成分快照跨源对账与覆盖率分析（2026-12-19）
+
+- **代码状态**：已实现，等待统一批次 CI 验收；本阶段不触发真实全量采集。
+- 新增 `index_constituent_reconciliation.py`：按 `(index_code, snapshot_date)` 对齐来源快照，输出来源缺失、成分数量、并集/交集、来源间成员差异和覆盖率明细。
+- 同一来源存在多个日期快照时，计算成员新增、剔除、变化比例，并按可配置阈值标记大幅变化；该标记是审查提示，不自动判定数据错误。
+- 权重只在来源明确声明相同、非 `provider_native` 单位时跨源比较。当前各适配器仍保留来源原生权重，不进行跨源权重数值比较或单位猜测。
+- `source_update_date` 作为来源更新信息单独展示，不作为成分生效日期；`snapshot_date` 也不推断为有效日期，不生成历史有效区间。
+- 新增 `scripts/reconcile_index_constituent_snapshots.py`，支持多份标准化 Parquet 输入、JSON 报告输出及可选 DERIVED Manifest/DuckDB 血缘登记。
+- 补齐 Schema Registry 中 `index_constituent_snapshots` 数据集定义及快照日期/权重质量规则；此前采集发布脚本引用该数据集但 Registry 缺少定义，已在本阶段修复。
+- 补充沪深北证券代码归一化：裸代码 4/8 开头归入 BJ，并增加测试。
+- 新增离线测试覆盖匹配、成员差异、来源日期覆盖缺口、跨快照增删、异常变化阈值、权重单位隔离、重复/空数据及更新日期语义。
+- **仍未完成的真实数据验收**：BaoStock 仅支持当前适配器明确列出的指数；AKShare 仍为当前快照接口，不能回填历史；TQCenter 需 Windows 原生环境实测。当前覆盖率只描述输入 Parquet 实际包含的来源/指数/日期，不代表全市场或全历史完整。
 
 ### 11.4 每次开发后的状态记录模板
 
@@ -763,7 +777,7 @@ python scripts/collect_index_daily.py --source akshare \
 | 有界真实样本 | BaoStock 单指数、最多 10 个自然日 smoke 脚本已加入专项 workflow | 尚未执行成功；后续 workflow job 未分配 runner |
 | TQCenter Windows 实测 | 原生 `tq.get_market_data` 路径已实现 | 待本地 Windows 客户端验证 |
 | AKShare 指数在线实测 | 已切换最新 `index_zh_hist_em`，保留旧名兼容 | 待手动有界验证，不在 CI 自动重试 |
-| 历史指数成分 | TQCenter、BaoStock、AKShare 能力已盘点 | 适配器与快照 Schema 尚未开始 |
+| 历史指数成分 | TQCenter、BaoStock、AKShare 适配器与快照 Schema 已实现 | RAW/NORMALIZED 发布及离线对账代码已实现；CI 待验收，TQCenter Windows 原生实测和历史覆盖仍待完成 |
 
 **CI 说明：** 初版指数 RAW→Parquet 流水线 run [50308888153](https://github.com/billowy-ai/AShareData/actions/runs/50308888153) 通过；初版指数多源对账 run [50309200360](https://github.com/billowy-ai/AShareData/actions/runs/50309200360) 通过。之后新增 smoke、主数据发布、幂等和最新来源适配的工作流运行出现 job 无 runner 分配（`runner_id=0`、无执行 steps），属于 GitHub Actions runner 启动问题，不能据此判断代码测试失败，也不能宣称后续改动已通过 CI。
 
@@ -792,6 +806,6 @@ python scripts/collect_index_daily.py --source akshare \
 - 支持 BaoStock、AKShare 当前快照，以及注入 callable 的 TQCenter。TQCenter CLI 必须显式提供 `--tqcenter-callable module:function`；在 Windows 客户端可用前不假设默认连接方式。
 - 采集按指定快照日期和显式指数列表执行，不自动扫描全指数/全历史。相同 run_id 的 RAW 结果复用；NORMALIZED 发布校验来源、代码版本、父 RAW Manifest 和已发布文件哈希。
 - CI 增加 CLI 编译与帮助检查、离线 fixture 测试；不会在 CI 调用 TQCenter，也不会触发全市场成分采集。
-- 当前待办：跨源快照对账、成分覆盖率/成分数量变化检查，以及 Windows 环境下 TQCenter 原生接口实测。
+- D07.3 已补充跨源快照对账、来源/指数/日期覆盖统计、跨快照成分新增剔除及异常变化标记；Windows 环境下 TQCenter 原生接口实测仍待执行。
 
 - AKShare 的成分接口没有历史日期参数；采集入口现强制 `snapshot_date` 等于 Asia/Shanghai 当日日期，防止把当前快照伪装成历史成分。
