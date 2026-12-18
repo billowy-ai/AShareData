@@ -222,7 +222,7 @@ TQCenter Type=1 的字段语义已有文档依据并映射到统一模型（参�
 TQCenter `get_divid_factors` 的 Type=1 行按接口字段说明映射：`Bonus`（每 10 股现金分红）除以 10；`ShareBonus`（每 10 股送转股）除以 10，写入 `share_bonus_ratio`，不擅自拆分为送股和转增；`Allotment`（每 10 股配股数）除以 10，`AllotPrice` 映射为 CNY/share。Type=11（扩缩股）和 Type=15（重新调整）先保留 RAW，不作为普通分红记录；待取得更详细规则后另行建模。TQCenter Type=1 已有映射，但实际 Windows 返回值仍需本机小样本核验。
 
 
-公司行为采集的幂等约定：RAW 的 raw_record_id 包含采集批次标识，同一来源记录在不同批次重复观察时保留为不同 RAW 观察；NORMALIZED 的 action_id 由业务标识和 revision_id/source_record_id 确定，同一修订再次采集时跨已有 Parquet Manifest 检查并跳过，源记录发生变化时以新 action_id 追加修订。RAW 保留历史采集轨迹，NORMALIZED 不重复堆叠同一修订。
+公司行为采集的幂等约定：RAW 的 raw_record_id 包含采集批次标识，同一来源记录在不同批次重复观察时保留为不同 RAW 观察；NORMALIZED 的 action_id 稳定标识业务事件，不依赖来源或 revision_id，revision_id 对当前 canonical 字段集做内容指纹。同一业务事件再次采集时更新当前快照中的对应事件；无变化不发布新快照。当前仓库尚无已发布的公司行为生产数据，正式数据首次入库按空库初始化，不迁移此前测试运行产生的临时数据。
 
 
 本地统一采集入口为 `collect_and_publish_corporate_actions()`：AKShare 按证券发现历史分红；BaoStock 按 start/end 年份逐年查询；TQCenter 使用 Windows 客户端注入的 `get_divid_factors`，按显式日期区间查询。该入口不设置 CI 样本级证券数/行数限制，调用方按证券批次控制本地采集规模；采集完成后统一调用 RAW → NORMALIZED → Parquet/Manifest/Catalog 发布。
@@ -243,4 +243,4 @@ TQCenter `get_divid_factors` 的 Type=1 行按接口字段说明映射：`Bonus`
 
 ### Canonical snapshot and revision semantics
 
-NORMALIZED `corporate_actions` is published as a complete current snapshot, not as independent per-source append-only business rows. `action_id` is stable for the business event (security + effective date/plan identity); `revision_id` fingerprints the current canonical field set. When a later source enriches or corrects an event, the new snapshot replaces that event by `action_id`; the previous manifest remains historical lineage. Repeated unchanged pulls do not create a new normalized snapshot. RAW source observations remain append-only evidence. `source_ids_json` and `source_record_ids_json` record corroboration, not additional events.
+NORMALIZED `corporate_actions` is published as a complete current snapshot, not as independent per-source append-only business rows. `action_id` is stable for the business event (security + effective date/plan identity); `revision_id` fingerprints the current canonical field set. When a later source enriches or corrects an event, the new snapshot replaces that event by `action_id`; the previous manifest remains historical lineage. Repeated unchanged pulls do not create a new normalized snapshot. RAW source observations remain append-only evidence. `source_ids_json` and `source_record_ids_json` record corroboration, not additional events. The repository has not published a production corporate-action dataset yet: initialize the first production catalog and snapshot from an empty state; do not migrate or import earlier test-run artifacts.
