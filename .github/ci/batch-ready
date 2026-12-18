@@ -1,12 +1,14 @@
-batch_id: 2026-12-19-d1.7-industry-membership-pit-final2
+batch_id: 2026-12-19-d1.8-concept-membership
 branch: future
 scope:
-  - industry member snapshot and effective-interval normalized schemas
-  - taxonomy/version/source isolation and standardized security codes
-  - bounded AKShare current constituent and injected TQCenter snapshot collectors
-  - local RAW-to-NORMALIZED Parquet/Manifest/DuckDB membership publication CLI with idempotency
-  - snapshot observation intervals kept separate from business-effective intervals
-  - PIT query with knowledge cutoff and overlapping-interval conflict rejection
-  - schema, quality, regression tests and D1.7 documentation
-  - corrected collector imports and schema/quality version assertions from prior CI feedback
-summary: "Consolidated final D1.7 offline regression batch after fixing import and stale version assertions. No live provider requests, no Windows TQCenter access, no full-market or full-history collection."
+  - independent concept taxonomy and versioned concept master schema
+  - concept member snapshots with source update, available and collected timestamps
+  - source-evidenced effective membership intervals using half-open validity
+  - snapshot-only observation intervals kept separate from business-effective dates
+  - PIT queries with knowledge cutoff and overlap ambiguity rejection
+  - AKShare current-only concept list and selected-concept member adapters
+  - prevent AKShare current snapshots from being backdated
+  - bounded TQCenter injected collector contract
+  - local RAW JSONL to NORMALIZED Parquet, Manifest and DuckDB publication CLI
+  - concept Arrow schema, quality rules, unit tests, source capability and RT documentation
+summary: "Consolidated D1.8 offline regression batch. No live provider requests, no Windows TQCenter access, no full-market or full-history collection. Real-data acceptance remains open under RT-087 through RT-090."
