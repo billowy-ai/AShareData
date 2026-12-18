@@ -81,7 +81,6 @@ class MetadataCatalog:
             )
         """)
         self._connection.execute("ALTER TABLE collection_attempts ADD COLUMN IF NOT EXISTS retry_count INTEGER DEFAULT 0")
-        self._connection.execute("ALTER TABLE health_coverage_targets ADD COLUMN IF NOT EXISTS denominator_evidence_json VARCHAR DEFAULT '{}'")
         self._connection.execute("""
             CREATE TABLE IF NOT EXISTS real_data_validation_evidence (
                 evidence_id VARCHAR PRIMARY KEY, test_id VARCHAR NOT NULL,
@@ -102,6 +101,7 @@ class MetadataCatalog:
                 UNIQUE(dataset_name, scope_key)
             )
         """)
+        self._connection.execute("ALTER TABLE health_coverage_targets ADD COLUMN IF NOT EXISTS denominator_evidence_json VARCHAR DEFAULT '{}'")
         self._connection.execute("""
             CREATE TABLE IF NOT EXISTS health_coverage_observations (
                 observation_id VARCHAR PRIMARY KEY, target_id VARCHAR NOT NULL,
