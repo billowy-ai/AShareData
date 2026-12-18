@@ -269,7 +269,7 @@ def run_bounded_real_data_smoke(
             )
             quality = {"quality_passed": bool(report.passed), "row_count": table.num_rows,
                        "quality_findings": report.to_dict() if hasattr(report, "to_dict") else str(report)}
-        else:
+        elif kind == "index_constituents":
             if fetch_index_constituents is None:
                 if provider == "baostock":
                     from .collection.index_constituents import fetch_baostock_index_constituents
