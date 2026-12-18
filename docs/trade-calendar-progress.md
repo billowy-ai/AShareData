@@ -25,7 +25,7 @@ python scripts/collect_trade_calendar.py --market CN --start-date 2020-01-01 --e
 - [x] Schema 和市场级标准化
 - [x] 三来源合并语义与冲突告警
 - [x] 本地正式采集 CLI
-- [x] Mock/fixture 测试
+- [x] Mock/fixture 测试（集中 CI Run 50291391846：39 passed）
 - [ ] 集中 CI 验收
 - [ ] BaoStock/AKShare 有界真实样本核验
 - [ ] TQCenter 注入接口契约验证（Windows 客户端现场验证为可选）

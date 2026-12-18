@@ -20,7 +20,7 @@ def load_callable(spec:str):
     return value
 def main():
     p=argparse.ArgumentParser(description="Collect a market calendar locally into RAW and NORMALIZED layers.")
-    p.add_argument("--market",default="CN",choices=("CN","HK","US")); p.add_argument("--start-date",required=True); p.add_argument("--end-date",required=True)
+    p.add_argument("--market",default="CN",choices=("CN",)); p.add_argument("--start-date",required=True); p.add_argument("--end-date",required=True)
     p.add_argument("--sources",default="baostock,akshare"); p.add_argument("--tqcenter-callable")
     p.add_argument("--data-root",default="data"); p.add_argument("--manifest-root",default="manifests"); p.add_argument("--catalog-path",default="catalog.duckdb")
     p.add_argument("--run-id",required=True); p.add_argument("--code-version",default=os.environ.get("GITHUB_SHA","local")); a=p.parse_args()

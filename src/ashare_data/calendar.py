@@ -11,11 +11,11 @@ def _bool_value(value:Any)->bool:
     if value in (1,"1","true","True","OPEN","open","交易"): return True
     if value in (0,"0","false","False","CLOSED","closed","休市"): return False
     raise ValueError(f"unsupported is_open value: {value!r}")
-def normalize_trade_calendar(records:Iterable[Mapping[str,Any]],*,market:str,source:str,collected_at:datetime,start_date:date,end_date:date,date_column:str="trade_date",open_column:str="is_open",max_rows:int=4000)->list[dict[str,Any]]:
+def normalize_trade_calendar(records:Iterable[Mapping[str,Any]],*,market:str,source:str,collected_at:datetime,start_date:date,end_date:date,date_column:str="trade_date",open_column:str="is_open",max_rows:int|None=None)->list[dict[str,Any]]:
     market=str(market).strip().upper()
     if market not in _MARKETS: raise ValueError("market must be CN, HK or US")
     if start_date>end_date: raise ValueError("start_date cannot be later than end_date")
-    if not 1<=max_rows<=4000: raise ValueError("max_rows must be between 1 and 4000")
+    if max_rows is not None and max_rows<1: raise ValueError("max_rows must be positive when provided")
     if collected_at.tzinfo is None or collected_at.utcoffset() is None: raise ValueError("collected_at must be timezone aware")
     rows=[]; seen=set()
     for raw in records:
@@ -24,7 +24,7 @@ def normalize_trade_calendar(records:Iterable[Mapping[str,Any]],*,market:str,sou
         if not start_date<=day<=end_date: raise ValueError(f"calendar date {day} is outside requested range")
         if day in seen: raise ValueError(f"duplicate calendar date: {day}")
         seen.add(day); rows.append({"market":market,"trade_date":day,"is_open":_bool_value(raw.get(open_column)),"source":source,"collected_at":collected_at.astimezone(timezone.utc)})
-        if len(rows)>max_rows: raise ValueError(f"calendar sample exceeds max_rows={max_rows}")
+        if max_rows is not None and len(rows)>max_rows: raise ValueError(f"calendar sample exceeds max_rows={max_rows}")
     return sorted(rows,key=lambda row:row["trade_date"])
 def reconcile_market_trade_calendar(source_records:Mapping[str,Iterable[Mapping[str,Any]]],*,market:str,collected_at:datetime,start_date:date,end_date:date,primary_source:str="baostock")->tuple[list[dict[str,Any]],list[dict[str,Any]]]:
     if primary_source not in source_records: raise ValueError(f"primary source {primary_source!r} is required")
