@@ -162,3 +162,56 @@ def tqcenter_collector(
         "tqcenter", fetch_one, columns=columns,
         volume_unit=volume_unit, turnover_unit=turnover_unit,
     )
+
+
+class RawDailyBarsCollector(BaseCollector):
+    """Persist provider-native daily bars while adding canonical request identity.
+
+    The RAW layer keeps all source fields unchanged and adds only the canonical
+    security_code/trade_date envelope required for scope checks and later mapping.
+    """
+
+    dataset_name = "stock_daily"
+
+    def __init__(self, source_id: str, fetch_one, *, date_column: str):
+        if source_id not in {"baostock", "akshare", "tqcenter"}:
+            raise ValueError("unsupported daily-bars source")
+        if not callable(fetch_one):
+            raise TypeError("fetch_one must be callable")
+        if not isinstance(date_column, str) or not date_column:
+            raise ValueError("date_column must be non-empty")
+        self.source_id = source_id
+        self.fetch_one = fetch_one
+        self.date_column = date_column
+
+    def collect(self, request):
+        from ..security_master import optional_date
+
+        if request.source_id != self.source_id or request.dataset_name != self.dataset_name:
+            raise ValueError("request does not match raw daily-bars collector")
+        if not request.security_codes or request.start_date is None or request.end_date is None:
+            raise ValueError("raw daily-bars collection requires securities and date bounds")
+        for requested_code in request.security_codes:
+            code = _validated_scope(requested_code, request.start_date, request.end_date)
+            raw_rows = self.fetch_one(code, request.start_date, request.end_date)
+            if not raw_rows:
+                raise ValueError(f"{self.source_id} returned no daily bars for {code}")
+            for raw in raw_rows:
+                if not isinstance(raw, Mapping):
+                    raise TypeError("provider daily-bar rows must be mappings")
+                day = optional_date(raw.get(self.date_column))
+                if day is None or not request.start_date <= day <= request.end_date:
+                    raise ValueError(f"{self.source_id} returned an invalid/out-of-range date for {code}")
+                yield {**dict(raw), "security_code": code, "trade_date": day.isoformat()}
+
+
+def raw_baostock_collector() -> RawDailyBarsCollector:
+    return RawDailyBarsCollector("baostock", fetch_baostock_daily_bars, date_column="date")
+
+
+def raw_akshare_collector() -> RawDailyBarsCollector:
+    return RawDailyBarsCollector("akshare", fetch_akshare_daily_bars, date_column="日期")
+
+
+def raw_tqcenter_collector(fetch_one) -> RawDailyBarsCollector:
+    return RawDailyBarsCollector("tqcenter", fetch_one, date_column="trade_date")
