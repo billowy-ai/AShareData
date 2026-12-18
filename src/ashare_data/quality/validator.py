@@ -34,6 +34,7 @@ class QualityReport:
     row_count: int
     passed: bool
     checks: tuple[QualityCheck, ...]
+    quality_rules_version: str = "unknown"
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -42,6 +43,7 @@ class QualityReport:
             "checked_at": self.checked_at.astimezone(timezone.utc).isoformat(),
             "row_count": self.row_count,
             "passed": self.passed,
+            "quality_rules_version": self.quality_rules_version,
             "checks": [asdict(item) for item in self.checks],
         }
 
@@ -212,6 +214,7 @@ class QualityValidator:
             row_count=row_count,
             passed=all(item.passed for item in checks),
             checks=tuple(checks),
+            quality_rules_version=self.rules["quality_rules_version"],
         )
 
     def validate_parquet(

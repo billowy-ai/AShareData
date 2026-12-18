@@ -738,3 +738,5 @@ python scripts/collect_index_daily.py --source akshare \
 ```
 
 `--max-rows` 只用于有界样本，不设时允许本地完整历史采集。重复执行同一 run_id 会校验输入指纹并复用已发布产物；修改日期、来源、单位、代码版本或指数注册表后必须使用新的 run_id。
+
+- 新增 `index_daily`/`index_master` Schema 并将指数行情必需字段设为非空后，Schema Registry 版本升至 1.5.0；质量规则版本升至 1.1.0，质量报告 JSON 现在明确记录规则版本。
