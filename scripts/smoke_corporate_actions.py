@@ -8,9 +8,13 @@ from __future__ import annotations
 import argparse
 import json
 import re
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from decimal import Decimal, InvalidOperation
 
+from ashare_data.corporate_actions_mapping import (
+    CORPORATE_ACTION_MAPPING_VERSION,
+    normalize_corporate_action_source_rows,
+)
 from ashare_data.collection.corporate_actions import (
     fetch_akshare_dividend_history,
     fetch_baostock_dividend_year,
@@ -115,7 +119,23 @@ def main() -> int:
     else:
         rows = fetch_baostock_dividend_year(args.security_code, args.year)
         endpoint = "query_dividend_data"
-    # Do not print source payloads: report only bounded request metadata and shape.
+    # Run the exact source mapping and canonical normalizer on this bounded live
+    # sample. No source payloads or data files are written.
+    normalized_rows = normalize_corporate_action_source_rows(
+        args.source, rows, collected_at=datetime.now(timezone.utc),
+        start_date=date(1900, 1, 1), end_date=date(2100, 12, 31),
+    )
+    normalized_sample = [{
+        key: str(row.get(key)) if row.get(key) is not None else None
+        for key in (
+            "action_type", "announcement_date", "record_date", "ex_date",
+            "pay_date", "cash_dividend_per_share", "bonus_share_ratio",
+            "transfer_share_ratio", "share_bonus_ratio", "rights_issue_ratio",
+            "rights_issue_price",
+        )
+    } for row in normalized_rows[:10]]
+    # Do not print source payloads: report bounded request metadata, shape and
+    # a small canonical-value sample after unit conversion.
     fields = sorted({key for row in rows for key in row})
     audit = audit_cninfo_dividend_rows(rows) if args.source == "akshare" else None
     payload_fields = sorted({
@@ -131,6 +151,9 @@ def main() -> int:
         "security_code": args.security_code,
         "year": args.year,
         "rows": len(rows),
+        "normalized_rows": len(normalized_rows),
+        "mapping_version": CORPORATE_ACTION_MAPPING_VERSION,
+        "normalized_sample": normalized_sample,
         "record_fields": fields,
         "source_payload_fields": payload_fields,
         "data_written": False,
