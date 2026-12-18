@@ -28,7 +28,8 @@ def test_adjustment_modes_are_point_in_time_anchored():
  assert adjust_price("10","600000.SH",pre,f,mode="dynamic",anchor_date=post)==Decimal("9")
 def test_adjustment_requires_anchor_and_positive_close():
  with pytest.raises(ValueError,match="anchor_date"): adjust_price("10","600000.SH",date(2026,5,29),[],mode="dynamic")
- rows=normalize_corporate_actions([action()],source="fixture",collected_at=NOW,start_date=date(2026,1,1),end_date=date(2026,12,31))\n with pytest.raises(ValueError,match="positive previous close"): calculate_adjustment_factors(rows,previous_closes={})
+ rows=normalize_corporate_actions([action()],source="fixture",collected_at=NOW,start_date=date(2026,1,1),end_date=date(2026,12,31))
+ with pytest.raises(ValueError,match="positive previous close"): calculate_adjustment_factors(rows,previous_closes={})
 
 
 def test_rights_issue_requires_subscription_price():
