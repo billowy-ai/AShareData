@@ -402,7 +402,10 @@ def _existing_normalized_action_ids(catalog: Any, data_root: Path) -> set[str]:
     existing: set[str] = set()
     for manifest in catalog.list_manifests("corporate_actions"):
         for file_record in catalog.list_files(manifest["manifest_id"]):
-            path = data_root / file_record["file_path"]
+            relative_path = Path(file_record["file_path"])
+            if relative_path.suffix.lower() != ".parquet":
+                continue
+            path = data_root / relative_path
             if not path.is_file():
                 raise FileNotFoundError(
                     f"catalogued corporate-action Parquet file is missing: {path}"
