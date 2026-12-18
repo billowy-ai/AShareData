@@ -136,7 +136,7 @@ PIT 必须同时考虑业务有效时间和信息可用时间。财务、公告�
 
 ### 7.6 corporate_actions
 
-主键 action_id；无稳定来源 ID 时生成确定性 ID 并保留 source_record_id。字段：action_id、security_code、action_type、announcement_date、record_date、ex_date、pay_date、cash_dividend_per_share、bonus_share_ratio、transfer_share_ratio、rights_issue_ratio、rights_issue_price、currency、revision_id、source、source_record_id、collected_at。比例使用 fraction；现金分红和配股价格为 CNY/share。无对应业务含义或尚未披露的字段为 null，不填 0；尚无除权日的预案仍可保留在 NORMALIZED，但不得参与复权因子计算。公告修订追加版本。
+主键 action_id；无稳定来源 ID 时生成确定性 ID 并保留 source_record_id。字段：action_id、security_code、action_type、announcement_date、plan_announcement_date、implementation_announcement_date、record_date、ex_date、pay_date、share_credit_date、bonus_share_listing_date、cash_dividend_per_share、bonus_share_ratio、transfer_share_ratio、rights_issue_ratio、rights_issue_price、currency、revision_id、source、source_record_id、collected_at。比例使用 fraction；现金分红和配股价格为 CNY/share。无对应业务含义或尚未披露的字段为 null，不填 0；尚无除权日的预案仍可保留在 NORMALIZED，但不得参与复权因子计算。公告修订追加版本。
 
 ### 7.7 security_events
 
@@ -205,7 +205,7 @@ RAW 数据集 `corporate_actions_raw` 以 raw_record_id 为主键，保存 secur
 | BaoStock | dividStocksPs | bonus_share_ratio | 已是每股送股数，不缩放 |
 | BaoStock | dividReserveToStockPs | transfer_share_ratio | 已是每股转增数，不缩放 |
 
-AKShare 的“实施方案公告日期”映射 announcement_date；“股权登记日/除权日/派息日”分别映射 record_date/ex_date/pay_date。BaoStock 使用 dividPlanDate/dividRegistDate/dividOperateDate/dividPayDate。BaoStock 的 dividCashPsAfterTax 不替代税前现金分红字段；dividCashStock 只作为 RAW 描述保留。
+AKShare 的“实施方案公告日期”映射 announcement_date 和 implementation_announcement_date；“股权登记日/除权日/派息日/股份到账日”分别映射 record_date/ex_date/pay_date/share_credit_date。BaoStock 的 dividPlanAnnounceDate、dividPlanDate、dividRegistDate、dividOperateDate、dividPayDate、dividStockMarketDate 分别映射 plan_announcement_date、implementation_announcement_date、record_date、ex_date、pay_date、bonus_share_listing_date；announcement_date 保持为 implementation_announcement_date 的通用兼容字段。BaoStock 的 dividCashPsAfterTax 不替代税前现金分红字段；dividCashStock 只作为 RAW 描述保留。
 
 TQCenter 当前适配结果仅保留供应商原始除权因子行。因尚未完成实际 Windows API 返回字段、因子方向、计算基准及单位核验，不将其伪装成公司行为分项，也不直接写入 corporate_actions。它后续应作为独立复权因子来源用于交叉校验，或在能够取得完整公司行为分项后再映射。
 
