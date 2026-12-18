@@ -19,7 +19,7 @@ def test_calculate_cash_dividend_factor():
 def test_combined_action_formula():
  rows=normalize_corporate_actions([action(action_type="combined",cash_dividend_per_share="0.5",bonus_share_ratio="0.1",transfer_share_ratio="0.1",rights_issue_ratio="0.2",rights_issue_price="5.0")],source="fixture",collected_at=NOW,start_date=date(2026,1,1),end_date=date(2026,12,31))
  factors=calculate_adjustment_factors(rows,previous_closes={("600000.SH",date(2026,6,1)):"10"})
- assert factors[0]["theoretical_ex_price"]==Decimal("10")/Decimal("1.4")
+ assert factors[0]["theoretical_ex_price"]==Decimal("10.5")/Decimal("1.4")
 def test_adjustment_modes_are_point_in_time_anchored():
  f=[{"security_code":"600000.SH","ex_date":date(2026,6,1),"adjustment_factor":Decimal("10")/Decimal("9")}];pre=date(2026,5,29);post=date(2026,6,2)
  assert adjust_price("10","600000.SH",pre,f,mode="qfq",anchor_date=post)==Decimal("9")
@@ -29,3 +29,9 @@ def test_adjustment_modes_are_point_in_time_anchored():
 def test_adjustment_requires_anchor_and_positive_close():
  with pytest.raises(ValueError,match="anchor_date"): adjust_price("10","600000.SH",date(2026,5,29),[],mode="dynamic")
  with pytest.raises(ValueError,match="positive previous close"): calculate_adjustment_factors([],previous_closes={})
+
+
+def test_rights_issue_requires_subscription_price():
+ with pytest.raises(ValueError, match="rights_issue_price"):
+  normalize_corporate_actions([action(rights_issue_ratio="0.1", rights_issue_price=None)],
+   source="fixture", collected_at=NOW, start_date=date(2026,1,1), end_date=date(2026,12,31))
