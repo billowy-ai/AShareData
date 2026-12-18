@@ -81,11 +81,13 @@ class MetadataCatalog:
             )
         """)
         self._connection.execute("ALTER TABLE collection_attempts ADD COLUMN IF NOT EXISTS retry_count INTEGER DEFAULT 0")
+        self._connection.execute("ALTER TABLE health_coverage_targets ADD COLUMN IF NOT EXISTS denominator_evidence_json VARCHAR DEFAULT '{}'")
         self._connection.execute("""
             CREATE TABLE IF NOT EXISTS health_coverage_targets (
                 target_id VARCHAR PRIMARY KEY, dataset_name VARCHAR NOT NULL,
                 scope_key VARCHAR NOT NULL, expected_count BIGINT NOT NULL,
                 start_date DATE, end_date DATE, description VARCHAR NOT NULL,
+                denominator_evidence_json VARCHAR NOT NULL DEFAULT '{}',
                 UNIQUE(dataset_name, scope_key)
             )
         """)
@@ -331,6 +333,7 @@ class MetadataCatalog:
     def register_health_coverage_target(
         self, *, dataset_name: str, scope_key: str, expected_count: int,
         start_date: Any = None, end_date: Any = None, description: str = "",
+        denominator_evidence: dict[str, Any] | None = None,
     ) -> str:
         """Register an explicit denominator for coverage; never infer universe size."""
         self._ensure_open()
@@ -347,12 +350,14 @@ class MetadataCatalog:
         target_id = existing[0] if existing else str(uuid4())
         self._connection.execute("""
             INSERT INTO health_coverage_targets
-                (target_id,dataset_name,scope_key,expected_count,start_date,end_date,description)
-            VALUES (?,?,?,?,?,?,?)
+                (target_id,dataset_name,scope_key,expected_count,start_date,end_date,description,denominator_evidence_json)
+            VALUES (?,?,?,?,?,?,?,?)
             ON CONFLICT (dataset_name,scope_key) DO UPDATE SET
                 expected_count=excluded.expected_count,start_date=excluded.start_date,
-                end_date=excluded.end_date,description=excluded.description
-        """, [target_id,dataset_name,scope_key,expected_count,start_date,end_date,description])
+                end_date=excluded.end_date,description=excluded.description,
+                denominator_evidence_json=excluded.denominator_evidence_json
+        """, [target_id,dataset_name,scope_key,expected_count,start_date,end_date,description,
+              json.dumps(denominator_evidence or {}, ensure_ascii=False, sort_keys=True)])
         return target_id
 
     def record_health_coverage(
