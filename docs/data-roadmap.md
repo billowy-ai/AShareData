@@ -771,3 +771,8 @@ Added integration tests that publish a small trade-calendar sample into temporar
 - `compileall src scripts` 通过；完整 `pytest tests` 通过。
 - 本次 live provider smoke 按工作流默认策略跳过；没有访问实时数据源，没有全量/全历史采集。
 - 本次 CI 证明代码与离线测试通过，不代表 TQCenter Windows 原生接口或历史成分数据覆盖已经验收。
+
+
+## 真实数据验证台账
+
+所有数据域真实来源测试统一维护于 [docs/real-data-validation-plan.md](real-data-validation-plan.md)，当前登记 RT-001 至 RT-114。该台账区分 L1 接口可用性、L2 数据正确性、L3 历史覆盖率、L4 业务一致性；代码/fixture/普通 CI 通过不得替代真实数据验收。新增或执行真实测试时，必须更新对应 RT 项及证据，不得在不同文档维护相互矛盾的状态。
