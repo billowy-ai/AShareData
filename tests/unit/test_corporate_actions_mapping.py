@@ -21,6 +21,7 @@ from ashare_data.corporate_actions_mapping import (
     map_tqcenter_dividend_row,
     reconcile_corporate_action_facts,
     normalize_reconciled_corporate_action_sources,
+    publish_reconciled_corporate_action_batch,
 )
 
 NOW = datetime(2026, 12, 18, tzinfo=timezone.utc)
@@ -627,3 +628,42 @@ def test_multi_source_normalization_returns_one_schema_ready_fact():
     assert fact["cash_dividend_per_share"] == Decimal("0.25")
     assert fact["action_id"].startswith("ca:")
     assert result["conflicts"] == []
+
+
+def test_reconciled_publisher_writes_source_raw_and_one_normalized_dataset(tmp_path):
+    root = __import__("pathlib").Path(__file__).resolve().parents[2]
+    sources = {
+        "akshare": [{
+            "security_code": "600000.SH",
+            "source_endpoint": "stock_dividend_cninfo",
+            "source_payload": {
+                "实施方案公告日期": "2025-06-01", "股权登记日": "2025-06-09",
+                "除权日": "2025-06-10", "派息比例": 2.5,
+            },
+        }],
+        "baostock": [{
+            "security_code": "600000.SH", "dividPlanDate": "2025-06-01",
+            "dividRegistDate": "2025-06-09", "dividOperateDate": "2025-06-10",
+            "dividCashPsBeforeTax": "0.25",
+        }],
+    }
+    with MetadataCatalog(tmp_path / "catalog.duckdb") as catalog:
+        catalog.register_source_registry(
+            load_source_registry(root / "configs/sources/registry.yaml")
+        )
+        result = publish_reconciled_corporate_action_batch(
+            sources, collected_at=NOW, start_date=date(2025, 1, 1),
+            end_date=date(2025, 12, 31), run_id="ca-multi-source",
+            data_root=str(tmp_path / "data"),
+            manifest_root=str(tmp_path / "manifests"), catalog=catalog,
+            schema_registry_path=str(root / "configs/schemas/registry.yaml"),
+            quality_rules_path=str(root / "configs/quality/rules.yaml"),
+            code_version="test", source_priority={"akshare": 1, "baostock": 2},
+        )
+        assert result["status"] == "canonical_published"
+        assert len(result["raw_manifests"]) == 2
+        assert result["normalized_manifest"].row_count == 1
+        assert result["normalized_manifest"].source_id is None
+        assert len(result["normalized_manifest"].parent_manifest_ids) == 2
+        assert len(catalog.list_manifests("corporate_actions_raw")) == 2
+        assert len(catalog.list_manifests("corporate_actions")) == 1
