@@ -6,7 +6,6 @@ _SUFFIXES = {"SH": "SH", "SZ": "SZ", "BJ": "BJ"}
 
 
 def security_code(code: str, exchange: str) -> str:
-    """Require an explicit exchange; never infer market from code prefixes."""
     code = str(code).strip().upper()
     exchange = str(exchange).strip().upper()
     if "." in code:
@@ -32,7 +31,6 @@ def optional_date(value):
 
 
 def normalize_security(row, *, source, exchange, collected_at, status="unknown"):
-    """Map an explicitly identified stock record; unknown dates remain null."""
     if collected_at.tzinfo is None or collected_at.utcoffset() is None:
         raise ValueError("collected_at must be timezone aware")
     if status not in {"listed", "delisted", "suspended", "unknown"}:
@@ -52,10 +50,6 @@ def normalize_security(row, *, source, exchange, collected_at, status="unknown")
 
 
 def map_akshare_rows(records, *, exchange, columns, collected_at, status="unknown", limit=10):
-    """Map a bounded in-memory sample using an explicit source column map.
-
-    This function does not call AKShare or limit upstream network responses.
-    """
     if not 1 <= limit <= 10:
         raise ValueError("sample limit must be 1..10")
     from itertools import islice
@@ -69,7 +63,6 @@ def map_akshare_rows(records, *, exchange, columns, collected_at, status="unknow
 
 
 def map_tqcenter_record(record, *, exchange, columns, collected_at, status="unknown"):
-    """Map a caller-supplied TQCenter response; no terminal connection."""
     return normalize_security(
         {target: record.get(origin) for target, origin in columns.items()},
         source="tqcenter", exchange=exchange, collected_at=collected_at, status=status
@@ -77,11 +70,18 @@ def map_tqcenter_record(record, *, exchange, columns, collected_at, status="unkn
 
 
 def map_baostock_record(record, *, exchange, columns, collected_at):
-    """Normalize one code-filtered BaoStock basic-info record."""
     row = {target: record.get(origin) for target, origin in columns.items()}
     provider_status = str(row.pop("status", "")).strip()
     status = {"1": "listed", "0": "delisted"}.get(provider_status, "unknown")
     return normalize_security(
         row, source="baostock", exchange=exchange,
         collected_at=collected_at, status=status,
+    )
+
+
+def map_efinance_record(record, *, exchange, columns, collected_at):
+    row = {target: record.get(origin) for target, origin in columns.items()}
+    return normalize_security(
+        row, source="efinance", exchange=exchange,
+        collected_at=collected_at, status="unknown",
     )
