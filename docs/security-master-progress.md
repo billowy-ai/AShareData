@@ -457,3 +457,12 @@ Added `corporate_actions_pipeline.py` as the application-service abstraction (`C
 - 最新专项 CI：commit `fcf60c11d04493d5f80890250201bdde06fd6927`，Run [50288101830](https://github.com/billowy-ai/AShareData/actions/runs/50288101830)，**96 passed in 9.53s**；本地正式采集 CLI 的 `py_compile` 与 `--help` 检查也通过。
 - 此次 CI 为 mock/fixture 与本地 CLI 验证，不代表已完成 AKShare/BaoStock 历史公司行为全量采集，也不代表 TQCenter Windows 客户端已做现场验证。GitHub Actions 仍只执行代码测试和有界接入测试。
 
+### B1.5 本地日线 RAW → NORMALIZED 发布入口（2026-12-18）
+
+- 新增 `RawDailyBarsCollector`，保留 BaoStock/AKShare/TQCenter 供应商原始字段，并补充统一证券代码与交易日期范围信息。
+- 新增 `scripts/collect_daily_bars.py`：通过 CollectionEngine 发布 RAW JSONL 和 Manifest；随后执行单位换算、未复权行情标准化、质量验证和 NORMALIZED Parquet 发布。
+- NORMALIZED Manifest 以 RAW Manifest 为 parent，并与 RAW 一同登记 DuckDB Catalog。
+- 支持多证券和本地完整日期范围；CI 小样本边界不进入生产 collector。TQCenter 通过本地注入 callable 接入，CI 不运行 Windows 客户端。
+- CI Run [50288997485](https://github.com/billowy-ai/AShareData/actions/runs/50288997485) 成功：**38 passed in 1.98s**；CLI 编译及帮助输出检查通过。
+- 仍未完成：BaoStock/AKShare 日线真实样本逐行核验、跨源价格/成交量/成交额差异审计，以及 TQCenter 本地真实客户端验证。不能将本次 mock/fixture 测试表述为真实行情覆盖验收。
+
