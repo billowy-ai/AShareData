@@ -235,3 +235,19 @@ PYTHONPATH=src python scripts/run_real_data_smoke.py \
 - Python 3.12 compileall 通过；完整测试 **371 passed、0 failed、3 warnings**。
 - Live Smoke skipped；没有调用真实指数行情接口。
 - RT-032/RT-033 的执行器离线契约和质量校验通过；真实 L1-L4 状态仍以台账为准。
+
+
+### D3.3 指数成分快照 Smoke 扩展（离线实现，待 CI）
+
+新增：
+- RT-038：BaoStock 历史指数成分快照，单指数、单个 snapshot_date、最多 10/100 条（CLI 默认 10、最大 100）。
+- RT-039：AKShare 当前指数成分快照，单指数、单次请求、最多 100 条；必须使用 Asia/Shanghai 当日日期。
+- 输出统一标记 `temporal_semantics=snapshot_only`，不推断成员有效区间，也不允许将当前快照回填历史。
+- 超过 max_rows 直接拒绝；真实接口仍需人工运行。
+
+示例：
+
+```bash
+PYTHONPATH=src python scripts/run_real_data_smoke.py \
+  --test-id RT-038 --index-code 000016.SH --snapshot-date 2026-12-18 --max-rows 100
+```
