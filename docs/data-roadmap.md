@@ -786,14 +786,15 @@ Implemented:
 - Added industry daily normalization with bounded dates, duplicate-date rejection, OHLC consistency checks and explicit volume/turnover unit conversion.
 - Added AKShare Eastmoney industry-board master and daily-history adapters. The current master is labeled `eastmoney_industry/provider_current`; it is not treated as a historical taxonomy revision.
 - Added injected TQCenter master/daily adapter contracts. Native Windows client behavior and units remain unverified.
-- Added schema/quality and mock API contract tests. No live provider requests or bulk data collection were run.
+- Added schema/quality and mock API contract tests.
+- Added `scripts/collect_industry_data.py` for bounded local master/daily collection, RAW JSONL + RAW Manifest, NORMALIZED Parquet, quality report, NORMALIZED Manifest and DuckDB lineage. Automatic retries are disabled for this provider path.
 
 Important source boundary:
 - BaoStock's per-security industry classification is not an industry index time series. This milestone does not fabricate industry index bars from stock bars or claim a complete BaoStock industry taxonomy feed.
 - Current industry master snapshots do not establish historical `industry_members` validity intervals. Historical membership remains a separate PIT evidence task.
 
 Still open:
-- Add local RAW → NORMALIZED publication CLIs for industry master and daily data.
+- Add source-specific live sample evidence and improve operational guidance from local runs.
 - Add a bounded BaoStock per-security industry mapping adapter if it adds useful independent coverage.
 - Reconcile taxonomy names/codes against official classification standards and establish explicit version/effective-date evidence.
 - Perform bounded AKShare live checks and TQCenter Windows native checks; update RT-083/RT-084 only when evidence is stored.
