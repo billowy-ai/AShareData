@@ -73,3 +73,29 @@ def test_weights_and_freshness_validation():
     with pytest.raises(ValueError, match="at least one"):
         analyze_data_health(EmptyCatalog(), weights={key: 0 for key in
             ("completeness", "accuracy", "timeliness", "consistency", "reliability", "lineage")})
+
+
+
+def test_measured_source_reliability_requires_minimum_sample_count(tmp_path):
+    from datetime import timedelta
+
+    now = datetime.now(timezone.utc)
+    with MetadataCatalog(tmp_path / "reliability.duckdb") as catalog:
+        catalog.register_source_registry({"sources": [
+            {"source_id": "tqcenter", "name": "TQ", "source_type": "desktop",
+             "status": "configured", "priority": 1, "domains": [], "notes": ""}
+        ]})
+        manifest = _manifest(layer="RAW")
+        catalog.register_manifest(manifest)
+        for index in range(5):
+            catalog.record_collection_attempt(
+                source_id="tqcenter", dataset_name="stock_daily", run_id=f"run-{index}",
+                started_at=now - timedelta(minutes=2), finished_at=now - timedelta(minutes=1),
+                status="success", row_count=10, manifest_id=manifest.manifest_id,
+            )
+        report = analyze_data_health(catalog, as_of=now)
+    dataset = report["datasets"][0]
+    assert dataset["dimensions"]["reliability"]["status"] == "pass"
+    assert dataset["dimensions"]["reliability"]["score"] == 100.0
+    assert report["sources"][0]["measured_attempt_count"] == 5
+    assert report["sources"][0]["runtime_reliability"] == 1.0
