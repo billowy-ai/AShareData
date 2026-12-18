@@ -13,7 +13,7 @@
 - 新增市场日历标准化、查询和多源合并函数。
 - 新增 scripts/collect_trade_calendar.py，复用 CollectionEngine 和通用 Dataset Pipeline，形成 RAW -> NORMALIZED Parquet -> Manifest/Catalog 血缘。
 - TQCenter 通过注入 callable 接入；CI 不启动 Windows 客户端。
-- GitHub Actions 仅运行 mock/fixture 和 CLI 编译/帮助检查，不执行真实全量采集。
+- GitHub Actions 运行 mock/fixture、CLI 检查和有界真实数据接入 smoke；真实 smoke 仅查询 7 个自然日，不执行全量行情采集。
 
 ## 本地使用
 ```bash
@@ -25,8 +25,8 @@ python scripts/collect_trade_calendar.py --market CN --start-date 2020-01-01 --e
 - [x] Schema 和市场级标准化
 - [x] 三来源合并语义与冲突告警
 - [x] 本地正式采集 CLI
-- [x] Mock/fixture 测试（集中 CI Run 50291391846：39 passed；新增三源 RAW→NORMALIZED E2E 正在修复日期告警 JSON 序列化边界）
+- [x] Mock/fixture 与三源 RAW→NORMALIZED E2E 测试（后续集中 CI 已通过，见 Run 50294706195）
 - [x] 集中 CI 验收：Run [50291878781](https://github.com/billowy-ai/AShareData/actions/runs/50291878781)，40 passed in 2.93s；CLI 编译与 --help 检查通过
 - [x] AKShare 交易日历改用 calendar_trade_date_hist_sina（新浪来源，独立于东方财富 Push2）；本地筛选日期范围，单元测试覆盖接口名、字段、日期过滤、空数据和重复日期
-- [ ] BaoStock/AKShare 有界真实样本核验（前次 Run 50293634383 因东方财富 Push2 限流失败；已切换至新浪交易日历接口，等待真实样本复核）
+- [x] BaoStock/AKShare 有界真实样本核验：Run [50294706195](https://github.com/billowy-ai/AShareData/actions/runs/50294706195)，查询 2026-12-12 至 2026-12-18；BaoStock 返回 7 天（5 个开市日），AKShare 新浪日历返回 5 个开市日，交集 5 天、双方独有日期 0、冲突告警 0；采集框架测试 43 passed。
 - [x] TQCenter 注入接口契约验证：三源 RAW → 统一 NORMALIZED → Parquet → Manifest/Catalog E2E fixture 已通过；Windows 客户端现场验证为可选项
