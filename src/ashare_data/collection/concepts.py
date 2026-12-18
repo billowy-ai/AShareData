@@ -241,6 +241,23 @@ def query_concept_members_as_of(
     return selected
 
 
+def normalize_akshare_concept_master(
+    records: Iterable[Mapping[str, Any]], *, collected_at: datetime | None = None,
+) -> list[dict[str, Any]]:
+    """Map the documented Eastmoney display columns into the concept master contract."""
+    mapped = []
+    for row in records:
+        mapped.append({
+            "concept_code": row.get("板块代码"),
+            "concept_name": row.get("板块名称"),
+            "source_record_id": row.get("板块代码"),
+        })
+    return normalize_concept_master(
+        mapped, taxonomy="eastmoney_concept", taxonomy_version="provider_current",
+        source="akshare", collected_at=collected_at,
+    )
+
+
 def fetch_akshare_concept_names() -> list[dict[str, Any]]:
     """Fetch current Eastmoney concept names; this is not a historical taxonomy."""
     try:
