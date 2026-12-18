@@ -289,7 +289,7 @@ AShareData 是数据资产和生产层；AShare 通过稳定的 Python API 消�
 | 任务 ID | 开发步骤 | 主要交付物 | 验收条件 | 状态 |
 |---|---|---|---|---|
 | B1.1 | 盘点 TQCenter、AKShare、BaoStock 及官方来源接口能力 | `docs/source-capability-matrix.md` | 记录候选接口、数据域、字段方向、市场范围、历史覆盖依赖、权限和已知限制；明确待实测项 | 已完成 |
-| B1.2 | 修复并验证证券主数据采集 | security_master | 沪深北证券范围、证券类型和上市状态抽样核验 | 未开始 |
+| B1.2 | 修复并验证证券主数据采集 | security_master | 沪深北证券范围、证券类型和上市状态抽样核验 | 进行中 |
 | B1.3 | 建设上市/退市生命周期和名称历史 | lifecycle、name_history | 日期口径区分，退市样本可追溯核验 | 未开始 |
 | B1.4 | 建设沪深北交易日历 | trade_calendar | 交易日范围和节假日抽样核对官方日历 | 未开始 |
 | B1.5 | 盘点并实现停牌/复牌数据 | trading_status_events | 事件日期和区间可追溯，不能以缺行情推断停牌 | 未开始 |
@@ -620,3 +620,11 @@ AShareData 是数据资产和生产层；AShare 通过稳定的 Python API 消�
 - **参考依据**：通达信官方 TQ 文档和版本更新说明；AKShare 官方仓库及接口迁移说明；BaoStock Python API 文档。链接均记录在能力矩阵文档中。
 - **未执行**：未调用任何真实数据接口，未采集数据，未将来源 Registry 状态改为 validated，未触发采集 workflow。
 - **下一步**：B1.2 先做沪深北证券列表有界样本；比较 TQCenter 与 AKShare 的证券代码、名称、上市状态及退市覆盖，再决定主表字段映射。
+
+### B1.2 证券主数据适配（2026-12-18）
+
+- 状态：进行中。已提交离线代码映射与单元测试，尚未完成真实来源验收。
+- `src/ashare_data/security_master.py`：显式交易所代码校验、日期转换、统一主表字段、AKShare 有界内存样本映射及 TQCenter 离线记录映射。未知日期与状态保留空值/unknown。
+- `tests/unit/test_security_master.py` 和专项 workflow：仅离线测试，不调用外部数据源。Actions 结果待确认。
+- 边界：GitHub 只运行代码测试，不执行批量采集；TQCenter 不连接客户端。AKShare 仅在接口支持请求端限制时才允许少量样本验证；全量列表接口不在 CI 调用。
+- 待完成：核对真实来源字段、接入 CollectorEngine 和 Parquet/Manifest/质量校验、验证沪深北及退市样本。当前映射函数不代表真实接口已验证，也不代表全市场覆盖。
