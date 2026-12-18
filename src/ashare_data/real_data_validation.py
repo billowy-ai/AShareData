@@ -37,6 +37,8 @@ def parse_real_data_validation_ledger(markdown: str) -> dict[str, Any]:
         test_id, target, scope, levels, raw_status = cells[:5]
         status = next((value for prefix, value in STATUS_PREFIXES.items()
                        if raw_status.startswith(prefix)), None)
+        if status is None and ("待验" in raw_status or "未验证" in raw_status):
+            status = "not_tested"
         if status is None:
             raise ValueError(f"{test_id} has an unsupported ledger status: {raw_status}")
         items.append({
