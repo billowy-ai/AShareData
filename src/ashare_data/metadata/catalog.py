@@ -75,10 +75,12 @@ class MetadataCatalog:
                 started_at TIMESTAMP WITH TIME ZONE NOT NULL,
                 finished_at TIMESTAMP WITH TIME ZONE NOT NULL,
                 duration_ms BIGINT NOT NULL, status VARCHAR NOT NULL,
+                retry_count INTEGER NOT NULL DEFAULT 0,
                 row_count BIGINT, manifest_id VARCHAR,
                 error_type VARCHAR, error_message VARCHAR
             )
         """)
+        self._connection.execute("ALTER TABLE collection_attempts ADD COLUMN IF NOT EXISTS retry_count INTEGER DEFAULT 0")
         self._connection.execute("""
             CREATE TABLE IF NOT EXISTS health_coverage_targets (
                 target_id VARCHAR PRIMARY KEY, dataset_name VARCHAR NOT NULL,
@@ -231,6 +233,7 @@ class MetadataCatalog:
         self, *, source_id: str, dataset_name: str, run_id: str,
         started_at: datetime, finished_at: datetime, status: str,
         row_count: int | None = None, manifest_id: str | None = None,
+        retry_count: int = 0,
         error_type: str | None = None, error_message: str | None = None,
     ) -> str:
         """Persist one execution attempt; reused idempotent runs are excluded from reliability rates."""
@@ -246,15 +249,17 @@ class MetadataCatalog:
             raise ValueError("finished_at cannot be earlier than started_at")
         if row_count is not None and (isinstance(row_count, bool) or row_count < 0):
             raise ValueError("row_count must be a non-negative integer")
+        if isinstance(retry_count, bool) or not isinstance(retry_count, int) or retry_count < 0:
+            raise ValueError("retry_count must be a non-negative integer")
         attempt_id = str(uuid4())
         duration_ms = int((finished - started).total_seconds() * 1000)
         self._connection.execute("""
             INSERT INTO collection_attempts (
                 attempt_id, source_id, dataset_name, run_id, started_at, finished_at,
-                duration_ms, status, row_count, manifest_id, error_type, error_message
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                duration_ms, status, retry_count, row_count, manifest_id, error_type, error_message
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """, [attempt_id, source_id, dataset_name, run_id, started, finished,
-              duration_ms, status, row_count, manifest_id, error_type,
+              duration_ms, status, retry_count, row_count, manifest_id, error_type,
               error_message[:1000] if error_message else None])
         return attempt_id
 
@@ -269,11 +274,35 @@ class MetadataCatalog:
                    count(*) FILTER (WHERE status = 'success') AS success_count,
                    count(*) FILTER (WHERE status = 'failed') AS failure_count,
                    count(*) FILTER (WHERE status = 'reused') AS reused_count,
+                   coalesce(sum(retry_count) FILTER (WHERE status IN ('success', 'failed')), 0) AS retry_count,
                    max(finished_at) FILTER (WHERE status = 'success') AS last_success_at,
                    max(finished_at) FILTER (WHERE status = 'failed') AS last_failure_at
             FROM collection_attempts
             WHERE started_at >= current_timestamp - (? * INTERVAL '1 day')
             GROUP BY source_id ORDER BY source_id
+        """, [window_days]).fetchall()
+        columns = [item[0] for item in self._connection.description]
+        return [dict(zip(columns, row)) for row in rows]
+
+    def dataset_run_health(self, *, window_days: int = 30) -> list[dict[str, Any]]:
+        """Return bounded per-dataset collection history aggregates."""
+        self._ensure_open()
+        if window_days <= 0:
+            raise ValueError("window_days must be positive")
+        rows = self._connection.execute("""
+            SELECT dataset_name,
+                   count(*) FILTER (WHERE status IN ('success', 'failed')) AS measured_attempt_count,
+                   count(*) FILTER (WHERE status = 'success') AS success_count,
+                   count(*) FILTER (WHERE status = 'failed') AS failure_count,
+                   count(*) FILTER (WHERE status = 'reused') AS reused_count,
+                   coalesce(sum(retry_count), 0) AS retry_count,
+                   coalesce(sum(duration_ms), 0) AS duration_ms,
+                   max(finished_at) AS last_attempt_at,
+                   max(finished_at) FILTER (WHERE status = 'success') AS last_success_at,
+                   max(finished_at) FILTER (WHERE status = 'failed') AS last_failure_at
+            FROM collection_attempts
+            WHERE started_at >= current_timestamp - (? * INTERVAL '1 day')
+            GROUP BY dataset_name ORDER BY dataset_name
         """, [window_days]).fetchall()
         columns = [item[0] for item in self._connection.description]
         return [dict(zip(columns, row)) for row in rows]
@@ -409,11 +438,12 @@ class MetadataCatalog:
         for source in source_items:
             source.update(run_health.get(source["source_id"], {
                 "measured_attempt_count": 0, "success_count": 0, "failure_count": 0,
-                "reused_count": 0, "last_success_at": None, "last_failure_at": None,
+                "reused_count": 0, "retry_count": 0, "last_success_at": None, "last_failure_at": None,
             }))
         return {
             "sources": source_items,
             "datasets": [dict(zip(dataset_columns, row)) for row in datasets],
+            "dataset_runs": self.dataset_run_health(window_days=reliability_window_days),
         }
 
     def close(self) -> None:
