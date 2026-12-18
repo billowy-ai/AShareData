@@ -84,13 +84,15 @@ def normalize_index_constituent_snapshot(
         update_date = None
         if source_update_date_field:
             update_date = optional_date(row.get(source_update_date_field))
+        weight = _weight(row.get(mapping["weight"]))
         output.append({
             "index_code": canonical_index,
             "snapshot_date": snapshot_date,
             "source_update_date": update_date,
             "security_code": code,
             "security_name": name,
-            "weight": _weight(row.get(mapping["weight"])),
+            "weight": weight,
+            "weight_unit": "provider_native" if weight is not None else None,
             "source": source,
             "collected_at": timestamp,
         })

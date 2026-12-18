@@ -232,7 +232,11 @@ def main() -> None:
                 raise RuntimeError("existing index_daily publication or its RAW parent is incomplete")
             for file in existing_manifest.files:
                 actual_path = data_root / file.path
-                if file_record(actual_path, root=data_root) != file:
+                actual = file_record(
+                    actual_path, root=data_root, row_count=file.row_count,
+                    schema_fingerprint=file.schema_fingerprint,
+                )
+                if actual != file:
                     raise RuntimeError(f"existing index_daily publication file failed integrity check: {file.path}")
             print(json.dumps({
                 "source":args.source, "index_count":len(codes),

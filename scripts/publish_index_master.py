@@ -105,7 +105,11 @@ def main() -> None:
             if old.quality_status != "passed":
                 raise RuntimeError("existing index_master manifest is not quality-passed")
             for item in old.files:
-                if file_record(data_root / item.path, root=data_root) != item:
+                actual = file_record(
+                    data_root / item.path, root=data_root, row_count=item.row_count,
+                    schema_fingerprint=item.schema_fingerprint,
+                )
+                if actual != item:
                     raise RuntimeError(f"existing index_master file failed integrity check: {item.path}")
             print(json.dumps({
                 "index_count":old.row_count,"quality_passed":True,

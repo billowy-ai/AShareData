@@ -29,7 +29,8 @@ def build_dataset_table(records:Iterable[Mapping[str,Any]],*,dataset_name:str,
     table=pa.Table.from_pylist(rows,schema=schema)
     report=validator.validate_table(dataset_name,table,run_id=run_id,
         expected_start_date=expected_start_date,expected_end_date=expected_end_date)
-    if not report.passed: raise ValueError(f"{dataset_name} quality validation failed")
+    # Return failed reports to callers so they can inspect diagnostics. Publication
+    # remains guarded by publish_dataset and never writes a failed dataset.
     return table,report
 
 def publish_dataset(table:pa.Table,*,dataset_name:str,path:str|Path,data_root:str|Path,
@@ -39,7 +40,12 @@ def publish_dataset(table:pa.Table,*,dataset_name:str,path:str|Path,data_root:st
     max_date:date|None=None,parameters:dict[str,Any]|None=None):
     from .metadata import build_manifest,file_record,write_manifest
     from .quality import write_quality_report
-    if not quality_report.passed: raise ValueError("refusing to publish failed quality report")
+    if not quality_report.passed:
+        failures = "; ".join(
+            f"{check.check_id}: {check.message}"
+            for check in quality_report.checks if not check.passed
+        )
+        raise ValueError(f"refusing to publish failed quality report: {failures}")
     if quality_report.dataset_name!=dataset_name or quality_report.run_id!=run_id:
         raise ValueError("quality report does not match dataset/run")
     registry=load_registry(schema_registry_path)
