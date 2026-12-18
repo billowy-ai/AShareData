@@ -16,7 +16,7 @@ from .security_master import optional_date
 CORPORATE_ACTION_MAPPING_VERSION = "1.0.0"
 _ECONOMIC_FIELDS = (
     "cash_dividend_per_share", "bonus_share_ratio", "transfer_share_ratio",
-    "rights_issue_ratio", "rights_issue_price",
+    "share_bonus_ratio", "rights_issue_ratio", "rights_issue_price",
 )
 _COMPARISON_DATE_FIELDS = (
     "announcement_date", "record_date", "pay_date",
@@ -65,7 +65,8 @@ def _action_type(cash: Decimal | None, bonus: Decimal | None,
         return "combined"
     return ("cash_dividend" if present[0] else
             "bonus_share" if present[1] else
-            "transfer_share" if present[2] else "rights_issue")
+            "transfer_share" if present[2] else
+            "rights_issue" if present[3] else "share_distribution")
 
 
 def map_akshare_cninfo_dividend_row(
@@ -408,8 +409,8 @@ def publish_corporate_action_batch(
     """Publish provider rows to RAW first, then NORMALIZED when semantics are verified.
 
     The caller owns source-registry registration and collection scheduling. A
-    TQCenter batch is intentionally published as RAW only until its factor
-    semantics are verified on the Windows client.
+    TQCenter Type=1 dividend/distribution rows use the documented per-10-share
+    mapping. Type=11 and Type=15 remain RAW-only pending semantic validation.
     """
     from pathlib import Path
 
