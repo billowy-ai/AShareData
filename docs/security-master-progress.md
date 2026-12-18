@@ -288,3 +288,13 @@ Status distinction: adapter implementation and mocked tests are present. Real li
 - BaoStock 年度 collector、AKShare 历史 collector、AKShare detail collector 均增加多证券 fan-out 单元测试；测试仅使用 mock，不产生真实网络请求。
 - 文档中早期“AKShare 必须已知除权日才能采集历史分红”的表述已修正。当前只实现分红历史发现；没有在文档中找到可确认覆盖所有公司行为类型的 AKShare 统一历史接口，因此不虚构配股、回购等其他域的覆盖能力。
 - 本次没有运行真实 API。CNINFO endpoint 的联网可用性、字段稳定性及历史完整性仍需后续小样本 live smoke 验证。
+
+## D04 bounded live-smoke entry point (2026-12-18)
+
+- Added `scripts/smoke_corporate_actions.py` and the manually triggered workflow `.github/workflows/manual-corporate-actions-smoke.yml`.
+- The workflow supports exactly one explicit security and one selected provider: AKShare CNINFO dividend-history discovery or BaoStock dividend-year query.
+- AKShare is queried by one symbol through `stock_dividend_cninfo`; BaoStock is queried by one symbol and one explicit year because that provider endpoint is annual.
+- The smoke prints response row count and source field names only. It does not write Parquet, manifests, catalog entries, artifacts, or commit source records.
+- The workflow is `workflow_dispatch` only: no push trigger and no automatic live requests on ordinary code changes.
+- This is a separate corporate-action workflow; the existing `manual-akshare-one-symbol-smoke.yml` is a security-master workflow, not a corporate-action verification.
+- Live execution is still pending. Mocked unit tests remain the only verification evidence for these corporate-action provider calls until the new workflow is manually run. TQCenter remains deferred to Windows.
