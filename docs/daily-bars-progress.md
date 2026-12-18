@@ -26,7 +26,7 @@
 
 ## 仍需完成的验收
 
-- [ ] 本次新增三源 E2E、DERIVED 元数据、复权因子联动和冲突 close 检查，等待对应最新 CI 完成；未通过前不标记为 CI 验收通过。
+- [x] 三源 E2E、DERIVED 元数据、复权因子联动和跨来源前收盘价冲突检查均已通过对应 CI：A1.7 Run 50299467967、Security Master Run 50299467950、Corporate Actions Run 50299131671。
 - [x] BaoStock 有界日线真实 smoke 已成功返回 8 行并通过质量校验（Run 50299131481 的首次执行记录）。
 - [ ] AKShare 日线真实 smoke 首次运行触发 Eastmoney Push2 限流，连接被服务端断开；未完成真实接口验证。已改为手动 workflow 触发并在限流时不自动重试，等待冷却后再单独验证。
 - [ ] 若有界真实 smoke 发现 provider 字段或单位与 fixture 契约不一致，修复 adapter 后重跑；不扩大采集范围。
@@ -68,5 +68,13 @@ python scripts/reconcile_daily_bars.py \
 
 - `8998547`：修复 reconciliation CLI 测试导入与 JSON 输出；Run [50297730856](https://github.com/billowy-ai/AShareData/actions/runs/50297730856) A1.7 成功，Run [50297730879](https://github.com/billowy-ai/AShareData/actions/runs/50297730879) Security Master 成功。
 - `d3d0bbb`：三源标准化与 RAW→Parquet→DERIVED lineage E2E；A1.7 Run [50298783223](https://github.com/billowy-ai/AShareData/actions/runs/50298783223) 成功，Security Master Run [50298783236](https://github.com/billowy-ai/AShareData/actions/runs/50298783236) 成功。
-- `be9d73e`：新增日线与公司行为复权因子联动、跨源前收盘价冲突保护和有界真实 smoke。Corporate action Run [50299131671](https://github.com/billowy-ai/AShareData/actions/runs/50299131671) 通过（97 项测试）；A1.7 Run [50299131481](https://github.com/billowy-ai/AShareData/actions/runs/50299131481) 因 AKShare Push2 限流失败，BaoStock smoke 已成功 8 行；后续提交将 AKShare 改为手动 smoke，且限流不重试。
+- `be9d73e`：新增日线与公司行为复权因子联动、跨源前收盘价冲突保护和有界真实 smoke。Corporate Actions Run [50299131671](https://github.com/billowy-ai/AShareData/actions/runs/50299131671) 通过（97 项测试）；首次 A1.7 Run [50299131481](https://github.com/billowy-ai/AShareData/actions/runs/50299131481) 因 AKShare Push2 限流失败，BaoStock smoke 已成功 8 行。
+- `54a8594`：自动 A1.7 workflow 改为只执行 BaoStock 日线真实 smoke；AKShare 改走手动 smoke，限流时显式 deferred 且不重试。A1.7 Run [50299467967](https://github.com/billowy-ai/AShareData/actions/runs/50299467967) 成功（64 项测试，BaoStock 日线 8 行）；Security Master Run [50299467950](https://github.com/billowy-ai/AShareData/actions/runs/50299467950) 成功（107 项测试）。
 - 当前开发分支：`future`。不自动合并 `main`。
+
+
+## CI 去重
+
+- 日历与日线行情测试统一由 A1.7 workflow 负责。
+- 公司行为映射、公司行为复权因子及相关 pipeline 测试由 Corporate Actions workflow 负责。
+- Security Master workflow 只保留证券主数据、生命周期、事件/财报和股东/持仓测试，不再重复执行日线、日历、公司行为和 dataset pipeline 测试。

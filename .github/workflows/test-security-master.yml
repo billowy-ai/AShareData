@@ -1,4 +1,5 @@
 name: Test security master and data contracts
+
 on:
   push:
     branches: [future]
@@ -6,31 +7,26 @@ on:
       - 'src/ashare_data/security_master.py'
       - 'src/ashare_data/security_pipeline.py'
       - 'src/ashare_data/collection/security_master.py'
-      - 'src/ashare_data/collection/daily_bars.py'
-      - 'src/ashare_data/collection/calendar.py'
       - 'tests/unit/test_security_master.py'
       - 'tests/unit/test_security_pipeline.py'
-      - 'tests/unit/test_security_lifecycle.py'
-      - 'tests/unit/test_calendar_market_data.py'
-      - 'tests/unit/test_calendar_adapter.py'
-      - 'tests/unit/test_daily_bars.py'
       - 'src/ashare_data/security_lifecycle.py'
+      - 'tests/unit/test_security_lifecycle.py'
       - 'src/ashare_data/security_events.py'
       - 'src/ashare_data/financial.py'
       - 'tests/unit/test_security_events_financial.py'
       - 'src/ashare_data/membership.py'
       - 'src/ashare_data/shareholders.py'
       - 'tests/unit/test_membership_shareholders.py'
-      - 'src/ashare_data/calendar.py'
-      - 'src/ashare_data/market_data.py'
-      - 'tests/unit/test_calendar_market_data.py'
       - '.github/workflows/test-security-master.yml'
   workflow_dispatch:
+
 permissions:
   contents: read
+
 concurrency:
   group: security-master-${{ github.ref }}
   cancel-in-progress: true
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -40,4 +36,4 @@ jobs:
         with:
           python-version: '3.12'
       - run: pip install pytest pyyaml pyarrow polars duckdb
-      - run: PYTHONPATH=src pytest -q tests/unit/test_security_master.py tests/unit/test_security_pipeline.py tests/unit/test_security_lifecycle.py tests/unit/test_calendar_market_data.py tests/unit/test_calendar_adapter.py tests/unit/test_daily_bars.py tests/unit/test_corporate_actions.py tests/unit/test_corporate_actions_adapter.py tests/unit/test_security_events_financial.py tests/unit/test_membership_shareholders.py tests/unit/test_dataset_pipeline.py
+      - run: PYTHONPATH=src pytest -q tests/unit/test_security_master.py tests/unit/test_security_pipeline.py tests/unit/test_security_lifecycle.py tests/unit/test_security_events_financial.py tests/unit/test_membership_shareholders.py
