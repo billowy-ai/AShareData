@@ -134,3 +134,14 @@ BaoStock 的已有数据可用于交叉核验，但不能把返回行数当成�
 - **完成**：公开接口文档检索、接口候选整理、来源定位、已知限制和 P0/P1 首轮验证顺序。
 - **未执行**：未调用 TQCenter、AKShare、BaoStock 实际接口；未下载全市场数据；未将来源状态改为 validated；未触发数据采集工作流。
 - **下一步**：B1.2 证券主数据采集前，先用 TQCenter 和 AKShare 做有界证券列表样本测试；BaoStock 只作对照。
+
+
+## Historical index constituent snapshots
+
+- Added a provider-neutral `index_constituent_snapshots` NORMALIZED dataset. Its primary key is `(index_code, snapshot_date, security_code, source)`, retaining multiple source observations without silently selecting a winner.
+- `snapshot_date` means the date requested/collected; `source_update_date` is populated only when the provider explicitly reports an update date. They are never conflated.
+- BaoStock adapter supports only its documented historical snapshots for CSI 300, SSE 50 and CSI 500, preserving `updateDate`.
+- AKShare adapter is explicitly current-snapshot-only; it has no historical date argument and must not be used to reconstruct past membership.
+- TQCenter adapter is injected-callable based so Linux fixtures can validate normalization and contracts without a Windows client. Native Windows verification remains deferred; no fixture is recorded as live-source validation.
+- Weights are nullable and stored as provider-reported numeric values pending source-unit verification. Do not convert them to valid-from/valid-to intervals until update-date semantics are validated.
+- Unit tests cover date semantics, duplicate/empty rejection, weight validation, BaoStock support boundaries and TQCenter fixture injection.
