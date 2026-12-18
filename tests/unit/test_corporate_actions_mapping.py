@@ -391,3 +391,57 @@ def test_tqcenter_rejects_non_integral_type_code():
         map_tqcenter_dividend_row(
             "600000.SH", {"Date": "2025-06-10", "Type": 1.5, "Bonus": 5.0}
         )
+
+
+
+def test_batch_publisher_is_idempotent_and_appends_source_revisions(tmp_path):
+    root = __import__("pathlib").Path(__file__).resolve().parents[2]
+    base_record = {
+        "security_code": "600000.SH",
+        "source_endpoint": "stock_dividend_cninfo",
+        "source_payload": {
+            "实施方案公告日期": "2025-06-01",
+            "除权日": "2025-06-10",
+            "派息比例": 1.0,
+        },
+    }
+    with MetadataCatalog(tmp_path / "catalog.duckdb") as catalog:
+        catalog.register_source_registry(
+            load_source_registry(root / "configs/sources/registry.yaml")
+        )
+        args = {
+            "source": "akshare",
+            "collected_at": NOW,
+            "start_date": date(2025, 1, 1),
+            "end_date": date(2025, 12, 31),
+            "data_root": str(tmp_path / "data"),
+            "manifest_root": str(tmp_path / "manifests"),
+            "catalog": catalog,
+            "schema_registry_path": str(root / "configs/schemas/registry.yaml"),
+            "quality_rules_path": str(root / "configs/quality/rules.yaml"),
+            "code_version": "test",
+        }
+        first = publish_corporate_action_batch(
+            records=[base_record], run_id="ca-idem-1", **args
+        )
+        second = publish_corporate_action_batch(
+            records=[base_record], run_id="ca-idem-2", **args
+        )
+        assert first["normalized_manifest"] is not None
+        assert second["status"] == "raw_published_no_new_normalized_rows"
+        assert second["duplicates_skipped"] == 1
+        assert len(catalog.list_manifests("corporate_actions")) == 1
+        assert len(catalog.list_manifests("corporate_actions_raw")) == 2
+
+        revised = {
+            **base_record,
+            "source_payload": {
+                **base_record["source_payload"],
+                "派息比例": 2.0,
+            },
+        }
+        third = publish_corporate_action_batch(
+            records=[revised], run_id="ca-idem-3", **args
+        )
+        assert third["normalized_manifest"] is not None
+        assert len(catalog.list_manifests("corporate_actions")) == 2
