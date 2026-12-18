@@ -134,3 +134,16 @@ Implemented in `src/ashare_data/security_lifecycle.py`:
 - Added unit tests for date separation, no-inference behavior, PIT name lookup, interval overlap rejection, code-change validation and schema registration.
 
 Still unverified: provider-specific historical name/code-change endpoints and broad lifecycle coverage. BaoStock's one-symbol security-master test does not prove historical lifecycle completeness. TQCenter remains pending Windows client verification.
+
+
+## B1.4 / B1.5 foundational normalization (2026-12-18)
+
+Added:
+- `src/ashare_data/calendar.py`: bounded SH/SZ/BJ calendar normalization, strict open/closed parsing, duplicate/range checks, explicit suspension/resumption events and PIT status reconstruction.
+- `src/ashare_data/market_data.py`: bounded single-security daily-bar normalization, explicit source volume/turnover units, conversion of lots to shares and 10k CNY to CNY, OHLC validation, and rejection of adjusted bars in the raw `stock_daily` dataset.
+- `tests/unit/test_calendar_market_data.py`: offline tests for date bounds, duplicate dates, event state reconstruction, unit conversion and invalid OHLC.
+- Added both modules to the focused unit-test workflow.
+
+Important scope: these are normalized data contracts and reusable transformations, not proof that each provider endpoint is implemented or live-validated. TQCenter still requires Windows verification. Provider-specific calendar and daily-bar adapters plus bounded real samples remain open.
+
+The former `collect-st-data.yml` workflow, which invoked unbounded market-wide collection and committed collected data from Actions, has been removed. Full collection remains a local-only operation.

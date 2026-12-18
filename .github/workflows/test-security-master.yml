@@ -9,7 +9,8 @@ on:
       - 'tests/unit/test_security_master.py'
       - 'tests/unit/test_security_pipeline.py'
       - 'src/ashare_data/security_lifecycle.py'
-      - 'tests/unit/test_security_lifecycle.py tests/unit/test_calendar_market_data.py'
+      - 'tests/unit/test_security_lifecycle.py'
+      - 'tests/unit/test_calendar_market_data.py'
       - 'configs/schemas/registry.yaml'
       - 'src/ashare_data/calendar.py'
       - 'src/ashare_data/market_data.py'
@@ -30,4 +31,4 @@ jobs:
         with:
           python-version: '3.12'
       - run: pip install pytest pyyaml pyarrow polars duckdb
-      - run: PYTHONPATH=src pytest -q tests/unit/test_security_master.py tests/unit/test_security_pipeline.py tests/unit/test_security_lifecycle.py
+      - run: PYTHONPATH=src pytest -q tests/unit/test_security_master.py tests/unit/test_security_pipeline.py tests/unit/test_security_lifecycle.py tests/unit/test_calendar_market_data.py

@@ -618,3 +618,17 @@ AShareData/
 - [x] Stable deterministic lifecycle event IDs and source provenance.
 - [ ] Source-specific historical name/code-change endpoints and bounded live verification.
 - [ ] Full lifecycle sample audit for listed, renamed, suspended, delisted and terminated securities.
+
+
+### B1.4 / B1.5 implementation status (2026-12-18)
+
+- [x] Trade-calendar normalization contract: explicit SH/SZ/BJ, bounded dates, duplicate rejection and strict open/closed values.
+- [x] Trading-status event normalization and point-in-time suspend/resume reconstruction.
+- [x] Unadjusted stock daily-bar normalization with explicit volume/turnover units and bounded date scope.
+- [x] OHLC relationship checks and rejection of qfq/hfq data from the raw stock_daily layer.
+- [ ] Provider-specific live calendar adapters and cross-exchange coverage verification.
+- [ ] Provider-specific live daily-bar adapters and independent price/volume/turnover reconciliation.
+- [ ] TQCenter Windows integration verification.
+- [ ] Publication of calendar and daily-bar datasets through the shared quality/manifest/catalog pipeline.
+
+GitHub Actions remains an integration-test environment only. Full-market and full-history collection is local-only; the legacy bulk-collection workflow has been removed.
