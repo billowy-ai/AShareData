@@ -112,8 +112,11 @@ def analyze_data_health(
             if measured:
                 success_rate = successes / measured
                 sample_sufficient = measured >= 5
-                reliability_status = "fail" if success_rate < 0.95 else (
-                    "pass" if sample_sufficient and success_rate >= 0.99 else "warning")
+                reliability_status = (
+                    "warning" if not sample_sufficient else
+                    "fail" if success_rate < 0.95 else
+                    "pass" if success_rate >= 0.99 else "warning"
+                )
                 dims["reliability"] = {
                     "status": reliability_status, "score": round(success_rate * 100, 2),
                     "evidence": [{"measured_attempt_count": measured, "success_count": successes,
