@@ -1,0 +1,7 @@
+batch_id: 2026-12-19-ci-policy
+branch: future
+scope:
+  - consolidate existing module checks into one batch workflow
+  - remove per-module automatic triggers
+  - run complete local test suite once per batch
+summary: "Introduce batch-gated automatic CI; live provider checks remain opt-in and bounded."
