@@ -1,9 +1,10 @@
-batch_id: 2026-12-19-d3.2-index-daily-smoke
+batch_id: 2026-12-19-d3.3-index-constituent-smoke
 branch: future
 scope:
-  - extend manual bounded Smoke runner to RT-032 BaoStock index daily
-  - extend manual bounded Smoke runner to RT-033 AKShare index daily
-  - enforce one index, <=10 calendar days, max_rows and unadjusted data
-  - persist RAW/NORMALIZED/report/D2 evidence references on success or failure
-  - regression tests for both index adapters and quality validation
-summary: "D3.2 index-daily offline validation batch. Live Smoke remains manual-only and is not executed by CI."
+  - RT-038 BaoStock historical index constituent snapshot smoke for CSI 50 only
+  - RT-039 AKShare current CSI 50 snapshot smoke only, Asia/Shanghai current date required
+  - one index, one snapshot date, max_rows 50..100, one provider request
+  - explicit snapshot_only semantics; no inferred historical membership intervals
+  - RAW/NORMALIZED/report/D2 evidence package persistence
+  - tests for provider field mappings, current-vs-historical semantics and hard bounds
+summary: "D3.3 offline validation batch. Live Smoke is manual-only and not run by CI."
