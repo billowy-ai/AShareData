@@ -99,3 +99,9 @@ def test_measured_source_reliability_requires_minimum_sample_count(tmp_path):
     assert dataset["dimensions"]["reliability"]["score"] == 100.0
     assert report["sources"][0]["measured_attempt_count"] == 5
     assert report["sources"][0]["runtime_reliability"] == 1.0
+
+
+def test_global_score_is_not_a_simple_average_across_unlike_datasets():
+    report = analyze_data_health(EmptyCatalog())
+    assert report["aggregate_score"] is None
+    assert report["aggregate_score_status"] == "not_calculated"
