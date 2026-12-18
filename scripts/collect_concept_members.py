@@ -6,6 +6,7 @@ import importlib
 import json
 import os
 from datetime import date, datetime, timezone
+from zoneinfo import ZoneInfo
 from pathlib import Path
 
 from ashare_data.collection.concepts import (
@@ -87,6 +88,8 @@ def main():
     if args.max_rows < 1:
         raise SystemExit("--max-rows must be positive")
     if args.source == "akshare":
+        if snapshot_date != datetime.now(ZoneInfo("Asia/Shanghai")).date():
+            raise SystemExit("AKShare concept endpoint is current-only; --snapshot-date must be today in Asia/Shanghai")
         if not args.concept_names:
             raise SystemExit("AKShare requires --concept-names JSON code-to-name mapping")
         names = json.loads(args.concept_names)
@@ -125,13 +128,6 @@ def main():
         raw_result = engine.run(request)
         raw_rows = [json.loads(line) for line in raw_result.raw_file.read_text(encoding="utf-8").splitlines() if line.strip()]
         collected_at = datetime.now(timezone.utc)
-        normalized_input = []
-        for row in raw_rows:
-            provider_row = row["provider_row"]
-            normalized_input.append({
-                "member_code": row["member_code"],
-                "source_record_id": provider_row.get("代码"),
-            })
         normalized = []
         for code in codes:
             selected = [row for row in raw_rows if row["concept_code"] == code]
