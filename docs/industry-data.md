@@ -64,3 +64,32 @@ PYTHONPATH=src python scripts/collect_industry_data.py \\
 ```
 
 For TQCenter, supply an importable callable and exact field mapping. The script disables automatic retries; rate-limited providers must not be hammered by unattended retry loops. It does not run from GitHub Actions automatically.
+
+
+## D1.7 Historical industry membership
+
+Membership is stored as change intervals where the source supplies actual business-effective dates. A provider that only returns its current constituents is stored as a dated snapshot; a comparison of snapshots does not prove the exact effective date of a membership change.
+
+NORMALIZED datasets:
+
+- `industry_member_snapshots`: one row per taxonomy/version, industry, security, snapshot date and source. It preserves source update date, availability time and collection time.
+- `industry_members`: authoritative `[valid_from, valid_to)` intervals. Only records with source-supported effective dates belong here. The composite key includes taxonomy, taxonomy version, industry, member, start date and source.
+- `industry_membership_observations` (DERIVED): first-observed intervals derived from snapshots. They are explicitly labeled `snapshot_only`; they are not valid-time intervals and are excluded from PIT membership queries.
+
+Time fields are intentionally distinct:
+
+- `valid_from` / `valid_to`: business-effective interval, half-open `[valid_from, valid_to)`.
+- `snapshot_date`: date represented by a provider snapshot.
+- `source_update_date`: provider-supplied update date, when available.
+- `available_at`: earliest known time the information was available to the research system.
+- `collected_at`: time this system collected the record.
+
+The helper module `ashare_data.collection.industry_members` provides snapshot normalization, source-explicit effective interval normalization, snapshot observation reconciliation, and PIT queries. PIT queries filter by taxonomy/version, industry, effective interval and optional knowledge cutoff. Snapshot-only observations are never returned as historical effective membership. Overlapping intervals for the same member are rejected as ambiguous rather than silently choosing a source.
+
+### Current source capability
+
+- AKShare `stock_board_industry_cons_em` supplies a current Eastmoney constituent list. The adapter is a current snapshot collector; it does not provide historical effective intervals.
+- TQCenter is supported through an injected callable with explicit member-code field mapping. Native Windows validation remains outstanding.
+- BaoStock has not been promoted to an industry-membership history source. Its security-to-industry fields must be independently verified before adding a provider adapter.
+
+The snapshot collector requires an explicit `snapshot_date`, industry-code list and row cap. It does not run in automatic CI. Historical interval completeness and source correctness remain open under RT-085/RT-086; offline tests do not constitute live data acceptance.
