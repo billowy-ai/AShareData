@@ -74,3 +74,14 @@ def map_tqcenter_record(record, *, exchange, columns, collected_at, status="unkn
         {target: record.get(origin) for target, origin in columns.items()},
         source="tqcenter", exchange=exchange, collected_at=collected_at, status=status
     )
+
+
+def map_baostock_record(record, *, exchange, columns, collected_at):
+    """Normalize one code-filtered BaoStock basic-info record."""
+    row = {target: record.get(origin) for target, origin in columns.items()}
+    provider_status = str(row.pop("status", "")).strip()
+    status = {"1": "listed", "0": "delisted"}.get(provider_status, "unknown")
+    return normalize_security(
+        row, source="baostock", exchange=exchange,
+        collected_at=collected_at, status=status,
+    )
