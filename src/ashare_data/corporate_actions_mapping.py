@@ -458,7 +458,7 @@ def reconcile_corporate_action_facts(
                 source_share_totals[source] = (
                     (bonus or Decimal("0")) + (transfer or Decimal("0"))
                 )
-        distinct_share_totals = {str(value) for value in source_share_totals.values()}
+        distinct_share_totals = set(source_share_totals.values())
         if len(distinct_share_totals) > 1:
             field_conflicts.append({
                 "field": "total_share_distribution_ratio",
