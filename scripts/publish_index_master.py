@@ -12,7 +12,7 @@ from typing import Any
 import yaml
 
 from ashare_data.dataset_pipeline import build_dataset_table, publish_dataset
-from ashare_data.metadata import MetadataCatalog
+from ashare_data.metadata import MetadataCatalog, file_record, read_manifest
 from ashare_data.metadata.source_registry import load_source_registry
 from ashare_data.quality.validator import QualityValidator
 
@@ -77,6 +77,25 @@ def main() -> None:
     catalog_path = Path(args.catalog_path).resolve()
     with MetadataCatalog(catalog_path) as catalog:
         catalog.register_source_registry(load_source_registry(ROOT / "configs/sources/registry.yaml"))
+        existing = [item for item in catalog.list_manifests("index_master") if item["run_id"] == args.run_id]
+        if existing:
+            if len(existing) != 1:
+                raise RuntimeError(f"multiple index_master manifests found for run_id={args.run_id}")
+            old = read_manifest(existing[0]["manifest_path"])
+            if old.source_id is not None or old.parameters.get("index_registry_version") != rows[0]["index_registry_version"]:
+                raise ValueError("run_id already exists for a different index registry version")
+            if old.quality_status != "passed":
+                raise RuntimeError("existing index_master manifest is not quality-passed")
+            for item in old.files:
+                if file_record(data_root / item.path, root=data_root) != item:
+                    raise RuntimeError(f"existing index_master file failed integrity check: {item.path}")
+            print(json.dumps({
+                "index_count":old.row_count,"quality_passed":True,
+                "index_registry_version":rows[0]["index_registry_version"],
+                "manifest_id":old.manifest_id,"manifest_path":existing[0]["manifest_path"],
+                "catalog_path":str(catalog_path),"reused":True,
+            },ensure_ascii=False,indent=2))
+            return
         manifest, manifest_path = publish_dataset(
             table, dataset_name="index_master",
             path=data_root / "normalized/reference/index_master" / f"{args.run_id}.parquet",
@@ -93,7 +112,7 @@ def main() -> None:
         "index_count":table.num_rows,"quality_passed":report.passed,
         "index_registry_version":rows[0]["index_registry_version"],
         "manifest_id":manifest.manifest_id,"manifest_path":str(manifest_path),
-        "catalog_path":str(catalog_path),
+        "catalog_path":str(catalog_path),"reused":False,
     },ensure_ascii=False,indent=2))
     if not report.passed:
         raise SystemExit("index_master quality validation failed")

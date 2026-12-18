@@ -15,3 +15,26 @@ def test_publish_index_master_normalizes_curated_registry():
     assert rows[0]["index_code"] == "000001.SH"
     assert rows[0]["baostock_symbol"] == "sh.000001"
     assert rows[0]["index_registry_version"] == "1.0.0"
+
+
+def test_publish_index_master_cli_is_idempotent(tmp_path):
+    import json
+    import os
+    import subprocess
+    import sys
+
+    root = Path(__file__).resolve().parents[2]
+    command = [
+        sys.executable, str(root / "scripts/publish_index_master.py"),
+        "--run-id","index-master-e2e",
+        "--data-root",str(tmp_path/"data"),
+        "--manifest-root",str(tmp_path/"manifests"),
+        "--catalog-path",str(tmp_path/"catalog.duckdb"),
+    ]
+    env = {**os.environ, "PYTHONPATH":str(root/"src")}
+    first = subprocess.run(command, cwd=root, env=env, capture_output=True, text=True)
+    assert first.returncode == 0, first.stdout + first.stderr
+    assert json.loads(first.stdout)["reused"] is False
+    second = subprocess.run(command, cwd=root, env=env, capture_output=True, text=True)
+    assert second.returncode == 0, second.stdout + second.stderr
+    assert json.loads(second.stdout)["reused"] is True
