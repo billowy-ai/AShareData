@@ -776,3 +776,27 @@ Added integration tests that publish a small trade-calendar sample into temporar
 ## 真实数据验证台账
 
 所有数据域真实来源测试统一维护于 [docs/real-data-validation-plan.md](real-data-validation-plan.md)，当前登记 RT-001 至 RT-114。该台账区分 L1 接口可用性、L2 数据正确性、L3 历史覆盖率、L4 业务一致性；代码/fixture/普通 CI 通过不得替代真实数据验收。新增或执行真实测试时，必须更新对应 RT 项及证据，不得在不同文档维护相互矛盾的状态。
+
+
+## D1.6 industry taxonomy and daily-index foundation (2026-12-19)
+
+Implemented:
+- Added `industry_master` and `industry_daily` NORMALIZED schemas with composite keys that preserve classification system and version.
+- Added strict industry taxonomy normalization: required identity/name, duplicate rejection, safe industry codes, explicit source and collection timestamp.
+- Added industry daily normalization with bounded dates, duplicate-date rejection, OHLC consistency checks and explicit volume/turnover unit conversion.
+- Added AKShare Eastmoney industry-board master and daily-history adapters. The current master is labeled `eastmoney_industry/provider_current`; it is not treated as a historical taxonomy revision.
+- Added injected TQCenter master/daily adapter contracts. Native Windows client behavior and units remain unverified.
+- Added schema/quality and mock API contract tests. No live provider requests or bulk data collection were run.
+
+Important source boundary:
+- BaoStock's per-security industry classification is not an industry index time series. This milestone does not fabricate industry index bars from stock bars or claim a complete BaoStock industry taxonomy feed.
+- Current industry master snapshots do not establish historical `industry_members` validity intervals. Historical membership remains a separate PIT evidence task.
+
+Still open:
+- Add local RAW → NORMALIZED publication CLIs for industry master and daily data.
+- Add a bounded BaoStock per-security industry mapping adapter if it adds useful independent coverage.
+- Reconcile taxonomy names/codes against official classification standards and establish explicit version/effective-date evidence.
+- Perform bounded AKShare live checks and TQCenter Windows native checks; update RT-083/RT-084 only when evidence is stored.
+- Add industry history coverage and membership PIT reports after provider history capability is established.
+
+See [industry data guide](industry-data.md). This is a code foundation milestone, not a real-data acceptance.
