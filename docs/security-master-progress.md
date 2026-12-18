@@ -364,3 +364,12 @@ Status distinction: adapter implementation and mocked tests are present. Real li
 - `scripts/smoke_tqcenter_corporate_actions.py` 为 Windows 本机有界验证入口，尚未在用户 Windows/TQCenter 环境执行。
 - 最新专项 CI Run [50235261731](https://github.com/billowy-ai/AShareData/actions/runs/50235261731) 成功：**73 passed in 3.63s**；涵盖公司行为、数据集发布、schema registry 1.2.0、质量规则、存储布局、TQCenter Type 处理和来源对账。
 - CI 触发策略已调整：公司行为/数据集发布测试由专项 workflow 负责，security-master workflow 不再因公司行为文件和 dataset pipeline 改动重复触发；专项 workflow 纳入通用 dataset pipeline 测试。
+
+
+## D04 NORMALIZED 幂等发布与修订追加（2026-12-18）
+
+- RAW 的 raw_record_id 增加 batch_id；相同供应商记录在不同采集批次会留下不同 RAW 观察记录。
+- NORMALIZED 发布前扫描 Catalog 已登记的 `corporate_actions` Parquet 文件，按 action_id 过滤已存在的相同修订；重复拉取只新增 RAW 采集记录，不重复发布 NORMALIZED 行。
+- 当来源 payload 改变时，source_record_id/revision_id/action_id 随内容指纹变化，新修订会追加发布，旧修订不被覆盖。
+- ID 扫描严格只读取 Catalog 中的 Parquet 文件，不会把质量报告 JSON 当成 Parquet。首轮回归发现此边界问题后已修复。
+- 专项 CI Run [50235667089](https://github.com/billowy-ai/AShareData/actions/runs/50235667089) 成功：**74 passed in 4.76s**，包括重复采集跳过、源修订追加、RAW 批次历史和前述三源映射/入库测试。
