@@ -43,12 +43,17 @@ def test_snapshot_reconciliation_never_invents_effective_dates():
             classification_system="sw", classification_version="2021",
             snapshot_date=day, source="fixture", collected_at=STAMP,
         ))
+    snapshots.extend(normalize_industry_member_snapshot(
+        [{"industry_code": "801010", "member_code": "600016.SH"}],
+        classification_system="sw", classification_version="2021",
+        snapshot_date=date(2026, 12, 19), source="fixture", collected_at=STAMP,
+    ))
     result = reconcile_membership_snapshots(snapshots)
-    assert len(result) == 1
-    assert result[0]["observed_from"] == date(2026, 12, 17)
-    assert result[0]["observed_to"] is None
-    assert result[0]["temporal_precision"] == "snapshot_only"
-    assert "valid_from" not in result[0]
+    first_member = next(row for row in result if row["member_code"] == "600000.SH")
+    assert first_member["observed_from"] == date(2026, 12, 17)
+    assert first_member["observed_to"] == date(2026, 12, 19)
+    assert first_member["temporal_precision"] == "snapshot_only"
+    assert "valid_from" not in first_member
 
 
 def test_explicit_effective_membership_and_pit_cutoff():
