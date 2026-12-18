@@ -367,7 +367,12 @@ def test_daily_bars_reconciliation_cli_reads_parquet_and_writes_json(tmp_path, m
     import sys
     import pyarrow as pa
     import pyarrow.parquet as pq
-    from scripts.reconcile_daily_bars import main
+    import importlib.util
+    script_path = __import__("pathlib").Path(__file__).resolve().parents[2] / "scripts/reconcile_daily_bars.py"
+    spec = importlib.util.spec_from_file_location("reconcile_daily_bars_script", script_path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    main = module.main
 
     row = {
         "security_code":"600000.SH", "trade_date":date(2026,12,14),
