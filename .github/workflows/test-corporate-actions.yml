@@ -1,6 +1,11 @@
 name: Corporate action mapping and storage tests
 
 on:
+  push:
+    branches:
+      - future
+    paths:
+      - ".github/ci/run-corporate-action-tests"
   workflow_dispatch:
 
 permissions:
