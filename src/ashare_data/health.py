@@ -82,6 +82,7 @@ def analyze_data_health(
                             if obs["target_id"] == target["target_id"] and obs["measured_at"] <= now]
             if not observations:
                 coverage_evidence.append({"scope_key": target["scope_key"], "expected_count": target["expected_count"],
+                                          "denominator_evidence": json.loads(target.get("denominator_evidence_json") or "{}"),
                                           "status": "unknown", "reason": "no coverage observation"})
                 continue
             observation = max(observations, key=lambda obs: obs["measured_at"])
@@ -89,6 +90,7 @@ def analyze_data_health(
             coverage_scores.append(ratio * 100)
             coverage_evidence.append({
                 "scope_key": target["scope_key"], "expected_count": target["expected_count"],
+                "denominator_evidence": json.loads(target.get("denominator_evidence_json") or "{}"),
                 "observed_count": observation["observed_count"], "coverage_ratio": round(ratio, 4),
                 "measured_at": _iso(observation["measured_at"]),
                 "evidence": json.loads(observation["evidence_json"]),
