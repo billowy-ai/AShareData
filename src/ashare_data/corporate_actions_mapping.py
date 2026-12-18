@@ -42,6 +42,21 @@ def _decimal(value: Any, field: str) -> Decimal | None:
     return result
 
 
+def _comparison_value(field: str, value: Any) -> Any:
+    """Normalize equivalent decimal/date representations before conflict checks."""
+    if field in _ECONOMIC_FIELDS:
+        return Decimal(str(value))
+    if field in _COMPARISON_DATE_FIELDS or field in (
+        "plan_announcement_date", "implementation_announcement_date",
+        "share_credit_date", "bonus_share_listing_date",
+    ):
+        return optional_date(value)
+    return str(value)
+
+
+def _same_canonical_value(field: str, left: Any, right: Any) -> bool:
+    return _comparison_value(field, left) == _comparison_value(field, right)
+
 def _fingerprint(payload: Mapping[str, Any]) -> str:
     encoded = json.dumps(payload, ensure_ascii=False, sort_keys=True, default=str,
                          separators=(",", ":")).encode("utf-8")
@@ -430,7 +445,7 @@ def reconcile_corporate_action_facts(
                         "share_credit_date", "bonus_share_listing_date"
                     ) else value
                     values.setdefault(str(row.get("source") or "unknown"), normalized)
-            distinct = {str(value) for value in values.values()}
+            distinct = {_comparison_value(field, value) for value in values.values()}
             if len(distinct) > 1:
                 field_conflicts.append({"field": field, "values": {
                     source: str(value) for source, value in values.items()
@@ -736,7 +751,7 @@ def publish_reconciled_corporate_action_batch(
                 differing = [
                     field for field in (*_ECONOMIC_FIELDS, *_COMPARISON_DATE_FIELDS)
                     if prior.get(field) is not None and incoming.get(field) is not None
-                    and str(prior[field]) != str(incoming[field])
+                    and not _same_canonical_value(field, prior[field], incoming[field])
                 ]
                 if differing:
                     snapshot_conflicts.append({
