@@ -174,3 +174,21 @@ def test_constituent_smoke_requires_snapshot_date_to_match_bounds(tmp_path):
             output_dir=tmp_path, provider_version="test", branch="future",
             commit_sha="a" * 40,
         )
+
+
+
+def test_constituent_smoke_is_restricted_to_small_csi50_universe(tmp_path):
+    with pytest.raises(ValueError, match="CSI 50"):
+        run_bounded_real_data_smoke(
+            test_id="RT-038", start_date=date(2026, 12, 18), end_date=date(2026, 12, 18),
+            index_code="000300.SH", snapshot_date=date(2026, 12, 18),
+            output_dir=tmp_path, provider_version="test", branch="future",
+            commit_sha="a" * 40,
+        )
+    with pytest.raises(ValueError, match="max_rows between 50 and 100"):
+        run_bounded_real_data_smoke(
+            test_id="RT-039", start_date=date(2026, 12, 19), end_date=date(2026, 12, 19),
+            index_code="000016.SH", snapshot_date=date(2026, 12, 19),
+            max_rows=10, output_dir=tmp_path, provider_version="test",
+            branch="future", commit_sha="a" * 40,
+        )
