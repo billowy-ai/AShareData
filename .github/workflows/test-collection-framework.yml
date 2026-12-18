@@ -6,7 +6,8 @@ on:
       - future
     paths:
       - ".github/workflows/test-collection-framework.yml"
-      - "src/ashare_data/collection/**"
+      - "src/ashare_data/collection/engine.py"
+      - "src/ashare_data/collection/protocol.py"
       - "src/ashare_data/metadata/**"
       - "tests/unit/test_collection_engine.py"
       - "configs/sources/registry.yaml"
