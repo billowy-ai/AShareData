@@ -54,3 +54,6 @@ PYTHONPATH=src python scripts/analyze_data_health.py \
 CLI 可通过 `--pit-audit-json` 和 `--pit-dataset` 导入一份受控 JSON 审计样本。输入包含 `as_of_date`、带时区的 `knowledge_cutoff` 和 `records`。不自动读取/扫描全量 Parquet，也不自动调用数据源。
 
 行业/概念成分差异通过 comparison_type 分别登记；必须保持 taxonomy、taxonomy_version、source、snapshot_date 和有效期语义，不得把 snapshot-only 观测当作业务有效期。
+
+
+准确性维度只有存在独立多源比较证据时才给出 pass/warning/fail。单一来源的 quality_status=passed 只作为辅助证据，不等价于独立准确性验证；因此准确性维度仍为 unknown。
