@@ -23,6 +23,7 @@ on:
         options:
           - baostock
           - akshare
+          - efinance
       security_code:
         description: "Exactly one A-share code with exchange suffix (for example 600000.SH)"
         required: true
