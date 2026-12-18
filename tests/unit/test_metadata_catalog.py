@@ -84,3 +84,30 @@ def test_catalog_migrates_existing_collection_attempts_table(tmp_path):
         )
         stats = catalog.source_run_health()
         assert stats[0]["retry_count"] == 2
+
+
+
+def test_catalog_migrates_existing_coverage_target_provenance_column(tmp_path):
+    import duckdb
+
+    path = tmp_path / "legacy-coverage.duckdb"
+    connection = duckdb.connect(str(path))
+    connection.execute("""
+        CREATE TABLE health_coverage_targets (
+            target_id VARCHAR PRIMARY KEY, dataset_name VARCHAR NOT NULL,
+            scope_key VARCHAR NOT NULL, expected_count BIGINT NOT NULL,
+            start_date DATE, end_date DATE, description VARCHAR NOT NULL,
+            UNIQUE(dataset_name, scope_key)
+        )
+    """)
+    connection.close()
+    with MetadataCatalog(path) as catalog:
+        target_id = catalog.register_health_coverage_target(
+            dataset_name="trade_calendar", scope_key="market=CN|year=2026",
+            expected_count=240, denominator_evidence={
+                "reference": "official-calendar", "method": "count sessions"
+            },
+        )
+        item = catalog.health_evidence_inventory()["health_coverage_targets"][0]
+        assert item["target_id"] == target_id
+        assert "official-calendar" in item["denominator_evidence_json"]
