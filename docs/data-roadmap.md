@@ -941,4 +941,9 @@ See [industry data guide](industry-data.md). This is a code foundation milestone
 - [x] D2.3：为各数据域建立显式覆盖分母模板与证据导入 CLI；分母必须有独立来源依据，覆盖率没有可靠分母时保持 unknown。
 - [x] D2.4：为有界真实 Smoke 建立证据包导入流程，自动关联 RT ID；证据仅追加，必须人工确认后才能变更状态。
 - [x] D2.5：增加数据源/数据集/全局层次的验收摘要、阻断项和可复现报告测试；报告 Schema 升级至 1.2.0。
-- [ ] D2.6：批次 CI 离线回归与文档验收；真实 Smoke 不默认执行。
+- [x] D2.6：批次 CI 离线回归与文档验收；Run #23 成功，364 passed、0 failed、3 warnings，真实 Smoke 按策略跳过。
+
+
+### D2 阶段结项（2026-12-19）
+
+D2.1～D2.6 全部完成。Data Health 1.2.0 已接入 RT 验收台账、采集运行明细、覆盖分母证据和有界真实测试证据引用。最终离线回归见 [Batch CI Run #23](https://github.com/billowy-ai/AShareData/actions/runs/50358304759)：364 passed、0 failed、3 warnings。RT-001～RT-114 状态保持原样；真实数据验证仍需独立执行。
