@@ -16,7 +16,7 @@ def test_registry_yaml_parses_and_contains_core_datasets():
     assert registry["schema_registry_version"] == "1.6.0"
     assert {"security_master", "trade_calendar", "stock_daily", "index_daily", "index_master",
             "corporate_actions", "security_events", "financial_statements",
-            "shareholder_events"}.issubset(registry["datasets"])
+            "shareholder_events", "index_constituent_snapshots"}.issubset(registry["datasets"])
 
 
 def test_arrow_schema_maps_stock_daily_types_and_metadata():
@@ -94,3 +94,15 @@ def test_validate_table_rejects_missing_non_nullable_value():
 def test_unknown_dataset_fails_clearly():
     with pytest.raises(KeyError, match="Unknown schema dataset"):
         arrow_schema_for(load_registry(REGISTRY_PATH), "not_registered")
+
+
+def test_arrow_schema_maps_index_constituent_snapshot_contract():
+    schema = arrow_schema_for(load_registry(REGISTRY_PATH), "index_constituent_snapshots")
+    assert schema.names == [
+        "index_code", "snapshot_date", "source_update_date", "security_code",
+        "security_name", "weight", "weight_unit", "source", "collected_at",
+    ]
+    assert schema.field("snapshot_date").type == pa.date32()
+    assert schema.field("source_update_date").nullable is True
+    assert schema.field("weight").type == pa.decimal128(38, 10)
+    assert schema.field("collected_at").type == pa.timestamp("us", tz="UTC")
