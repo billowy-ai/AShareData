@@ -719,6 +719,7 @@ def publish_reconciled_corporate_action_batch(
         "canonical_event_count": len(reconciled["canonical_records"]),
         "published_event_count": len(reconciled["canonical_records"]),
         "unchanged_event_count": unchanged_count,
+        "duplicates_skipped": unchanged_count,
         "conflicts": reconciled["conflicts"],
         "unmatched_observations": reconciled["unmatched_observations"],
     }
