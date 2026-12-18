@@ -239,3 +239,45 @@ def test_raw_daily_bars_collector_rejects_out_of_range_and_empty_responses():
     empty = RawDailyBarsCollector("akshare", lambda *_: [], date_column="日期")
     with pytest.raises(ValueError, match="no daily bars"):
         list(empty.collect(request("akshare")))
+
+
+
+@pytest.mark.parametrize("field,value", [
+    ("open", "nan"),
+    ("high", "NaN"),
+    ("low", float("inf")),
+    ("close", float("-inf")),
+    ("volume", "nan"),
+    ("turnover", float("inf")),
+    ("open", True),
+])
+def test_daily_bars_reject_non_finite_and_boolean_numeric_values(field, value):
+    from datetime import timezone
+    from ashare_data.market_data import normalize_stock_daily
+
+    names = {"trade_date":"d","open":"o","high":"h","low":"l","close":"c","volume":"v","turnover":"a"}
+    row = {"d":"2026-12-14","o":10,"h":11,"l":9,"c":10.5,"v":100,"a":1000}
+    row[{"open":"o","high":"h","low":"l","close":"c","volume":"v","turnover":"a"}[field]] = value
+    with pytest.raises(ValueError, match="finite|boolean"):
+        normalize_stock_daily(
+            [row], security="600000.SH", source="tqcenter",
+            collected_at=datetime(2026,12,18,tzinfo=timezone.utc),
+            start_date=date(2026,12,14), end_date=date(2026,12,14),
+            columns=names, volume_unit="share", turnover_unit="CNY",
+        )
+
+
+def test_daily_bars_rejects_naive_or_non_datetime_collection_timestamp():
+    from ashare_data.market_data import normalize_stock_daily
+
+    kwargs = dict(
+        records=[{"d":"2026-12-14","o":10,"h":11,"l":9,"c":10.5,"v":100,"a":1000}],
+        security="600000.SH", source="tqcenter",
+        start_date=date(2026,12,14), end_date=date(2026,12,14),
+        columns={"trade_date":"d","open":"o","high":"h","low":"l","close":"c","volume":"v","turnover":"a"},
+        volume_unit="share", turnover_unit="CNY",
+    )
+    with pytest.raises(ValueError, match="timezone aware"):
+        normalize_stock_daily(collected_at=datetime(2026,12,18), **kwargs)
+    with pytest.raises(TypeError, match="datetime"):
+        normalize_stock_daily(collected_at="2026-12-18T00:00:00Z", **kwargs)
