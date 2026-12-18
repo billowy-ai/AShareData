@@ -148,7 +148,10 @@ def map_tqcenter_dividend_row(
     if raw_type is None:
         raise ValueError("TQCenter dividend row is missing Type")
     try:
-        type_code = int(Decimal(str(raw_type)))
+        type_decimal = Decimal(str(raw_type))
+        if not type_decimal.is_finite() or type_decimal != type_decimal.to_integral_value():
+            raise ValueError
+        type_code = int(type_decimal)
     except (InvalidOperation, ValueError) as exc:
         raise ValueError(f"TQCenter Type must be an integer, got {raw_type!r}") from exc
     # Provider documentation describes 11 as share expansion/contraction and
