@@ -16,14 +16,25 @@ def _parse_input(value: str):
 def _publish_derived_report(*,output,data_root,manifest_root,catalog_path,parent_manifest_ids,run_id,code_version):
     from ashare_data.metadata import build_manifest,file_record,write_manifest,MetadataCatalog
     from ashare_data.metadata.source_registry import load_source_registry
+    from ashare_data.schema import load_registry
     root=data_root.resolve(); target=output.resolve()
     try: target.relative_to(root)
     except ValueError as exc: raise ValueError("DERIVED report output must be located inside data_root") from exc
+    report=json.loads(target.read_text(encoding="utf-8"))
+    counts=report.get("counts",{})
+    row_count=report.get("row_count",sum(int(value) for value in counts.values()))
+    if not isinstance(row_count,int) or isinstance(row_count,bool) or row_count<0:
+        raise ValueError("reconciliation report row_count must be a non-negative integer")
+    schema_registry=Path(__file__).resolve().parents[1]/"configs/schemas/registry.yaml"
+    schema_version=load_registry(schema_registry)["schema_registry_version"]
+    quality_status="failed" if int(counts.get("mismatch",0)) else "passed"
     manifest=build_manifest(dataset_name="daily_bars_reconciliation",dataset_version="1.0.0",
         layer="DERIVED",source_id=None,collected_at=datetime.now(timezone.utc),run_id=run_id,
-        schema_registry_version="1.4.0",code_version=code_version,
-        files=[file_record(target,root=root)],row_count=1,parent_manifest_ids=parent_manifest_ids,
-        parameters={"report_type":"cross_source_daily_bars_reconciliation"},quality_status="passed")
+        schema_registry_version=schema_version,code_version=code_version,
+        files=[file_record(target,root=root,row_count=row_count)],row_count=row_count,
+        parent_manifest_ids=parent_manifest_ids,
+        parameters={"report_type":"cross_source_daily_bars_reconciliation","counts":counts},
+        quality_status=quality_status)
     manifest_path=write_manifest(manifest,manifest_root)
     with MetadataCatalog(catalog_path) as catalog:
         registry=Path(__file__).resolve().parents[1]/"configs/sources/registry.yaml"

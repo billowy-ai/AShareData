@@ -489,7 +489,7 @@ def test_daily_bars_reconciliation_publishes_derived_manifest_and_lineage(tmp_pa
 
     output = data_root / "derived/report.json"
     output.parent.mkdir(parents=True)
-    output.write_text('{"counts":{"matched":1}}', encoding="utf-8")
+    output.write_text('{"row_count":1,"counts":{"matched":1},"rows":[{}]}', encoding="utf-8")
     derived_id = module._publish_derived_report(
         output=output, data_root=data_root, manifest_root=manifest_root,
         catalog_path=catalog_path, parent_manifest_ids=[parent.manifest_id],
@@ -499,6 +499,8 @@ def test_daily_bars_reconciliation_publishes_derived_manifest_and_lineage(tmp_pa
         rows = catalog.list_manifests("daily_bars_reconciliation")
         assert rows[0]["manifest_id"] == derived_id
         assert rows[0]["quality_status"] == "passed"
+        assert rows[0]["row_count"] == 1
+        assert rows[0]["schema_registry_version"] == "1.4.0"
         assert catalog.lineage(derived_id) == [parent.manifest_id]
 
 
