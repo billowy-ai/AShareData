@@ -10,7 +10,7 @@ D1.9 建立统一的 Data Health 入口，覆盖数据集、来源和仓库全�
 
 状态包括 pass、fail、warning、partial、unknown、not_assessed。缺少证据时维持 unknown/not_assessed；不将未验证来源或缺失历史覆盖当作失败分数，也不当作通过。每项指标保留证据。未知维度不进入维度加权分；报告同时输出已评估数据集数、维度覆盖率和关键阻断项。首版不计算跨数据集全局分数：不同数据域的关键性、样本分母和研究用途不同，简单平均会误导；先输出逐数据集分数和全局状态，待配置数据域权重与覆盖基准后再计算聚合分数。
 
-来源 registry 的 validated 是配置登记状态，不是运行成功率。采集引擎现在记录每次 success/failed/reused 尝试；近 30 日至少 5 次有效尝试且成功率不低于 99% 才标记 reliability pass，成功率低于 95% 标记 fail，其余为 warning。reused 幂等命中不计入成功率分母。无运行历史仍为 unknown。PIT 未来信息泄漏和 RT-001..RT-114 真实数据验收仍以专门检查及真实证据为准，本报告不会自动升级 RT 状态。
+来源 registry 的 validated 是配置登记状态，不是运行成功率。采集引擎现在记录每次 success/failed/reused 尝试；近 30 日少于 5 次有效尝试一律标记 warning；达到 5 次后，成功率不低于 99% 才标记 reliability pass，低于 95% 标记 fail，其余为 warning。reused 幂等命中不计入成功率分母。无运行历史仍为 unknown。PIT 未来信息泄漏和 RT-001..RT-114 真实数据验收仍以专门检查及真实证据为准，本报告不会自动升级 RT 状态。
 
 ## 使用
 
