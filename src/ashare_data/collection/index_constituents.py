@@ -26,9 +26,11 @@ def _index_code(value: str) -> str:
 def _security_code(value: Any) -> str:
     raw = str(value).strip().upper()
     if "." in raw:
-        code, exchange = raw.rsplit(".", 1)
-        if code.isdigit() and exchange in {"SH", "SZ", "BJ"}:
-            return f"{code}.{exchange}"
+        left, right = raw.rsplit(".", 1)
+        if left in {"SH", "SZ", "BJ"} and right.isdigit():
+            return f"{right}.{left}"
+        if left.isdigit() and right in {"SH", "SZ", "BJ"}:
+            return f"{left}.{right}"
     if raw.isdigit() and len(raw) == 6:
         exchange = "SH" if raw.startswith(("5", "6", "9")) else "SZ" if raw.startswith(("0", "1", "2", "3")) else None
         if exchange:
