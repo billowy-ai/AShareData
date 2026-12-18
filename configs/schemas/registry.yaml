@@ -355,3 +355,33 @@ datasets:
       collected_at: {type: timestamp_us_utc, nullable: false}
       available_at: {type: timestamp_us_utc, nullable: true}
       revision_id: {type: string, nullable: true}
+
+  industry_master:
+    layer: NORMALIZED
+    primary_key: [classification_system, classification_version, industry_code]
+    fields:
+      classification_system: {type: string, nullable: false}
+      classification_version: {type: string, nullable: false}
+      industry_code: {type: string, nullable: false}
+      industry_name: {type: string, nullable: false}
+      parent_code: {type: string, nullable: true}
+      level: {type: string, nullable: true}
+      source: {type: string, nullable: false}
+      collected_at: {type: timestamp_us_utc, nullable: false}
+  industry_daily:
+    layer: NORMALIZED
+    primary_key: [classification_system, classification_version, industry_code, trade_date]
+    units: {open: index_point, high: index_point, low: index_point, close: index_point, volume: share, turnover: CNY}
+    fields:
+      classification_system: {type: string, nullable: false}
+      classification_version: {type: string, nullable: false}
+      industry_code: {type: string, nullable: false}
+      trade_date: {type: date, nullable: false}
+      open: {type: decimal_or_float64, nullable: false}
+      high: {type: decimal_or_float64, nullable: false}
+      low: {type: decimal_or_float64, nullable: false}
+      close: {type: decimal_or_float64, nullable: false}
+      volume: {type: decimal_or_int64, nullable: false}
+      turnover: {type: decimal_or_float64, nullable: false}
+      source: {type: string, nullable: false}
+      collected_at: {type: timestamp_us_utc, nullable: false}
