@@ -33,7 +33,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: security-master-one-symbol-smoke-\${{ github.ref }}-\${{ inputs.source || 'baostock' }}-\${{ inputs.security_code || '600000.SH' }}
+  group: security-master-one-symbol-smoke-${{ github.ref }}-${{ inputs.source || 'baostock' }}-${{ inputs.security_code || '600000.SH' }}
   cancel-in-progress: false
 
 jobs:
@@ -53,6 +53,6 @@ jobs:
       - name: Fetch one security and validate the full pipeline
         env:
           PYTHONPATH: src
-          SECURITY_CODE: \${{ inputs.security_code || '600000.SH' }}
-          DATA_SOURCE: \${{ inputs.source || 'baostock' }}
+          SECURITY_CODE: ${{ inputs.security_code || '600000.SH' }}
+          DATA_SOURCE: ${{ inputs.source || 'baostock' }}
         run: python scripts/smoke_akshare_security_master.py --source "$DATA_SOURCE" --security-code "$SECURITY_CODE"
