@@ -19,6 +19,10 @@ DAILY_BAR_TARGETS = {
     "RT-017": ("baostock", "query_history_k_data_plus"),
     "RT-018": ("akshare", "stock_zh_a_hist_em"),
 }
+INDEX_DAILY_TARGETS = {
+    "RT-032": ("baostock", "query_history_k_data_plus"),
+    "RT-033": ("akshare", "index_zh_hist_em"),
+}
 
 
 def _json_default(value: Any) -> str:
@@ -52,6 +56,7 @@ def run_bounded_real_data_smoke(
     end_date: date,
     output_dir: str | Path,
     security_code: str | None = None,
+    index_code: str | None = None,
     max_rows: int = 100,
     fetch_calendar: Callable[[date, date], list[dict[str, Any]]] | None = None,
     fetch_daily_bars: Callable[[str, date, date], list[dict[str, Any]]] | None = None,
@@ -75,6 +80,11 @@ def run_bounded_real_data_smoke(
         kind = "daily_bars"
         if not isinstance(security_code, str) or not security_code.strip():
             raise ValueError(f"{test_id} requires exactly one --security-code")
+    elif test_id in INDEX_DAILY_TARGETS:
+        provider, api = INDEX_DAILY_TARGETS[test_id]
+        kind = "index_daily"
+        if not isinstance(index_code, str) or not index_code.strip():
+            raise ValueError(f"{test_id} requires exactly one --index-code")
     else:
         raise ValueError(f"{test_id} is not enabled for the initial bounded smoke runner")
 
@@ -100,8 +110,12 @@ def run_bounded_real_data_smoke(
     if kind == "calendar":
         scope = {"market": "CN", "date_from": start_date.isoformat(),
                  "date_to": end_date.isoformat(), "max_rows": max_rows, "max_requests": 1}
-    else:
+    elif kind == "daily_bars":
         scope = {"securities": [security_code.strip().upper()],
+                 "date_from": start_date.isoformat(), "date_to": end_date.isoformat(),
+                 "max_rows": max_rows, "max_requests": 1, "adjustment": "none"}
+    else:
+        scope = {"indices": [index_code.strip().upper()],
                  "date_from": start_date.isoformat(), "date_to": end_date.isoformat(),
                  "max_rows": max_rows, "max_requests": 1, "adjustment": "none"}
 
@@ -156,6 +170,41 @@ def run_bounded_real_data_smoke(
             )
             table, report = build_dataset_table(
                 normalized_rows, dataset_name="stock_daily",
+                registry_path=root / "configs/schemas/registry.yaml", validator=validator,
+                run_id=run_id, max_rows=max_rows,
+                expected_start_date=start_date, expected_end_date=end_date,
+            )
+            quality = {"quality_passed": bool(report.passed), "row_count": table.num_rows,
+                       "quality_findings": report.to_dict() if hasattr(report, "to_dict") else str(report)}
+        else:
+            if fetch_index_daily is None:
+                if provider == "baostock":
+                    from .collection.index_daily import fetch_baostock_index_daily_bars
+                    fetch_index_daily = fetch_baostock_index_daily_bars
+                else:
+                    from .collection.index_daily import fetch_akshare_index_daily_bars
+                    fetch_index_daily = fetch_akshare_index_daily_bars
+            raw_rows = fetch_index_daily(index_code, start_date, end_date)
+            if not raw_rows:
+                raise RuntimeError(f"{provider} returned no index bars for {index_code}")
+            from .collection.index_daily import baostock_index_collector, akshare_index_collector
+            from .collection.protocol import CollectionRequest
+            from .dataset_pipeline import build_dataset_table
+            from .quality.validator import QualityValidator
+
+            collector = baostock_index_collector() if provider == "baostock" else akshare_index_collector()
+            collector.fetch_one = lambda code, start, end: raw_rows
+            request = CollectionRequest(
+                provider, "index_daily", run_id, start_date=start_date, end_date=end_date,
+                security_codes=(index_code.strip().upper(),),
+                parameters={"adjustment": "none", "max_rows": max_rows, "max_securities": 1},
+            )
+            normalized_rows = collector.collect(request)
+            validator = QualityValidator(
+                root / "configs/schemas/registry.yaml", root / "configs/quality/rules.yaml"
+            )
+            table, report = build_dataset_table(
+                normalized_rows, dataset_name="index_daily",
                 registry_path=root / "configs/schemas/registry.yaml", validator=validator,
                 run_id=run_id, max_rows=max_rows,
                 expected_start_date=start_date, expected_end_date=end_date,
