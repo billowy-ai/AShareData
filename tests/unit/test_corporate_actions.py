@@ -57,3 +57,18 @@ def test_adjustment_factors_refuse_cross_source_double_counting():
     )
     assert len(factors) == 1
     assert factors[0]["theoretical_ex_price"] == Decimal("9.00")
+
+
+
+def test_adjustment_factor_uses_aggregate_share_bonus_ratio():
+    rows = normalize_corporate_actions(
+        [action(action_type="combined", cash_dividend_per_share="0.6",
+                share_bonus_ratio="0.4", bonus_share_ratio=None,
+                transfer_share_ratio=None, rights_issue_ratio=None)],
+        source="tqcenter", collected_at=NOW,
+        start_date=date(2026, 1, 1), end_date=date(2026, 12, 31),
+    )
+    factors = calculate_adjustment_factors(
+        rows, previous_closes={("600000.SH", date(2026, 6, 1)): "10"}
+    )
+    assert factors[0]["theoretical_ex_price"] == Decimal("9.4") / Decimal("1.4")
