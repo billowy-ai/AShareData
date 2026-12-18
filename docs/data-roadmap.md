@@ -904,3 +904,11 @@ See [industry data guide](industry-data.md). This is a code foundation milestone
 
 - 单来源质量规则通过不再直接把准确性标记为 pass；准确性 pass 必须有独立来源对照证据。
 - 健康报告 Schema 版本升级为 1.1.0，以容纳覆盖率、多源比较、PIT 风险和成员对账字段。
+
+
+### D1.9.3 对账与 PIT 检查补强
+
+- 覆盖率跨多个 scope 采用最差 scope 评分，避免简单平均掩盖缺口。
+- 行业/概念成分快照对账仅比较 taxonomy、taxonomy_version、分类代码和 snapshot_date 完全一致的范围；单侧缺失的 scope 计为差异。
+- PIT 审计增加同一分类体系/版本/行业或概念/证券的有效区间重叠检测。
+- 单来源 quality pass 不再作为准确性 pass；必须有独立对照证据。
