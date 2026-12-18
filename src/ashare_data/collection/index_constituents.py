@@ -32,7 +32,7 @@ def _security_code(value: Any) -> str:
         if left.isdigit() and right in {"SH", "SZ", "BJ"}:
             return f"{left}.{right}"
     if raw.isdigit() and len(raw) == 6:
-        exchange = "SH" if raw.startswith(("5", "6", "9")) else "SZ" if raw.startswith(("0", "1", "2", "3")) else None
+        exchange = "SH" if raw.startswith(("5", "6", "9")) else "SZ" if raw.startswith(("0", "1", "2", "3")) else "BJ" if raw.startswith(("4", "8")) else None
         if exchange:
             return f"{raw}.{exchange}"
     raise ValueError(f"invalid constituent security code: {value!r}")
