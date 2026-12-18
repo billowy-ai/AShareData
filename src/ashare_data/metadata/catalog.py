@@ -83,6 +83,17 @@ class MetadataCatalog:
         self._connection.execute("ALTER TABLE collection_attempts ADD COLUMN IF NOT EXISTS retry_count INTEGER DEFAULT 0")
         self._connection.execute("ALTER TABLE health_coverage_targets ADD COLUMN IF NOT EXISTS denominator_evidence_json VARCHAR DEFAULT '{}'")
         self._connection.execute("""
+            CREATE TABLE IF NOT EXISTS real_data_validation_evidence (
+                evidence_id VARCHAR PRIMARY KEY, test_id VARCHAR NOT NULL,
+                tested_at TIMESTAMP WITH TIME ZONE NOT NULL,
+                provider VARCHAR NOT NULL, api VARCHAR NOT NULL,
+                provider_version VARCHAR, branch VARCHAR NOT NULL, commit_sha VARCHAR NOT NULL,
+                scope_json VARCHAR NOT NULL, levels_json VARCHAR NOT NULL,
+                evidence_json VARCHAR NOT NULL, issues_json VARCHAR NOT NULL,
+                notes VARCHAR NOT NULL, created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT current_timestamp
+            )
+        """)
+        self._connection.execute("""
             CREATE TABLE IF NOT EXISTS health_coverage_targets (
                 target_id VARCHAR PRIMARY KEY, dataset_name VARCHAR NOT NULL,
                 scope_key VARCHAR NOT NULL, expected_count BIGINT NOT NULL,
@@ -327,6 +338,47 @@ class MetadataCatalog:
             ORDER BY a.finished_at DESC, a.attempt_id
             LIMIT ?
         """, [window_days, limit]).fetchall()
+        columns = [item[0] for item in self._connection.description]
+        return [dict(zip(columns, row)) for row in rows]
+
+    def record_real_data_validation_evidence(
+        self, *, test_id: str, tested_at: datetime, provider: str, api: str,
+        branch: str, commit_sha: str, scope: dict[str, Any], levels: dict[str, str],
+        evidence: dict[str, Any], provider_version: str | None = None,
+        issues: list[str] | None = None, notes: str = "",
+    ) -> str:
+        """Persist an evidence reference package; it never changes the RT ledger status."""
+        self._ensure_open()
+        if not test_id.startswith("RT-") or not provider.strip() or not api.strip():
+            raise ValueError("test_id, provider and api are required")
+        if tested_at.tzinfo is None or tested_at.utcoffset() is None:
+            raise ValueError("tested_at must be timezone-aware")
+        if not branch.strip() or not commit_sha.strip():
+            raise ValueError("branch and commit_sha are required")
+        evidence_id = str(uuid4())
+        self._connection.execute("""
+            INSERT INTO real_data_validation_evidence (
+                evidence_id, test_id, tested_at, provider, api, provider_version,
+                branch, commit_sha, scope_json, levels_json, evidence_json, issues_json, notes
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """, [evidence_id, test_id, tested_at, provider, api, provider_version,
+              branch, commit_sha, json.dumps(scope, ensure_ascii=False, sort_keys=True),
+              json.dumps(levels, ensure_ascii=False, sort_keys=True),
+              json.dumps(evidence, ensure_ascii=False, sort_keys=True),
+              json.dumps(issues or [], ensure_ascii=False), notes])
+        return evidence_id
+
+    def real_data_validation_evidence(self, *, limit: int = 500) -> list[dict[str, Any]]:
+        """Return newest evidence references without exposing raw provider payloads."""
+        self._ensure_open()
+        if limit <= 0 or limit > 5000:
+            raise ValueError("limit must be between 1 and 5000")
+        rows = self._connection.execute("""
+            SELECT evidence_id, test_id, tested_at, provider, api, provider_version,
+                   branch, commit_sha, scope_json, levels_json, evidence_json, issues_json, notes
+            FROM real_data_validation_evidence
+            ORDER BY tested_at DESC, evidence_id LIMIT ?
+        """, [limit]).fetchall()
         columns = [item[0] for item in self._connection.description]
         return [dict(zip(columns, row)) for row in rows]
 
