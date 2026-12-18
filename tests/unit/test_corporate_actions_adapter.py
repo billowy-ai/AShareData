@@ -209,3 +209,36 @@ def test_cninfo_audit_treats_report_time_as_label_and_flags_epoch_dates():
     assert result["date_field_checks"]["实施方案公告日期"]["invalid"] == 1
     assert result["label_field_checks"]["报告时间"]["non_empty"] == 1
     assert result["quality_status"] == "fail"
+
+
+
+def test_baostock_dividend_year_stops_at_max_rows(monkeypatch):
+    calls = {"logout": False}
+    class Result:
+        error_code, error_msg = "0", ""
+        fields = ["dividOperateDate", "dividCashPsBeforeTax"]
+        def __init__(self): self.index = 0
+        def next(self):
+            self.index += 1
+            return self.index <= 2
+        def get_row_data(self): return [f"2025-06-0{self.index}", "0.5"]
+    fake = SimpleNamespace(login=lambda: SimpleNamespace(error_code="0", error_msg=""),
+        query_dividend_data=lambda **kw: Result(),
+        logout=lambda: calls.update(logout=True))
+    monkeypatch.setitem(sys.modules, "baostock", fake)
+    with pytest.raises(ValueError, match="more than 1 rows"):
+        fetch_baostock_dividend_year("600000.SH", 2025, max_rows=1)
+    assert calls["logout"] is True
+
+
+def test_akshare_dividend_detail_rejects_response_above_max_rows(monkeypatch):
+    class Frame:
+        empty = False
+        def to_dict(self, orient):
+            return [{"value": "0.5"}, {"value": "0.6"}]
+    fake = SimpleNamespace(stock_history_dividend_detail=lambda **kw: Frame())
+    monkeypatch.setitem(sys.modules, "akshare", fake)
+    with pytest.raises(ValueError, match="more than 1 dividend rows"):
+        fetch_akshare_dividend_detail(
+            "600000.SH", date(2026, 12, 16), max_rows=1
+        )
