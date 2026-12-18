@@ -1,4 +1,4 @@
-schema_registry_version: "1.1.0"
+schema_registry_version: "1.2.0"
 default_timezone: "UTC"
 date_semantics: "exchange_local_date"
 interval_convention: "[valid_from, valid_to)"
@@ -189,6 +189,7 @@ datasets:
       cash_dividend_per_share: {type: decimal, unit: "CNY/share", nullable: true}
       bonus_share_ratio: {type: decimal, unit: "share/share", nullable: true}
       transfer_share_ratio: {type: decimal, unit: "share/share", nullable: true}
+      share_bonus_ratio: {type: decimal, unit: "share/share", nullable: true}
       rights_issue_ratio: {type: decimal, unit: "share/share", nullable: true}
       rights_issue_price: {type: decimal, unit: "CNY/share", nullable: true}
       currency: {type: string, nullable: true}
