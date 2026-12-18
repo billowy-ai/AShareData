@@ -1,0 +1,82 @@
+name: Batch CI
+
+on:
+  push:
+    branches:
+      - future
+    paths:
+      - ".github/ci/batch-ready"
+  workflow_dispatch:
+    inputs:
+      live_smoke:
+        description: "Run bounded live-data smoke checks (one symbol / short date range)"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: batch-ci-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    name: Consolidated unit and integration tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+          python -m pip install -r requirements-dev.txt
+
+      - name: Compile source and scripts
+        env:
+          PYTHONPATH: src
+        run: python -m compileall -q src scripts
+
+      - name: Run complete unit test suite
+        env:
+          PYTHONPATH: src
+        run: |
+          mkdir -p test-results
+          python -m pytest -q tests --junitxml=test-results/junit.xml
+
+      - name: Verify bounded live BaoStock and AKShare calendar samples
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.live_smoke }}
+        env:
+          PYTHONPATH: src
+        run: python scripts/verify_trade_calendar_live.py --days 7
+
+      - name: Verify one bounded BaoStock daily-bar sample
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.live_smoke }}
+        env:
+          PYTHONPATH: src
+        run: |
+          END_DATE=$(TZ=Asia/Shanghai date +%F)
+          START_DATE=$(TZ=Asia/Shanghai date -d '9 days ago' +%F)
+          python scripts/smoke_daily_bars.py --source baostock --security-code 600000.SH --start-date "$START_DATE" --end-date "$END_DATE"
+
+      - name: Upload test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: batch-ci-test-report
+          path: test-results/junit.xml
+          if-no-files-found: warn
+          retention-days: 14
