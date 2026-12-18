@@ -35,7 +35,7 @@ def test_baostock_year_query_is_single_security_and_logs_out(monkeypatch):
 def test_baostock_year_type_and_security_are_validated():
     with pytest.raises(ValueError, match="year_type"):
         fetch_baostock_dividend_year("600000.SH", 2026, year_type="all")
-    with pytest.raises(ValueError, match="CODE"):
+    with pytest.raises(ValueError, match="exchange suffix"):
         fetch_baostock_dividend_year("600000", 2026)
 
 
