@@ -267,7 +267,7 @@ def test_batch_publisher_publishes_raw_and_normalized_with_manifest_lineage(tmp_
         assert result["normalized_manifest"].parent_manifest_ids == (
             result["raw_manifest"].manifest_id,
         )
-        assert result["normalized_manifest"].parameters["mapping_version"] == "1.0.0"
+        assert result["normalized_manifest"].parameters["mapping_version"] == "1.1.0"
         assert result["raw_manifest_path"].exists()
         assert result["normalized_manifest_path"].exists()
 
@@ -942,4 +942,50 @@ def test_reconciliation_does_not_double_count_tqcenter_aggregate_share_bonus():
     assert fact["share_bonus_ratio"] is None
     assert fact["action_type"] == "combined"
     assert result["conflicts"] == []
+
+def test_snapshot_enrichment_preserves_all_source_record_lineage(tmp_path):
+    import json
+    import pyarrow.parquet as pq
+
+    root = __import__("pathlib").Path(__file__).resolve().parents[2]
+    with MetadataCatalog(tmp_path / "catalog.duckdb") as catalog:
+        catalog.register_source_registry(
+            load_source_registry(root / "configs/sources/registry.yaml")
+        )
+        options = {
+            "collected_at": NOW, "start_date": date(2025, 1, 1),
+            "end_date": date(2025, 12, 31),
+            "data_root": str(tmp_path / "data"),
+            "manifest_root": str(tmp_path / "manifests"), "catalog": catalog,
+            "schema_registry_path": str(root / "configs/schemas/registry.yaml"),
+            "quality_rules_path": str(root / "configs/quality/rules.yaml"),
+            "code_version": "test",
+        }
+        publish_reconciled_corporate_action_batch(
+            {"akshare": [{
+                "security_code": "600000.SH",
+                "source_endpoint": "stock_dividend_cninfo",
+                "source_payload": {
+                    "实施方案公告日期": "2025-06-01",
+                    "除权日": "2025-06-10", "派息比例": 2.5,
+                },
+            }]}, run_id="lineage-ak", **options,
+        )
+        enriched = publish_reconciled_corporate_action_batch(
+            {"baostock": [{
+                "security_code": "600000.SH",
+                "dividPlanDate": "2025-06-01",
+                "dividOperateDate": "2025-06-10",
+                "dividCashPsBeforeTax": "0.25",
+            }]}, run_id="lineage-bs", **options,
+        )
+        assert enriched["normalized_manifest"] is not None
+        latest = catalog.list_manifests("corporate_actions")[0]
+        file_record = catalog.list_files(latest["manifest_id"])[0]
+        rows = pq.read_table(tmp_path / "data" / file_record["file_path"]).to_pylist()
+        assert len(rows) == 1
+        row = rows[0]
+        assert json.loads(row["source_ids_json"]) == ["akshare", "baostock"]
+        assert len(json.loads(row["source_record_ids_json"])) == 2
+        assert row["reconciliation_status"] == "multi_source_confirmed"
 

@@ -417,3 +417,4 @@ Added `corporate_actions_pipeline.py` as the application-service abstraction (`C
 - 所有输出仅写入 GitHub runner 临时目录，不提交、不上传真实数据文件；该流程不采集全市场数据。TQCenter 仍由 Windows 本机单独验证。
 - 多源同日归并增加 insufficient_overlap 门禁：除权日相同之外，还必须有至少一个共同日期标识或共同经济分量；TQCenter 合计送转与其他源送股+转增按合计值比较。无法交叉确认的记录进入隔离集，不自动合并。
 - TQCenter ShareBonus（合计送转）与 AKShare/BaoStock 拆分送股、转增字段完成跨源语义对齐：对账比较总比例，一致时只保留拆分表示，避免将聚合比例再次叠加；action_type 由合并后的 canonical 经济字段重新计算，不使用来源各自的分类标签直接判冲突。
+- 公司行为映射版本升至 1.1.0：canonical snapshot 增量补源时同时合并 source_ids_json 与 source_record_ids_json；来源佐证变化会触发新快照，但不改变事实 revision_id。复权仍只消费一条 canonical fact。

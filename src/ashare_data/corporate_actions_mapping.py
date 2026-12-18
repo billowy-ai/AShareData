@@ -13,7 +13,7 @@ from typing import Any, Mapping
 
 from .security_master import optional_date
 
-CORPORATE_ACTION_MAPPING_VERSION = "1.0.0"
+CORPORATE_ACTION_MAPPING_VERSION = "1.1.0"
 _ECONOMIC_FIELDS = (
     "cash_dividend_per_share", "bonus_share_ratio", "transfer_share_ratio",
     "share_bonus_ratio", "rights_issue_ratio", "rights_issue_price",
@@ -724,8 +724,11 @@ def publish_reconciled_corporate_action_batch(
             try:
                 old_sources = set(json.loads(prior.get("source_ids_json") or "[]"))
                 new_sources = set(json.loads(incoming.get("source_ids_json") or "[]"))
+                old_record_ids = set(json.loads(prior.get("source_record_ids_json") or "[]"))
+                new_record_ids = set(json.loads(incoming.get("source_record_ids_json") or "[]"))
             except (TypeError, ValueError, json.JSONDecodeError):
                 old_sources, new_sources = set(), set()
+                old_record_ids, new_record_ids = set(), set()
             # A newly introduced provider cannot silently overwrite a fact
             # previously established by a disjoint provider. Require both
             # sources in the same reconciliation batch to resolve that conflict.
@@ -749,6 +752,13 @@ def publish_reconciled_corporate_action_batch(
             merged_sources = sorted(old_sources | new_sources)
             if merged_sources:
                 incoming["source_ids_json"] = json.dumps(merged_sources, ensure_ascii=False)
+                incoming["source_record_ids_json"] = json.dumps(
+                    sorted(old_record_ids | new_record_ids), ensure_ascii=False
+                )
+                incoming["reconciliation_status"] = (
+                    "multi_source_confirmed" if len(merged_sources) > 1
+                    else incoming.get("reconciliation_status")
+                )
             # The stored revision fingerprints the resulting canonical facts,
             # not merely the latest provider's partial observation.
             incoming["revision_id"] = _fingerprint({
@@ -758,7 +768,13 @@ def publish_reconciled_corporate_action_batch(
                     *_COMPARISON_DATE_FIELDS,
                 )
             })
-        if prior is None or prior.get("revision_id") != incoming.get("revision_id"):
+        if (
+            prior is None
+            or prior.get("revision_id") != incoming.get("revision_id")
+            or prior.get("source_ids_json") != incoming.get("source_ids_json")
+            or prior.get("source_record_ids_json") != incoming.get("source_record_ids_json")
+            or prior.get("reconciliation_status") != incoming.get("reconciliation_status")
+        ):
             changed_count += 1
         snapshot[incoming["action_id"]] = incoming
     all_conflicts = reconciled["conflicts"] + snapshot_conflicts
