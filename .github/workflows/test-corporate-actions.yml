@@ -54,4 +54,7 @@ jobs:
           python -m pytest -q \
             tests/unit/test_corporate_actions.py \
             tests/unit/test_corporate_actions_adapter.py \
-            tests/unit/test_corporate_actions_mapping.py
+            tests/unit/test_corporate_actions_mapping.py \
+            tests/unit/test_schema_registry.py \
+            tests/unit/test_quality_validator.py \
+            tests/unit/test_storage_layout.py
