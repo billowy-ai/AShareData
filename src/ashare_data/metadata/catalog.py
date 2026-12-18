@@ -182,6 +182,33 @@ class MetadataCatalog:
         ).fetchall()
         return [row[0] for row in rows]
 
+    def health_inventory(self) -> dict[str, list[dict[str, Any]]]:
+        """Return bounded metadata-only inventory for health analysis."""
+        self._ensure_open()
+        sources = self._connection.execute("""
+            SELECT source_id, name, source_type, status, domains_json, updated_at
+            FROM data_sources ORDER BY source_id
+        """).fetchall()
+        source_columns = [item[0] for item in self._connection.description]
+        datasets = self._connection.execute("""
+            SELECT d.dataset_name, d.layer, d.latest_manifest_id, d.latest_version,
+                   m.source_id, m.collected_at, m.run_id, m.schema_registry_version,
+                   m.code_version, m.row_count, m.file_count, m.min_date, m.max_date,
+                   m.quality_status, m.manifest_path,
+                   (SELECT count(*) FROM manifest_lineage l
+                    WHERE l.child_manifest_id = m.manifest_id) AS parent_count,
+                   (SELECT count(*) FROM manifest_files mf
+                    WHERE mf.manifest_id = m.manifest_id) AS registered_file_count
+            FROM datasets d
+            LEFT JOIN manifests m ON m.manifest_id = d.latest_manifest_id
+            ORDER BY d.dataset_name
+        """).fetchall()
+        dataset_columns = [item[0] for item in self._connection.description]
+        return {
+            "sources": [dict(zip(source_columns, row)) for row in sources],
+            "datasets": [dict(zip(dataset_columns, row)) for row in datasets],
+        }
+
     def close(self) -> None:
         if not self._closed:
             self._connection.close()
