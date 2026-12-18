@@ -298,3 +298,13 @@ Status distinction: adapter implementation and mocked tests are present. Real li
 - The workflow is `workflow_dispatch` only: no push trigger and no automatic live requests on ordinary code changes.
 - This is a separate corporate-action workflow; the existing `manual-akshare-one-symbol-smoke.yml` is a security-master workflow, not a corporate-action verification.
 - Live execution is still pending. Mocked unit tests remain the only verification evidence for these corporate-action provider calls until the new workflow is manually run. TQCenter remains deferred to Windows.
+
+
+## D04 CNINFO 分红历史样本质量核验（2026-12-18）
+
+- 首次真实接口 smoke：AKShare stock_dividend_cninfo(symbol="600000")，请求证券 600000.SH，返回 26 条；GitHub Actions Run [50231919949](https://github.com/billowy-ai/AShareData/actions/runs/50231919949) 成功。
+- 日志确认源字段包括：分红类型、实施方案公告日期、实施方案分红说明、报告时间、派息日、派息比例、股份到账日、股权登记日、转增比例、送股比例、除权日。
+- 该次 smoke 只输出记录数量和字段清单，没有输出逐行值；因此不能据此宣称 26 条记录的日期/比例逐条校验已通过。
+- 为后续真实样本复核增强 smoke：检查六类日期字段的非空值格式、派息/送股/转增比例的非空值是否为有限非负数、源行重复数；不转换比例单位，不覆盖原始字段。
+- 质量审计只针对单只证券本次返回样本，不判断历史完整性，也不把空字段视为错误；供应商源字段和值仍原样保留。
+- 新增 mock 单测覆盖合法记录、非法日期/比例和重复源行。下一次手动运行将把逐字段审计计数写入日志；当前真实 26 条样本的逐行审计状态仍为待复跑确认。
