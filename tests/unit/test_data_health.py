@@ -315,3 +315,18 @@ def test_membership_reconciliation_counts_unmatched_scopes():
     assert result["unmatched_scope_count"] == 2
     assert result["mismatch_rate"] == 1.0
     assert result["status"] == "measured"
+
+
+
+def test_health_report_includes_ledger_without_upgrading_rt_status():
+    from ashare_data.real_data_validation import parse_real_data_validation_ledger
+
+    ledger = parse_real_data_validation_ledger(
+        "| RT-001 | Security master | CN | L1-L2 | 部分通过：bounded sample |"
+    )
+    report = analyze_data_health(EmptyCatalog(), validation_ledger=ledger)
+    validation = report["real_data_validation"]
+    assert validation["status"] == "ledger_imported_not_independently_verified"
+    assert validation["item_count"] == 1
+    assert validation["status_counts"]["partial"] == 1
+    assert validation["passed_count"] == 0
