@@ -133,3 +133,42 @@ def test_akshare_industry_master_uses_current_board_api(monkeypatch):
     monkeypatch.setitem(sys.modules, "akshare", SimpleNamespace(stock_board_industry_name_em=fetch))
     rows = akshare_industry_master_collector().fetch_all()
     assert calls["called"] and rows[0]["板块代码"] == "BK0475"
+
+def test_akshare_industry_daily_uses_bounded_unadjusted_request(monkeypatch):
+    calls = {}
+    class Frame:
+        empty = False
+        def to_dict(self, orient):
+            calls["orient"] = orient
+            return [{"日期": "2026-12-02", "开盘": 10, "最高": 11, "最低": 9,
+                     "收盘": 10, "成交量": 12, "成交额": 345}]
+    def fetch(**kwargs):
+        calls["kwargs"] = kwargs
+        return Frame()
+    monkeypatch.setitem(sys.modules, "akshare", SimpleNamespace(stock_board_industry_hist_em=fetch))
+    from ashare_data.collection.industry import fetch_akshare_industry_daily
+    rows = fetch_akshare_industry_daily("银行", START, END)
+    assert calls["kwargs"] == {
+        "symbol": "银行", "period": "daily", "start_date": "20261201",
+        "end_date": "20261210", "adjust": "",
+    }
+    assert calls["orient"] == "records" and rows[0]["收盘"] == 10
+
+
+def test_industry_collectors_enforce_request_contract():
+    from ashare_data.collection.protocol import CollectionRequest
+    request = CollectionRequest(
+        source_id="tqcenter", dataset_name="industry_daily", run_id="industry-test",
+        start_date=START, end_date=END, security_codes=("BK0475",),
+    )
+    collector = tqcenter_industry_daily_collector(
+        lambda *_: [{"d": "2026-12-02", "o": 10, "h": 11, "l": 9,
+                     "c": 10, "v": 100, "a": 1000}],
+        classification_system="tqcenter_industry", classification_version="v1",
+        columns={"trade_date": "d", "open": "o", "high": "h", "low": "l",
+                 "close": "c", "volume": "v", "turnover": "a"},
+        volume_unit="share", turnover_unit="CNY",
+    )
+    result = collector.collect(request)
+    assert result[0]["industry_code"] == "BK0475"
+    assert result[0]["trade_date"] == date(2026, 12, 2)
