@@ -53,3 +53,22 @@ def test_source_update_date_is_not_effective_date():
     r=reconcile_index_constituent_snapshots({"baostock":[row("baostock","600000.SH",d,update=date(2026,12,12))]})
     assert r["coverage"][0]["source_update_dates"]==["2026-12-12"]
     assert r["semantics"]["source_update_date_is_effective_date"] is False
+
+def test_mismatch_and_missing_source_are_both_counted():
+    day = date(2026, 12, 18)
+    report = reconcile_index_constituent_snapshots({
+        "baostock": [row("baostock", "600000.SH", day), row("baostock", "000001.SZ", day)],
+        "tqcenter": [row("tqcenter", "600000.SH", day)],
+        "akshare": [row("akshare", "600000.SH", date(2026, 12, 17))],
+    })
+    item = next(x for x in report["snapshot_comparisons"] if x["snapshot_date"] == day.isoformat())
+    assert item["comparison_status"] == "mismatch"
+    assert item["source_coverage_ratio"] == "0.6666666666666666666666666667"
+    assert report["counts"]["coverage_gap"] == 2
+
+
+def test_noncanonical_security_code_rejected():
+    with pytest.raises(ValueError, match="canonical"):
+        reconcile_index_constituent_snapshots({
+            "baostock": [row("baostock", "600000.XX", date(2026, 12, 18))],
+        })
