@@ -576,3 +576,128 @@ def test_three_provider_daily_bars_normalize_to_the_same_canonical_observation()
         "field": "close",
         "values": {"akshare": "10.51", "baostock": "10.5", "tqcenter": "10.5"},
     }]
+
+
+
+def test_three_source_daily_bars_raw_to_parquet_and_derived_lineage_e2e(tmp_path, monkeypatch, capsys):
+    import importlib.util
+    import json
+    from pathlib import Path
+    import pyarrow.parquet as pq
+    from ashare_data.collection.daily_bars import (
+        RawDailyBarsCollector,
+    )
+    from ashare_data.metadata import MetadataCatalog
+
+    root = Path(__file__).resolve().parents[2]
+    collector_script = root / "scripts/collect_daily_bars.py"
+    spec = importlib.util.spec_from_file_location("collect_daily_bars_e2e", collector_script)
+    collector_module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(collector_module)
+    monkeypatch.setattr(collector_module, "ROOT", root)
+
+    provider_fixtures = {
+        "baostock": {
+            "date_column": "date",
+            "columns": {"trade_date": "date", "open": "open", "high": "high",
+                        "low": "low", "close": "close", "volume": "volume", "turnover": "amount"},
+            "volume_unit": "share", "turnover_unit": "CNY",
+            "row": {"date": "2026-12-14", "open": "10", "high": "11", "low": "9",
+                    "close": "10.5", "volume": "1200", "amount": "12345"},
+        },
+        "akshare": {
+            "date_column": "日期",
+            "columns": {"trade_date": "日期", "open": "开盘", "high": "最高",
+                        "low": "最低", "close": "收盘", "volume": "成交量", "turnover": "成交额"},
+            "volume_unit": "lot", "turnover_unit": "CNY",
+            "row": {"日期": "2026-12-14", "开盘": "10", "最高": "11", "最低": "9",
+                    "收盘": "10.5", "成交量": "12", "成交额": "12345"},
+        },
+        "tqcenter": {
+            "date_column": "交易日期",
+            "columns": {"trade_date": "交易日期", "open": "开", "high": "高",
+                        "low": "低", "close": "收", "volume": "量", "turnover": "额"},
+            "volume_unit": "lot", "turnover_unit": "10k_CNY",
+            "row": {"交易日期": "2026-12-14", "开": "10", "高": "11", "低": "9",
+                    "收": "10.5", "量": "12", "额": "1.2345"},
+        },
+    }
+
+    def source_config(args):
+        fixture = provider_fixtures[args.source]
+        raw_collector = RawDailyBarsCollector(
+            args.source,
+            lambda *_: [dict(fixture["row"], provider_marker=args.source)],
+            date_column=fixture["date_column"],
+        )
+        return (
+            raw_collector, fixture["columns"],
+            fixture["volume_unit"], fixture["turnover_unit"],
+        )
+
+    monkeypatch.setattr(collector_module, "_source_config", source_config)
+    data_root = tmp_path / "data"
+    manifest_root = tmp_path / "manifests"
+    catalog_path = tmp_path / "catalog.duckdb"
+    normalized_manifests = {}
+    normalized_paths = {}
+
+    for source in ("baostock", "akshare", "tqcenter"):
+        monkeypatch.setattr(sys, "argv", [
+            "collect_daily_bars.py", "--source", source,
+            "--security-codes", "600000.SH",
+            "--start-date", "2026-12-14", "--end-date", "2026-12-14",
+            "--data-root", str(data_root), "--manifest-root", str(manifest_root),
+            "--catalog-path", str(catalog_path), "--run-id", f"daily-e2e-{source}",
+        ])
+        collector_module.main()
+        result = json.loads(capsys.readouterr().out)
+        assert result["quality_passed"] is True
+        assert result["raw_row_count"] == result["normalized_row_count"] == 1
+        normalized_manifests[source] = result["normalized_manifest_id"]
+        normalized_paths[source] = (
+            data_root / "normalized/market/stock_daily" / source
+            / f"daily-e2e-{source}.parquet"
+        )
+        assert normalized_paths[source].is_file()
+        parquet_rows = pq.read_table(normalized_paths[source]).to_pylist()
+        assert parquet_rows[0]["volume"] == 1200
+        assert parquet_rows[0]["turnover"] == 12345
+
+    with MetadataCatalog(catalog_path) as catalog:
+        for source, manifest_id in normalized_manifests.items():
+            lineage = catalog.lineage(manifest_id)
+            assert len(lineage) == 1
+            raw_rows = catalog.list_manifests("raw_stock_daily")
+            assert any(item["manifest_id"] == lineage[0] for item in raw_rows)
+
+    reconciliation_script = root / "scripts/reconcile_daily_bars.py"
+    reconcile_spec = importlib.util.spec_from_file_location(
+        "reconcile_daily_bars_e2e", reconciliation_script,
+    )
+    reconcile_module = importlib.util.module_from_spec(reconcile_spec)
+    reconcile_spec.loader.exec_module(reconcile_module)
+    report_path = data_root / "derived/daily-bars-reconciliation.json"
+    argv = ["reconcile_daily_bars.py"]
+    for source in ("baostock", "akshare", "tqcenter"):
+        argv.extend(["--input", f"{source}={normalized_paths[source]}"])
+    for manifest_id in normalized_manifests.values():
+        argv.extend(["--parent-manifest", manifest_id])
+    argv.extend([
+        "--output", str(report_path), "--data-root", str(data_root),
+        "--manifest-root", str(manifest_root), "--catalog-path", str(catalog_path),
+        "--run-id", "daily-e2e-reconciliation", "--code-version", "test",
+    ])
+    monkeypatch.setattr(sys, "argv", argv)
+    reconcile_module.main()
+    cli_result = json.loads(capsys.readouterr().out)
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+    assert cli_result["counts"] == {"matched": 1, "mismatch": 0, "single_source": 0}
+    assert report["rows"][0]["comparison_status"] == "matched"
+
+    with MetadataCatalog(catalog_path) as catalog:
+        derived = catalog.list_manifests("daily_bars_reconciliation")
+        assert derived[0]["manifest_id"] == cli_result["derived_manifest_id"]
+        assert set(catalog.lineage(cli_result["derived_manifest_id"])) == set(
+            normalized_manifests.values()
+        )
