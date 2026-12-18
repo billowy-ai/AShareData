@@ -809,3 +809,7 @@ python scripts/collect_index_daily.py --source akshare \
 - D07.3 已补充跨源快照对账、来源/指数/日期覆盖统计、跨快照成分新增剔除及异常变化标记；Windows 环境下 TQCenter 原生接口实测仍待执行。
 
 - AKShare 的成分接口没有历史日期参数；采集入口现强制 `snapshot_date` 等于 Asia/Shanghai 当日日期，防止把当前快照伪装成历史成分。
+
+## 真实数据验证台账
+
+所有数据域真实来源测试统一维护于 [docs/real-data-validation-plan.md](real-data-validation-plan.md)，当前登记 RT-001 至 RT-114。该台账区分 L1 接口可用性、L2 数据正确性、L3 历史覆盖率、L4 业务一致性；代码/fixture/普通 CI 通过不得替代真实数据验收。新增或执行真实测试时，必须更新对应 RT 项及证据，不得在不同文档维护相互矛盾的状态。
