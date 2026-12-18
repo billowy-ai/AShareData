@@ -326,6 +326,95 @@ def analyze_data_health(
     }
 
 
+def compare_membership_snapshots(
+    left_rows: list[dict[str, Any]],
+    right_rows: list[dict[str, Any]],
+    *,
+    left_source: str,
+    right_source: str,
+    category_field: str,
+    member_field: str = "member_code",
+) -> dict[str, Any]:
+    """Compare bounded industry/concept snapshots only on identical taxonomy/version/date scopes."""
+    if category_field not in {"industry_code", "concept_code"}:
+        raise ValueError("category_field must be industry_code or concept_code")
+    if not left_source.strip() or not right_source.strip() or left_source == right_source:
+        raise ValueError("two distinct source identifiers are required")
+    scope_fields = ("taxonomy", "taxonomy_version", category_field, "snapshot_date")
+    def grouped(rows: list[dict[str, Any]]) -> dict[tuple, set[str]]:
+        output: dict[tuple, set[str]] = {}
+        for index, row in enumerate(rows):
+            missing = [key for key in (*scope_fields, member_field) if row.get(key) is None]
+            if missing:
+                raise ValueError(f"membership row {index} missing fields: {missing}")
+            scope = tuple(row[key] for key in scope_fields)
+            output.setdefault(scope, set())
+            member = str(row[member_field]).strip()
+            if not member:
+                raise ValueError(f"membership row {index} has empty member")
+            if member in output[scope]:
+                raise ValueError(f"duplicate membership member in scope {scope}: {member}")
+            output[scope].add(member)
+        return output
+    left, right = grouped(left_rows), grouped(right_rows)
+    common = sorted(set(left) & set(right), key=lambda item: tuple(map(str, item)))
+    per_scope = []
+    total_union = total_diff = 0
+    for scope in common:
+        union = left[scope] | right[scope]
+        diff = left[scope] ^ right[scope]
+        total_union += len(union)
+        total_diff += len(diff)
+        per_scope.append({
+            "taxonomy": scope[0], "taxonomy_version": scope[1],
+            category_field: scope[2], "snapshot_date": _iso(scope[3]),
+            "left_member_count": len(left[scope]), "right_member_count": len(right[scope]),
+            "symmetric_difference_count": len(diff),
+            "mismatch_rate": round(len(diff) / len(union), 6) if union else 0.0,
+            "left_only_sample": sorted(left[scope] - right[scope])[:10],
+            "right_only_sample": sorted(right[scope] - left[scope])[:10],
+        })
+    return {
+        "left_source": left_source, "right_source": right_source,
+        "category_field": category_field, "compared_scope_count": len(common),
+        "left_scope_count": len(left), "right_scope_count": len(right),
+        "unmatched_scope_count": len(set(left) ^ set(right)),
+        "union_member_count": total_union, "symmetric_difference_count": total_diff,
+        "mismatch_rate": round(total_diff / total_union, 6) if total_union else None,
+        "status": "unknown" if not common else "measured",
+        "scopes": per_scope,
+    }
+
+
+def record_membership_snapshot_comparison(
+    catalog: Any,
+    *,
+    dataset_name: str,
+    left_rows: list[dict[str, Any]],
+    right_rows: list[dict[str, Any]],
+    left_source: str,
+    right_source: str,
+    category_field: str,
+    measured_at: datetime,
+) -> dict[str, Any]:
+    """Persist a bounded membership reconciliation as an explicit health comparison."""
+    result = compare_membership_snapshots(
+        left_rows, right_rows, left_source=left_source, right_source=right_source,
+        category_field=category_field,
+    )
+    if result["status"] == "unknown":
+        return result
+    catalog.record_health_comparison(
+        dataset_name=dataset_name,
+        comparison_type="industry_membership" if category_field == "industry_code" else "concept_membership",
+        left_source=left_source, right_source=right_source,
+        sample_count=max(result["union_member_count"], 1),
+        mismatch_count=result["symmetric_difference_count"],
+        measured_at=measured_at, evidence=result,
+    )
+    return result
+
+
 def audit_pit_records(
     records: list[dict[str, Any]],
     *,
