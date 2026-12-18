@@ -17,10 +17,17 @@ sources:
   - source_id: baostock
     name: BaoStock
     source_type: python_library
-    status: unverified
+    status: verified_sample
     priority: 3
     domains: [security, lifecycle, market]
-    notes: Legacy/reference source only; not the primary source of truth.
+    notes: One-symbol security-master endpoint and normalized publication validated; other domains remain unverified.
+  - source_id: efinance
+    name: efinance
+    source_type: python_library
+    status: configured
+    priority: 4
+    domains: [security, market, financial, shareholders]
+    notes: Security adapter uses one-code get_base_info; Eastmoney-backed, not independent from AKShare upstream.
   - source_id: cninfo
     name: CNINFO
     source_type: official_disclosure
