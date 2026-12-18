@@ -210,3 +210,12 @@ This verifies the implemented normalization contracts and the tested publication
 - Added mocked unit coverage for unit conversion, request scope, single-security enforcement and date-boundary rejection.
 
 Status distinction: adapter implementation and mocked tests are present. Real live daily-bars validation has not yet been run; BaoStock security-master live success does not imply daily-history validation. Full historical collection remains a local task.
+
+
+## Daily-bars CI result (2026-12-18)
+
+- Implementation commit: `6ff471957531f657eec5624d1d92e3006b72b582`.
+- Focused core test workflow: [Run #28](https://github.com/billowy-ai/AShareData/actions/runs/50205008754) passed.
+- Result: **51 passed in 1.17s**, including three new daily-bars adapter contract tests.
+- This is unit/mock evidence only. The dedicated daily-bars live workflow is manual-dispatch only and has not yet been executed; therefore neither BaoStock nor AKShare daily-history endpoints are marked live-verified.
+- BaoStock daily-history mapping uses volume in shares and amount in CNY. AKShare Eastmoney historical mapping uses volume in lots and amount in CNY; this differs from other AKShare endpoints and must not be reused for spot snapshots.

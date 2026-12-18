@@ -682,3 +682,12 @@ Added integration tests that publish a small trade-calendar sample into temporar
 - 新增临时目录端到端 smoke 脚本，将标准化日线发布为 Parquet，并注册质量报告、manifest 和 DuckDB catalog。
 - 新增手动触发的日线 live smoke workflow，不随普通 push 自动运行。
 - 当前代码实现和 mock 单元测试已加入；真实日线接口尚未验证。BaoStock 证券主数据 live 成功不代表其日线接口已验证。全历史采集仍由本地执行。
+
+
+## 日线接入代码测试结果（2026-12-18）
+
+- 实现提交：`6ff471957531f657eec5624d1d92e3006b72b582`。
+- 核心测试工作流：[Run #28](https://github.com/billowy-ai/AShareData/actions/runs/50205008754) 已通过。
+- 结果：**51 passed in 1.17s**，其中新增 3 项日线适配器 mock/契约测试。
+- 该结果仅代表单元测试和 mock 验证。独立的日线真实接口 workflow 仅手动触发，尚未执行；因此 BaoStock 和 AKShare 日线接口都尚未标记为真实数据验证通过。
+- 单位口径：BaoStock 历史日线成交量为股、成交额为元；AKShare 东方财富历史日线成交量为手、成交额为元。该口径不可直接套用到其他 AKShare 实时行情接口。
