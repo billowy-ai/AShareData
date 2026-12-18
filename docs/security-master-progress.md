@@ -388,3 +388,8 @@ Status distinction: adapter implementation and mocked tests are present. Real li
 用户确认的目标是多源采集、单一事实库：RAW 保存来源观测以便追溯；NORMALIZED 只保存去重、补全、校验后的 canonical business facts；来源标识和原始记录 ID 作为 lineage，不构成多份业务记录。行情可指定单一主来源，公司行为可多源互补和校验。跨源冲突必须隔离，不能静默覆盖或相加。
 
 代码现状审查发现：旧的 source-specific publisher 会按来源分别发布 NORMALIZED，且 action_id 带来源指纹，无法保证跨来源同一事件唯一。已开始补充 reconcile_corporate_action_facts()、来源 lineage 字段和冲突隔离测试；这只是归并算法基础，尚未完成从多源 RAW 全量重建/更新唯一 NORMALIZED 集的发布闭环。在闭环和 CI 验证完成前，不应宣称公司行为已满足单一事实入库。
+
+
+### 2026-12-18 multi-source single-fact pipeline refactor
+
+Added `corporate_actions_pipeline.py` as the application-service abstraction (`CorporateActionBatch`, `CorporateActionSourceAdapter`, `CorporateActionReconciliationPipeline`). The shared publisher writes source-scoped RAW evidence and one source-neutral NORMALIZED snapshot. Event identity is stable across provider enrichment; revisions update the same event in the latest snapshot while old manifests remain lineage history. Adjustment-factor documentation now explicitly consumes canonical reconciled facts. CI verification is pending for the latest refactor; do not treat implementation commits as passed until the focused workflow succeeds.
