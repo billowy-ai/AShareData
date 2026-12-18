@@ -13,10 +13,10 @@ REGISTRY_PATH = REPO_ROOT / "configs" / "schemas" / "registry.yaml"
 
 def test_registry_yaml_parses_and_contains_core_datasets():
     registry = load_registry(REGISTRY_PATH)
-    assert registry["schema_registry_version"] == "1.7.0"
+    assert registry["schema_registry_version"] == "1.8.0"
     assert {"security_master", "trade_calendar", "stock_daily", "index_daily", "index_master",
             "corporate_actions", "security_events", "financial_statements",
-            "shareholder_events", "index_constituent_snapshots"}.issubset(registry["datasets"])
+            "shareholder_events", "index_constituent_snapshots", "concept_master",\n            "concept_member_snapshots", "concept_members", "concept_membership_observations"}.issubset(registry["datasets"])
 
 
 def test_arrow_schema_maps_stock_daily_types_and_metadata():
