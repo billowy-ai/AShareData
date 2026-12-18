@@ -78,6 +78,29 @@ def fetch_akshare_dividend_detail(code: str, ex_date: date, *, indicator: str = 
             for row in frame.to_dict(orient="records")]
 
 
+
+def fetch_akshare_dividend_history(code: str) -> list[dict[str, Any]]:
+    """Fetch all documented CNINFO dividend-history rows for one security."""
+    base, exchange = _code_parts(code)
+    try:
+        import akshare as ak
+    except ImportError as exc:
+        raise RuntimeError("AKShare is required for dividend-history collection") from exc
+    try:
+        frame = ak.stock_dividend_cninfo(symbol=base)
+    except Exception as exc:
+        raise RuntimeError(
+            f"AKShare CNINFO dividend history failed for {base}: {type(exc).__name__}: {exc}"
+        ) from exc
+    if frame is None or getattr(frame, "empty", False):
+        return []
+    return [
+        {"security_code": f"{base}.{exchange}", "source_endpoint": "stock_dividend_cninfo",
+         "source_payload": row}
+        for row in frame.to_dict(orient="records")
+    ]
+
+
 def fetch_tqcenter_dividend_factors(get_divid_factors: Callable[..., Any], code: str,
                                     start_date: date, end_date: date) -> list[dict[str, Any]]:
     """Injected TQCenter query for one security over a provider-supported range."""
@@ -118,6 +141,22 @@ class BaoStockDividendYearCollector(BaseCollector):
             rows.extend({"security_code": code, **row} for row in fetch_baostock_dividend_year(
                 code, request.parameters.get("year"),
                 year_type=request.parameters.get("year_type", "operate")))
+        return rows
+
+
+
+class AKShareDividendHistoryCollector(BaseCollector):
+    """Discover full per-security dividend history through AKShare's CNINFO endpoint."""
+    source_id, dataset_name = "akshare", "corporate_actions_raw"
+
+    def collect(self, request: CollectionRequest):
+        if request.source_id != self.source_id or request.dataset_name != self.dataset_name:
+            raise ValueError("request does not match AKShare dividend-history collector")
+        if not request.security_codes:
+            raise ValueError("AKShare dividend-history collector requires at least one security")
+        rows = []
+        for code in request.security_codes:
+            rows.extend(fetch_akshare_dividend_history(code))
         return rows
 
 

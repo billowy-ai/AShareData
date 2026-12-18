@@ -3,7 +3,7 @@ from types import SimpleNamespace
 import sys
 import pytest
 from ashare_data.collection.corporate_actions import (
-    AKShareDividendDetailCollector, fetch_akshare_dividend_detail,
+    AKShareDividendDetailCollector, AKShareDividendHistoryCollector, fetch_akshare_dividend_detail, fetch_akshare_dividend_history,
     fetch_baostock_dividend_year, fetch_tqcenter_dividend_factors,
     TQCenterDividendCollector,
 )
@@ -81,3 +81,64 @@ def test_collectors_reject_unbounded_akshare_history_and_accept_multiple_securit
     req = CollectionRequest("tqcenter", "corporate_actions_raw", "ca-tq",
                             security_codes=("600000.SH",), start_date=START, end_date=END)
     assert tq.collect(req) == []
+
+
+def test_baostock_collector_fans_out_multiple_securities(monkeypatch):
+    calls = []
+    def fake_fetch(code, year, *, year_type):
+        calls.append((code, year, year_type))
+        return [{"dividOperateDate": f"{year}-06-01"}]
+    monkeypatch.setattr(corporate_actions, "fetch_baostock_dividend_year", fake_fetch)
+    collector = BaoStockDividendYearCollector()
+    request = CollectionRequest("baostock", "corporate_actions_raw", "ca-bs",
+        security_codes=("600000.SH", "000001.SZ"), parameters={"year": 2025})
+    rows = collector.collect(request)
+    assert calls == [("600000.SH", 2025, "operate"), ("000001.SZ", 2025, "operate")]
+    assert [row["security_code"] for row in rows] == ["600000.SH", "000001.SZ"]
+
+
+def test_akshare_history_uses_cninfo_per_security_and_preserves_source_rows(monkeypatch):
+    calls = []
+    class Frame:
+        empty = False
+        def to_dict(self, orient):
+            assert orient == "records"
+            return [{"实施方案公告日期": "2025-06-01", "除权日": "2025-06-10", "派息比例": 2.0}]
+    def fake_history(*, symbol):
+        calls.append(symbol)
+        return Frame()
+    monkeypatch.setitem(sys.modules, "akshare", SimpleNamespace(stock_dividend_cninfo=fake_history))
+    rows = fetch_akshare_dividend_history("600000.SH")
+    assert calls == ["600000"]
+    assert rows[0]["security_code"] == "600000.SH"
+    assert rows[0]["source_endpoint"] == "stock_dividend_cninfo"
+    assert rows[0]["source_payload"]["除权日"] == "2025-06-10"
+
+
+def test_akshare_history_collector_fans_out_multiple_securities(monkeypatch):
+    calls = []
+    def fake_history(code):
+        calls.append(code)
+        return [{"security_code": code, "source_payload": {"除权日": "2025-06-10"}}]
+    monkeypatch.setattr(corporate_actions, "fetch_akshare_dividend_history", fake_history)
+    collector = AKShareDividendHistoryCollector()
+    request = CollectionRequest("akshare", "corporate_actions_raw", "ca-ak-history",
+        security_codes=("600000.SH", "000001.SZ"))
+    rows = collector.collect(request)
+    assert calls == ["600000.SH", "000001.SZ"]
+    assert [row["security_code"] for row in rows] == ["600000.SH", "000001.SZ"]
+
+
+def test_akshare_detail_collector_fans_out_multiple_securities(monkeypatch):
+    calls = []
+    def fake_detail(code, ex_date, *, indicator):
+        calls.append((code, ex_date, indicator))
+        return [{"security_code": code, "requested_ex_date": ex_date.isoformat()}]
+    monkeypatch.setattr(corporate_actions, "fetch_akshare_dividend_detail", fake_detail)
+    collector = AKShareDividendDetailCollector()
+    request = CollectionRequest("akshare", "corporate_actions_raw", "ca-ak-detail",
+        security_codes=("600000.SH", "000001.SZ"),
+        parameters={"ex_date": date(2025, 6, 10), "indicator": "分红"})
+    rows = collector.collect(request)
+    assert [item[0] for item in calls] == ["600000.SH", "000001.SZ"]
+    assert len(rows) == 2

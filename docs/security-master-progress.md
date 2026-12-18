@@ -262,8 +262,8 @@ Status distinction: adapter implementation and mocked tests are present. Real li
 
 - 新增 `collection/corporate_actions.py`，BaoStock、AKShare、TQCenter 三个来源同步进入 `corporate_actions_raw` 采集域，先保留源字段，不在采集层猜测单位或事件语义。
 - BaoStock 使用单证券 `query_dividend_data(code, year, yearType)`。接口只能按年度查询，故明确为本地年度采集，不纳入 GitHub Actions 窄范围 live smoke。
-- AKShare 使用 `stock_history_dividend_detail(symbol, indicator, date)`，必须提供已知除权日期；禁止调用无日期参数的全历史列表接口。返回详情保留原始 item/value 结构，待独立映射。
-- TQCenter 使用注入式 `get_divid_factors(stock_code, start_time, end_time)`，限定单证券和最多 10 个自然日；CI 不启动 Windows 客户端。
+- AKShare 历史事件发现使用 `stock_dividend_cninfo(symbol)`，按单证券返回巨潮资讯历史分红记录，可作为本地历史分红发现入口；返回字段原样保留。`stock_history_dividend_detail(symbol, indicator, date)` 作为已知除权日的详情补充接口。GitHub Actions 不调用全市场历史接口。
+- TQCenter 使用注入式 `get_divid_factors(code, start_time, end_time)` 位置参数 wrapper，单次 provider 调用按单证券查询；生产日期跨度不由适配器限制，CI 不启动 Windows 客户端。Windows 实际签名仍待验证。
 - 新增三源 mock 契约测试，覆盖精确请求参数、代码范围、日期边界、重复事件、AKShare 不允许无界查询、BaoStock logout。
 - 该阶段只完成 RAW 适配和 mock 测试，不代表 NORMALIZED corporate_actions、复权因子对账或真实接口验证已完成。
 
@@ -278,3 +278,13 @@ Status distinction: adapter implementation and mocked tests are present. Real li
 - TQCenter 公司行为改为注入式位置参数 wrapper，避免在非 Windows CI 环境假定未经核验的关键字参数名；Windows 本机仍需验证实际调用签名和字段。
 - 正式全历史、批量、分段和增量采集由上层任务编排；CI 只传入小样本，不下载全市场或全历史数据。后续在任务层补充限流、重试和断点续采。
 - 当前 CI 仍是 mock/API 契约测试，不代表 BaoStock、AKShare 的真实网络接口或 TQCenter Windows 集成已验证。
+
+
+## D04 收尾：公司行为历史发现与多证券覆盖（2026-12-18）
+
+- 根据 AKShare 文档和当前导出接口确认，新增 `stock_dividend_cninfo(symbol)` 历史分红适配器。接口按单只证券查询，返回实施方案公告日期、送股/转增/派息比例、股权登记日、除权日、派息日等字段。
+- 新增 `AKShareDividendHistoryCollector`，接受多个证券代码并逐只调用 CNINFO 接口；不要求预先知道除权日，适用于本地历史分红发现。原始行保存在 `source_payload`，不在 RAW 层擅自转换单位或事件语义。
+- 保留 `stock_history_dividend_detail` 作为已知除权日期后的详情补充接口，不再把它当作唯一历史发现途径。
+- BaoStock 年度 collector、AKShare 历史 collector、AKShare detail collector 均增加多证券 fan-out 单元测试；测试仅使用 mock，不产生真实网络请求。
+- 文档中早期“AKShare 必须已知除权日才能采集历史分红”的表述已修正。当前只实现分红历史发现；没有在文档中找到可确认覆盖所有公司行为类型的 AKShare 统一历史接口，因此不虚构配股、回购等其他域的覆盖能力。
+- 本次没有运行真实 API。CNINFO endpoint 的联网可用性、字段稳定性及历史完整性仍需后续小样本 live smoke 验证。
