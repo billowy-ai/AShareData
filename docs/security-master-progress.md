@@ -393,3 +393,12 @@ Status distinction: adapter implementation and mocked tests are present. Real li
 ### 2026-12-18 multi-source single-fact pipeline refactor
 
 Added `corporate_actions_pipeline.py` as the application-service abstraction (`CorporateActionBatch`, `CorporateActionSourceAdapter`, `CorporateActionReconciliationPipeline`). The shared publisher writes source-scoped RAW evidence and one source-neutral NORMALIZED snapshot. Event identity is stable across provider enrichment; revisions update the same event in the latest snapshot while old manifests remain lineage history. Adjustment-factor documentation now explicitly consumes canonical reconciled facts. CI verification is pending for the latest refactor; do not treat implementation commits as passed until the focused workflow succeeds.
+
+### 公司行为统一生产入口与冲突隔离（2026-12-18）
+
+- CorporateActionReconciliationPipeline.collect_and_publish() 成为多源统一运行入口：先收齐配置的数据源，再统一对账和发布；空批次不会创建空的 NORMALIZED 数据集。
+- 单源旧入口继续用于兼容和特定来源诊断，但多源正式采集必须使用统一入口，不能逐源独立发布。
+- canonical 快照修订指纹按同一组业务字段计算，来源新增但事实未变化时保持幂等；来源补充事实字段时更新同一 action_id。
+- 同一来源同一证券同一除权日返回多条记录时，当前无法可靠区分是否为不同公司行为，统一进入 ambiguous_same_source 冲突隔离，不静默合并。
+- 新增 corporate_actions_quarantine DERIVED 数据集，持久化跨源字段冲突、同源歧义和与现有快照冲突，并通过 Manifest 与 RAW 父批次建立血缘。
+- 专项 CI 已覆盖统一采集发布入口、空批次行为、同源同日歧义隔离和快照幂等性；真实数据完整性仍须通过小样本 smoke 和 Windows TQCenter 验证确认。

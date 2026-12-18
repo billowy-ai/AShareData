@@ -687,6 +687,44 @@ def publish_reconciled_corporate_action_batch(
         if prior is None or prior.get("revision_id") != incoming.get("revision_id"):
             changed_count += 1
         snapshot[incoming["action_id"]] = incoming
+    all_conflicts = reconciled["conflicts"] + snapshot_conflicts
+    quarantine_manifest = quarantine_path = None
+    if all_conflicts:
+        quarantine_rows = []
+        for conflict in all_conflicts:
+            business_key = conflict.get("business_key")
+            security_code = conflict.get("security_code")
+            if security_code is None and isinstance(business_key, (list, tuple)) and business_key:
+                security_code = str(business_key[0])
+            source_ids = set(conflict.get("sources") or [])
+            source_ids.update(conflict.get("previous_sources") or [])
+            source_ids.update(conflict.get("incoming_sources") or [])
+            quarantine_rows.append({
+                "conflict_id": "cacq:" + _fingerprint({"run_id": run_id, "conflict": conflict}),
+                "run_id": run_id,
+                "security_code": security_code,
+                "action_id": conflict.get("action_id"),
+                "status": str(conflict.get("status") or "unclassified_conflict"),
+                "source_ids_json": json.dumps(sorted(source_ids), ensure_ascii=False),
+                "details_json": json.dumps(conflict, ensure_ascii=False, sort_keys=True, default=str),
+                "collected_at": collected_at,
+            })
+        quarantine_table, quarantine_report = build_dataset_table(
+            quarantine_rows, dataset_name="corporate_actions_quarantine",
+            registry_path=registry, validator=validator,
+            run_id=f"{run_id}-quarantine", max_rows=max_rows,
+        )
+        quarantine_manifest, quarantine_path = publish_dataset(
+            quarantine_table, dataset_name="corporate_actions_quarantine",
+            path=root / "quarantine" / "corporate_actions_quarantine" / f"{run_id}.parquet",
+            data_root=root, manifest_root=manifest_root, catalog=catalog,
+            source_id=None, run_id=f"{run_id}-quarantine",
+            dataset_version=dataset_version, schema_registry_path=registry,
+            code_version=code_version, quality_report=quarantine_report,
+            parent_manifest_ids=tuple(item.manifest_id for item in raw_manifests),
+            parameters={"quarantine_mode": "conflicts_and_ambiguous_observations",
+                        "conflict_count": len(quarantine_rows)},
+        )
     canonical_rows = list(snapshot.values())
     unchanged_count = len(reconciled["canonical_records"]) - changed_count
     normalized_manifest = normalized_path = None
@@ -729,12 +767,15 @@ def publish_reconciled_corporate_action_batch(
         "raw": raw_results, "raw_manifests": raw_manifests,
         "normalized_manifest": normalized_manifest,
         "normalized_manifest_path": normalized_path,
+        "quarantine_manifest": quarantine_manifest,
+        "quarantine_manifest_path": quarantine_path,
+        "quarantined_conflict_count": len(all_conflicts),
         "source_observation_count": reconciled["source_observation_count"],
         "canonical_event_count": len(reconciled["canonical_records"]),
         "published_event_count": len(reconciled["canonical_records"]) - len(snapshot_conflicts),
         "unchanged_event_count": unchanged_count,
         "duplicates_skipped": unchanged_count,
-        "conflicts": reconciled["conflicts"] + snapshot_conflicts,
+        "conflicts": all_conflicts,
         "unmatched_observations": reconciled["unmatched_observations"],
     }
 

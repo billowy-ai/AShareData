@@ -200,6 +200,18 @@ datasets:
       reconciliation_status: {type: string, nullable: true}
       source_record_id: {type: string, nullable: true}
       collected_at: {type: timestamp_us_utc, nullable: false}
+  corporate_actions_quarantine:
+    layer: DERIVED
+    primary_key: [conflict_id]
+    fields:
+      conflict_id: {type: string, nullable: false}
+      run_id: {type: string, nullable: false}
+      security_code: {type: string, nullable: true}
+      action_id: {type: string, nullable: true}
+      status: {type: string, nullable: false}
+      source_ids_json: {type: string, nullable: false}
+      details_json: {type: string, nullable: false}
+      collected_at: {type: timestamp_us_utc, nullable: false}
   adjustment_factors:
     layer: DERIVED
     primary_key: [security_code, ex_date]

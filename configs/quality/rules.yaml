@@ -30,3 +30,5 @@ datasets:
     allow_empty: false
   corporate_actions:
     allow_empty: false
+  corporate_actions_quarantine:
+    allow_empty: true
