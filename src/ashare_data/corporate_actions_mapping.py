@@ -562,28 +562,6 @@ def normalize_reconciled_corporate_action_sources(
     }
 
 
-def _load_latest_normalized_snapshot(catalog: Any, data_root: Path) -> tuple[list[dict[str, Any]], str | None]:
-    """Load the latest canonical snapshot, not the union of historical snapshots."""
-    from pathlib import Path
-    import pyarrow.parquet as pq
-
-    manifests = catalog.list_manifests("corporate_actions")
-    if not manifests:
-        return [], None
-    latest = manifests[0]
-    rows: list[dict[str, Any]] = []
-    for file_record in catalog.list_files(latest["manifest_id"]):
-        relative_path = Path(file_record["file_path"])
-        if relative_path.suffix.lower() != ".parquet":
-            continue
-        path = data_root / relative_path
-        if not path.is_file():
-            raise FileNotFoundError(f"catalogued corporate-action Parquet file is missing: {path}")
-        rows.extend(pq.read_table(path).to_pylist())
-    return rows, latest["manifest_id"]
-
-
-
 def _load_latest_normalized_snapshot(catalog: Any, data_root: Any) -> tuple[list[dict[str, Any]], str | None]:
     """Read the latest canonical snapshot only; prior manifests are history."""
     from pathlib import Path
