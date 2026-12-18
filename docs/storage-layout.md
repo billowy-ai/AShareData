@@ -230,3 +230,11 @@ Manifest 中的文件路径一律使用相对于仓库/数据根目录的 POSIX 
 - [x] 目录清单以 `configs/storage-layout.yaml` 作为唯一机器可读来源。\n- [x] dry-run、路径安全、文件冲突和符号链接检查由专项测试覆盖。\n- [ ] A1.6/A1.8 验证 manifest/catalog/quality report 契约。
 
 本任务提供 `initialize_layout(root)` 创建标准目录，以及 `validate_layout(root)` 检查必需目录。初始化是幂等的，不删除未知目录、不移动或覆盖旧 `data/st/` 资产。该函数只负责目录骨架，不写入 Parquet 或创建 manifest/catalog 记录。
+
+
+## 概念板块数据目录
+
+- `data/raw/akshare` / `data/raw/tqcenter` 保存概念列表与成员原始响应。
+- `data/normalized/concept_master` 保存概念主数据快照。
+- `data/normalized/concept_member_snapshots` 保存选定概念的成分快照。
+- 概念历史有效区间和 snapshot-only 观测区间按 Schema Registry 分别管理；不得把快照观测区间放入业务有效区间数据集。
