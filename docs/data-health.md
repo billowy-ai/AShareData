@@ -113,3 +113,19 @@ CollectionEngine 的每次执行记录继续写入 DuckDB `collection_attempts`�
 - 旧 Catalog 通过 `ALTER TABLE ... ADD COLUMN IF NOT EXISTS` 兼容迁移，旧记录的 retry_count 默认为 0（代表历史上未记录，不代表历史上没有发生重试）。
 
 该证据只覆盖 CollectionEngine 登记的运行；绕过 CollectionEngine 的脚本或手工采集不会自动出现在运行统计中。
+
+
+## D2.3 覆盖率分母基准与证据导入
+
+`configs/health/coverage-benchmarks.json` 定义各数据域覆盖率的统计单位、scope 维度、分母规则、分子规则、排除口径和关联 RT 编号。它只定义“如何测量”，**不预填 expected_count**，避免把估算数量当作真实覆盖分母。
+
+已覆盖证券主数据、交易日历、股票/指数日线、指数成分、公司行为、证券事件、财务、行业/概念成员快照和股东行为等数据域。
+
+通过 `scripts/register_health_coverage.py --input <evidence.json>` 导入有界测量结果。每个 target 必须包含：
+- 与基准定义匹配的 scope；
+- 来自独立参考范围的正整数 expected_count；
+- denominator_evidence.reference、method、measured_at（带时区）。
+
+每个 observation 必须包含 observed_count、带时区 measured_at，以及 reference 和 method。没有分母证据、scope 不匹配或观察没有对应 target 时拒绝导入。Catalog 保留分母证据，Data Health 报告同时展示分母和观测证据。
+
+当前模板不代表已取得任何数据域的真实分母；没有导入实测分母的覆盖率仍为 unknown。历史股票覆盖必须使用证券×交易日可交易配对分母，并明确上市前、退市后和经核实停牌排除项；行业/概念快照不能冒充业务有效区间。
