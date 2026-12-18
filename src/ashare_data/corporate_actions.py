@@ -54,7 +54,7 @@ def normalize_corporate_actions(records: Iterable[Mapping[str, Any]], *, source:
             "currency": raw.get("currency", "CNY"),
             "source": source, "source_record_id": source_record_id,
             "collected_at": collected_at.astimezone(timezone.utc)}
-        for field in ("cash_dividend_per_share","bonus_share_ratio","transfer_share_ratio","rights_issue_ratio","rights_issue_price"):
+        for field in ("cash_dividend_per_share","bonus_share_ratio","transfer_share_ratio","share_bonus_ratio","rights_issue_ratio","rights_issue_price"):
             # Unknown is null, never silently coerced to zero. Calculations treat
             # null as zero only when evaluating a known, effective action.
             row[field] = _decimal(raw.get(field), field, default=None)
@@ -62,7 +62,7 @@ def normalize_corporate_actions(records: Iterable[Mapping[str, Any]], *, source:
             raise ValueError("rights_issue_price cannot be negative")
         if ((row["cash_dividend_per_share"] is not None and row["cash_dividend_per_share"] < 0)
             or any(row[f] is not None and row[f] < 0
-                   for f in ("bonus_share_ratio","transfer_share_ratio","rights_issue_ratio"))):
+                   for f in ("bonus_share_ratio","transfer_share_ratio","share_bonus_ratio","rights_issue_ratio"))):
             raise ValueError("dividend and share ratios cannot be negative")
         if row["rights_issue_ratio"] and row["rights_issue_price"] is None:
             raise ValueError("rights_issue_price is required when rights_issue_ratio is positive")
@@ -101,9 +101,10 @@ def calculate_adjustment_factors(actions: Iterable[Mapping[str, Any]], *,
         cash = sum((_decimal(a.get("cash_dividend_per_share"),"cash_dividend_per_share",default=Decimal("0")) for a in group), Decimal("0"))
         bonus = sum((_decimal(a.get("bonus_share_ratio"),"bonus_share_ratio",default=Decimal("0")) for a in group), Decimal("0"))
         transfer = sum((_decimal(a.get("transfer_share_ratio"),"transfer_share_ratio",default=Decimal("0")) for a in group), Decimal("0"))
+        share_bonus = sum((_decimal(a.get("share_bonus_ratio"),"share_bonus_ratio",default=Decimal("0")) for a in group), Decimal("0"))
         rights = sum((_decimal(a.get("rights_issue_ratio"),"rights_issue_ratio",default=Decimal("0")) for a in group), Decimal("0"))
         rights_value = sum((_decimal(a.get("rights_issue_ratio"),"rights_issue_ratio",default=Decimal("0")) * _decimal(a.get("rights_issue_price"),"rights_issue_price",default=Decimal("0")) for a in group), Decimal("0"))
-        theoretical = (previous - cash + rights_value) / (Decimal("1") + bonus + transfer + rights)
+        theoretical = (previous - cash + rights_value) / (Decimal("1") + bonus + transfer + share_bonus + rights)
         if theoretical <= 0: raise ValueError(f"non-positive theoretical ex-right price for {code} on {ex_date}")
         results.append({"security_code":code,"ex_date":ex_date,"previous_close":previous,
             "theoretical_ex_price":theoretical,"adjustment_factor":previous/theoretical,
