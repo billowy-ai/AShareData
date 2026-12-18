@@ -62,3 +62,14 @@ datasets:
   industry_membership_observations:
     allow_empty: false
     date_field: observed_from
+  concept_master:
+    allow_empty: false
+  concept_member_snapshots:
+    allow_empty: false
+    date_field: snapshot_date
+  concept_members:
+    allow_empty: false
+    date_field: valid_from
+  concept_membership_observations:
+    allow_empty: false
+    date_field: observed_from
