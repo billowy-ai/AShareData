@@ -365,7 +365,7 @@ def reconcile_corporate_action_facts(
 
     canonical: list[dict[str, Any]] = []
     conflicts: list[dict[str, Any]] = []
-    merged_fields = (*_ECONOMIC_FIELDS, *_COMPARISON_DATE_FIELDS,
+    merged_fields = ("action_type", *_ECONOMIC_FIELDS, *_COMPARISON_DATE_FIELDS,
                      "plan_announcement_date", "implementation_announcement_date",
                      "share_credit_date", "bonus_share_listing_date", "currency")
     for key, observations in sorted(grouped.items(), key=lambda item: str(item[0])):
