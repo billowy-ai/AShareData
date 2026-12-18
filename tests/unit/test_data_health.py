@@ -224,3 +224,16 @@ def test_pit_findings_are_persisted_and_block_dataset_health(tmp_path):
     assert report["datasets"][0]["status"] == "fail"
     assert report["pit_risk_summary"]["dataset_count_with_findings"] == 1
     assert any(item["dimension"] == "pit_risk" for item in report["critical_findings"])
+
+
+def test_single_source_quality_pass_does_not_claim_independent_accuracy(tmp_path):
+    with MetadataCatalog(tmp_path / "single-source.duckdb") as catalog:
+        catalog.register_source_registry({"sources": [
+            {"source_id": "tqcenter", "name": "TQ", "source_type": "desktop",
+             "status": "configured", "priority": 1, "domains": [], "notes": ""}
+        ]})
+        catalog.register_manifest(_manifest(layer="RAW", quality_status="passed"))
+        report = analyze_data_health(catalog)
+    accuracy = report["datasets"][0]["dimensions"]["accuracy"]
+    assert accuracy["status"] == "unknown"
+    assert accuracy["score"] is None
