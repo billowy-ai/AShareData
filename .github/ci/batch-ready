@@ -1,10 +1,10 @@
-batch_id: 2026-12-19-d3.3-index-constituent-smoke
+batch_id: 2026-12-19-d3.4-corporate-action-smoke
 branch: future
 scope:
-  - RT-038 BaoStock historical index constituent snapshot smoke for CSI 50 only
-  - RT-039 AKShare current CSI 50 snapshot smoke only, Asia/Shanghai current date required
-  - one index, one snapshot date, max_rows 50..100, one provider request
-  - explicit snapshot_only semantics; no inferred historical membership intervals
-  - RAW/NORMALIZED/report/D2 evidence package persistence
-  - tests for provider field mappings, current-vs-historical semantics and hard bounds
-summary: "D3.3 offline validation batch. Live Smoke is manual-only and not run by CI."
+  - RT-051 BaoStock dividend smoke: one security, one year, year_type, hard max_rows
+  - RT-052 AKShare dividend detail smoke: one security, one known ex-date, one indicator, hard max_rows
+  - avoid AKShare full dividend-history endpoint and all-security traversal
+  - preserve provider-native RAW and D2 evidence; leave normalized/L2-L4 not-tested
+  - adapter tests for BaoStock early row-limit stop and AKShare response cap
+  - runner tests for annual and ex-date scope semantics
+summary: "D3.4 offline validation batch. Live corporate-action Smoke is manual-only and not run by CI."
