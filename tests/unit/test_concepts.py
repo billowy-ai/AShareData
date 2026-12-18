@@ -154,3 +154,14 @@ def test_concept_pit_rejects_overlapping_source_intervals():
             concept_code="C1", as_of_date=date(2024, 1, 1),
             knowledge_cutoff=STAMP,
         )
+
+
+def test_akshare_concept_master_maps_provider_fields():
+    from ashare_data.collection.concepts import normalize_akshare_concept_master
+    rows = normalize_akshare_concept_master([
+        {"板块代码": "BK1001", "板块名称": "机器人"},
+    ], collected_at=STAMP)
+    assert rows[0]["taxonomy"] == "eastmoney_concept"
+    assert rows[0]["taxonomy_version"] == "provider_current"
+    assert rows[0]["concept_code"] == "BK1001"
+    assert rows[0]["concept_name"] == "机器人"
