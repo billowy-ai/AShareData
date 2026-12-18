@@ -435,9 +435,11 @@ def audit_pit_records(
     counts = {
         "missing_availability_timestamp": 0, "future_information": 0,
         "snapshot_only_in_effective_query": 0, "invalid_effective_interval": 0,
+        "overlapping_effective_intervals": 0,
     }
     examples: dict[str, list[dict[str, Any]]] = {key: [] for key in counts}
     eligible = 0
+    interval_groups: dict[tuple, list[tuple[date, date | None, int]]] = {}
     for index, row in enumerate(records):
         if not isinstance(row, dict):
             raise TypeError("PIT records must be dictionaries")
@@ -472,10 +474,28 @@ def audit_pit_records(
                         examples[key].append({"row_index": index, "record_id": row.get("record_id"),
                                               "valid_from": _iso(start), "valid_to": _iso(end)})
                     continue
+                identity = tuple(row.get(key) for key in
+                                 ("taxonomy", "taxonomy_version", "industry_code", "concept_code", "member_code"))
+                interval_groups.setdefault(identity, []).append((start, end, index))
                 if start <= as_of_date and (end is None or as_of_date < end):
                     eligible += 1
             else:
                 eligible += 1
+    for identity, intervals in interval_groups.items():
+        ordered = sorted(intervals, key=lambda item: item[0])
+        active_end = None
+        active_index = None
+        for start, end, row_index in ordered:
+            if active_index is not None and (active_end is None or start < active_end):
+                key = "overlapping_effective_intervals"
+                counts[key] += 1
+                if len(examples[key]) < 10:
+                    examples[key].append({"identity": list(identity), "left_row_index": active_index,
+                                          "right_row_index": row_index})
+                if active_end is None or (end is not None and end > active_end):
+                    active_end, active_index = end, row_index
+            else:
+                active_end, active_index = end, row_index
     return {
         "as_of_date": as_of_date.isoformat(), "knowledge_cutoff": cutoff.isoformat(),
         "input_count": len(records), "eligible_count": eligible,
@@ -483,7 +503,8 @@ def audit_pit_records(
         "findings": [{"finding_type": key, "finding_count": count,
                       "severity": "error" if key in {"future_information",
                                                        "snapshot_only_in_effective_query",
-                                                       "invalid_effective_interval"} and count else
+                                                       "invalid_effective_interval",
+                                                       "overlapping_effective_intervals"} and count else
                                   "warning" if count else "info",
                       "examples": examples[key]}
                      for key, count in counts.items()],
