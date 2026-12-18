@@ -93,3 +93,20 @@ The manual smoke script requires exactly one security code. The efinance call is
 made as get_base_info("600000"), never get_base_info([...]) and never invokes
 a market-wide listing endpoint. Normal CI remains mocked/offline. No collected
 data is committed to the repository.
+
+
+## Live integration test trigger policy (updated 2026-12-18)
+
+- The bounded real-data smoke workflow runs on pushes to `future` when its
+  adapter, schema, quality, source-registry, requirements, script, or workflow
+  paths change. It also supports manual dispatch with a selected source.
+- Push-triggered runs use the default BaoStock source and exactly one fixed
+  security code (`600000.SH`); they do not iterate a universe or fetch history.
+- Manual runs can select BaoStock, AKShare, or efinance, but must still provide
+  exactly one explicit security code.
+- The purpose is integration testing only: verify connectivity, response
+  mapping, symbol identity, normalization, quality, Parquet, manifest and
+  DuckDB catalog registration. Outputs remain in a temporary runner directory.
+- No full-market endpoint, symbol-list expansion, multi-code loop, or bulk
+  historical range is permitted in this workflow. Ordinary unit CI remains
+  mocked/offline.
