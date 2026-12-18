@@ -204,3 +204,23 @@ def test_pit_audit_rejects_naive_knowledge_cutoff():
     with pytest.raises(ValueError, match="timezone-aware"):
         audit_pit_records([], as_of_date=date(2026,1,1),
                           knowledge_cutoff=datetime(2026,1,1))
+
+
+def test_pit_findings_are_persisted_and_block_dataset_health(tmp_path):
+    now = datetime(2026, 12, 19, tzinfo=timezone.utc)
+    with MetadataCatalog(tmp_path / "pit.duckdb") as catalog:
+        catalog.register_source_registry({"sources": [
+            {"source_id": "tqcenter", "name": "TQ", "source_type": "desktop",
+             "status": "configured", "priority": 1, "domains": [], "notes": ""}
+        ]})
+        catalog.register_manifest(_manifest(layer="RAW"))
+        catalog.record_health_pit_finding(
+            dataset_name="stock_daily", finding_type="future_information",
+            severity="error", finding_count=2, checked_at=now,
+            evidence={"sample_ids": ["a", "b"]},
+        )
+        report = analyze_data_health(catalog, as_of=now)
+    assert report["datasets"][0]["pit_risk"]["status"] == "fail"
+    assert report["datasets"][0]["status"] == "fail"
+    assert report["pit_risk_summary"]["dataset_count_with_findings"] == 1
+    assert any(item["dimension"] == "pit_risk" for item in report["critical_findings"])
