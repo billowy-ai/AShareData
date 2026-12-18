@@ -60,3 +60,12 @@ CLI 可通过 `--pit-audit-json` 和 `--pit-dataset` 导入一份受控 JSON 审
 
 
 覆盖率多个 scope 不做简单平均，采用各 scope 中最低的实测覆盖率作为该数据集的保守覆盖评分，避免完整的小范围掩盖其他范围缺口。多源成员对账会将一侧缺失的 taxonomy/version/category/snapshot_date scope 计入差异，不会只比较交集。
+
+
+### 行业与概念成分快照对账 API
+
+- `compare_membership_snapshots(..., category_field="industry_code")`：行业成员对账。
+- `compare_membership_snapshots(..., category_field="concept_code")`：概念成员对账。
+- 两边必须使用相同 taxonomy、taxonomy_version、分类代码和 snapshot_date；不同范围不混合比较。
+- `record_membership_snapshot_comparison(catalog, ...)` 将有界对账结果写入健康度证据库。仅一侧出现的范围会按完整差异计入，不会被忽略。
+- 样本量不足 10 时准确性结果保持 warning；需扩大受控样本后才能判定 pass/fail。
