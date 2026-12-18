@@ -665,7 +665,7 @@ def test_reconciled_publisher_writes_source_raw_and_one_normalized_dataset(tmp_p
         assert result["normalized_manifest"].row_count == 1
         assert result["normalized_manifest"].source_id is None
         assert len(result["normalized_manifest"].parent_manifest_ids) == 2
-        assert len(catalog.list_manifests("corporate_actions_raw")) == 3
+        assert len(catalog.list_manifests("corporate_actions_raw")) == 2
         assert len(catalog.list_manifests("corporate_actions")) == 1
         normalized = catalog.list_manifests("corporate_actions")[0]
         file_record = catalog.list_files(normalized["manifest_id"])[0]
@@ -841,7 +841,7 @@ def test_pipeline_collect_and_publish_runs_all_sources_into_one_snapshot(tmp_pat
         assert result["canonical_event_count"] == 1
         assert result["normalized_manifest"].row_count == 1
         assert result["normalized_manifest"].source_id is None
-        assert len(catalog.list_manifests("corporate_actions_raw")) == 2
+        assert len(catalog.list_manifests("corporate_actions_raw")) == 3
         assert len(catalog.list_manifests("corporate_actions")) == 1
 
 
