@@ -20,7 +20,7 @@ from ashare_data.collection.industry_members import (
 )
 from ashare_data.collection.protocol import CollectionRequest, CollectorRegistry
 from ashare_data.dataset_pipeline import build_dataset_table, publish_dataset
-from ashare_data.metadata import MetadataCatalog
+from ashare_data.metadata import MetadataCatalog, file_record, read_manifest
 from ashare_data.metadata.source_registry import load_source_registry
 from ashare_data.quality.validator import QualityValidator
 
@@ -122,6 +122,27 @@ def main():
             registry_path=ROOT / "configs/schemas/registry.yaml",
             validator=validator, run_id=args.run_id,
         )
+        existing = [
+            item for item in catalog.list_manifests("industry_member_snapshots")
+            if item["run_id"] == args.run_id
+        ]
+        if existing:
+            if len(existing) != 1:
+                raise RuntimeError("multiple normalized manifests share this run_id")
+            old = read_manifest(existing[0]["manifest_path"])
+            if (old.source_id != args.source or old.code_version != args.code_version
+                    or raw_result.manifest_id not in old.parent_manifest_ids
+                    or old.quality_status != "passed"):
+                raise ValueError("run_id already exists for a different membership snapshot")
+            for item in old.files:
+                if file_record(data_root / item.path, root=data_root) != item:
+                    raise RuntimeError(f"published membership file failed integrity check: {item.path}")
+            print(json.dumps({
+                "row_count": old.row_count, "manifest_id": old.manifest_id,
+                "raw_manifest_id": raw_result.manifest_id, "reused": True,
+            }, ensure_ascii=False, indent=2))
+            return
+
         manifest, manifest_path = publish_dataset(
             table, dataset_name="industry_member_snapshots",
             path=data_root / "normalized" / "industry_member_snapshots" / f"{args.run_id}.parquet",
@@ -142,7 +163,7 @@ def main():
             "row_count": table.num_rows, "manifest_id": manifest.manifest_id,
             "manifest_path": str(manifest_path),
             "raw_manifest_id": raw_result.manifest_id,
-            "raw_rows": raw_result.row_count,
+            "raw_rows": raw_result.row_count, "reused": False,
         }, ensure_ascii=False, indent=2))
 
 
