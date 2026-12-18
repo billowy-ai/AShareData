@@ -307,6 +307,27 @@ class MetadataCatalog:
         columns = [item[0] for item in self._connection.description]
         return [dict(zip(columns, row)) for row in rows]
 
+    def collection_attempt_evidence(
+        self, *, window_days: int = 30, limit: int = 500,
+    ) -> list[dict[str, Any]]:
+        """Return bounded, credential-safe per-run evidence with manifest date boundaries."""
+        self._ensure_open()
+        if window_days <= 0 or limit <= 0 or limit > 5000:
+            raise ValueError("window_days must be positive and limit must be between 1 and 5000")
+        rows = self._connection.execute("""
+            SELECT a.attempt_id, a.source_id, a.dataset_name, a.run_id,
+                   a.started_at, a.finished_at, a.duration_ms, a.status,
+                   a.retry_count, a.row_count, a.manifest_id,
+                   m.min_date AS data_min_date, m.max_date AS data_max_date
+            FROM collection_attempts a
+            LEFT JOIN manifests m ON m.manifest_id = a.manifest_id
+            WHERE a.started_at >= current_timestamp - (? * INTERVAL '1 day')
+            ORDER BY a.finished_at DESC, a.attempt_id
+            LIMIT ?
+        """, [window_days, limit]).fetchall()
+        columns = [item[0] for item in self._connection.description]
+        return [dict(zip(columns, row)) for row in rows]
+
     def register_health_coverage_target(
         self, *, dataset_name: str, scope_key: str, expected_count: int,
         start_date: Any = None, end_date: Any = None, description: str = "",
@@ -444,6 +465,7 @@ class MetadataCatalog:
             "sources": source_items,
             "datasets": [dict(zip(dataset_columns, row)) for row in datasets],
             "dataset_runs": self.dataset_run_health(window_days=reliability_window_days),
+            "collection_attempts": self.collection_attempt_evidence(window_days=reliability_window_days),
         }
 
     def close(self) -> None:
