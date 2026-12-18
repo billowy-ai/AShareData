@@ -27,6 +27,10 @@ INDEX_CONSTITUENT_TARGETS = {
     "RT-038": ("baostock", "historical_index_constituents"),
     "RT-039": ("akshare", "index_stock_cons_weight_csindex"),
 }
+CORPORATE_ACTION_TARGETS = {
+    "RT-051": ("baostock", "query_dividend_data"),
+    "RT-052": ("akshare", "stock_history_dividend_detail"),
+}
 
 
 def _json_default(value: Any) -> str:
@@ -62,11 +66,16 @@ def run_bounded_real_data_smoke(
     security_code: str | None = None,
     index_code: str | None = None,
     snapshot_date: date | None = None,
+    year: int | None = None,
+    year_type: str = "operate",
+    ex_date: date | None = None,
+    indicator: str = "分红",
     max_rows: int = 100,
     fetch_calendar: Callable[[date, date], list[dict[str, Any]]] | None = None,
     fetch_daily_bars: Callable[[str, date, date], list[dict[str, Any]]] | None = None,
     fetch_index_daily: Callable[[str, date, date], list[dict[str, Any]]] | None = None,
     fetch_index_constituents: Callable[[str, date], list[dict[str, Any]]] | None = None,
+    fetch_dividend: Callable[..., list[dict[str, Any]]] | None = None,
     provider_version: str | None = None,
     branch: str | None = None,
     commit_sha: str | None = None,
@@ -75,8 +84,11 @@ def run_bounded_real_data_smoke(
     """Run one known RT sample, persist evidence even on failure, and never retry."""
     if type(start_date) is not date or type(end_date) is not date or start_date > end_date:
         raise ValueError("valid inclusive start_date/end_date are required")
-    if (end_date - start_date).days > 9:
-        raise ValueError("smoke date range is limited to 10 calendar days")
+    if (end_date - start_date).days > 9 and not (
+        test_id == "RT-051" and (end_date - start_date).days == 364 or
+        test_id == "RT-051" and (end_date - start_date).days == 365
+    ):
+        raise ValueError("smoke date range is limited to 10 calendar days except one-security annual RT-051")
     if isinstance(max_rows, bool) or not isinstance(max_rows, int) or not 1 <= max_rows <= 100:
         raise ValueError("max_rows must be between 1 and 100")
     if test_id in CALENDAR_TARGETS:
@@ -103,6 +115,21 @@ def run_bounded_real_data_smoke(
             raise ValueError("initial constituent Smoke is restricted to CSI 50 (000016.SH)")
         if max_rows < 50:
             raise ValueError("CSI 50 constituent Smoke requires max_rows between 50 and 100")
+    elif test_id in CORPORATE_ACTION_TARGETS:
+        provider, api = CORPORATE_ACTION_TARGETS[test_id]
+        kind = "corporate_actions"
+        if not isinstance(security_code, str) or not security_code.strip():
+            raise ValueError(f"{test_id} requires exactly one --security-code")
+        if test_id == "RT-051" and (not isinstance(year, int) or not 1990 <= year <= 2100):
+            raise ValueError("RT-051 requires one --year between 1990 and 2100")
+        if test_id == "RT-051" and (start_date != date(year, 1, 1) or end_date != date(year, 12, 31)):
+            raise ValueError("RT-051 date bounds must represent exactly the selected year")
+        if test_id == "RT-052" and (type(ex_date) is not date or start_date != ex_date or end_date != ex_date):
+            raise ValueError("RT-052 requires start_date=end_date=--ex-date")
+        if test_id == "RT-051" and year_type not in {"report", "operate"}:
+            raise ValueError("year_type must be report or operate")
+        if test_id == "RT-052" and indicator not in {"分红", "配股"}:
+            raise ValueError("indicator must be 分红 or 配股")
     else:
         raise ValueError(f"{test_id} is not enabled for the initial bounded smoke runner")
 
@@ -136,11 +163,19 @@ def run_bounded_real_data_smoke(
         scope = {"indices": [index_code.strip().upper()],
                  "date_from": start_date.isoformat(), "date_to": end_date.isoformat(),
                  "max_rows": max_rows, "max_requests": 1, "adjustment": "none"}
-    else:
+    elif kind == "index_constituents":
         scope = {"indices": [index_code.strip().upper()],
                  "snapshot_date": snapshot_date.isoformat(),
                  "max_rows": max_rows, "max_requests": 1,
                  "temporal_semantics": "snapshot_only"}
+    elif test_id == "RT-051":
+        scope = {"securities": [security_code.strip().upper()], "year": year,
+                 "year_type": year_type, "max_rows": max_rows, "max_requests": 1,
+                 "provider_granularity": "one_security_one_year"}
+    else:
+        scope = {"securities": [security_code.strip().upper()],
+                 "ex_date": ex_date.isoformat(), "indicator": indicator,
+                 "max_rows": max_rows, "max_requests": 1}
 
     try:
         if kind == "calendar":
@@ -274,6 +309,33 @@ def run_bounded_real_data_smoke(
             )
             quality = {"quality_passed": bool(report.passed), "row_count": table.num_rows,
                        "quality_findings": report.to_dict() if hasattr(report, "to_dict") else str(report)}
+        else:
+            if fetch_dividend is None:
+                if provider == "baostock":
+                    from .collection.corporate_actions import fetch_baostock_dividend_year
+                    fetch_dividend = lambda code, selected_year, selected_year_type, limit: [
+                        {"security_code": code, **row} for row in fetch_baostock_dividend_year(
+                            code, selected_year, year_type=selected_year_type, max_rows=limit
+                        )
+                    ]
+                else:
+                    from .collection.corporate_actions import fetch_akshare_dividend_detail
+                    fetch_dividend = lambda code, selected_ex_date, selected_indicator, limit: (
+                        fetch_akshare_dividend_detail(
+                            code, selected_ex_date, indicator=selected_indicator, max_rows=limit
+                        )
+                    )
+            if test_id == "RT-051":
+                raw_rows = fetch_dividend(security_code, year, year_type, max_rows)
+            else:
+                raw_rows = fetch_dividend(security_code, ex_date, indicator, max_rows)
+            if not raw_rows:
+                raise RuntimeError(f"{provider} returned no corporate-action rows for the bounded query")
+            if len(raw_rows) > max_rows:
+                raise ValueError(f"corporate-action response exceeds max_rows={max_rows}")
+            # Preserve source-native rows only. Canonical economic mapping is a separate L2 task.
+            quality = {"normalization_status": "not_attempted",
+                       "reason": "L2 source-semantic mapping requires independent verification"}
     except Exception as exc:
         execution_error_type = type(exc).__name__
         quality = {**quality, "execution_error_type": execution_error_type}
