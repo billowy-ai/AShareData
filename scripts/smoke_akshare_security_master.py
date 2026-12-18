@@ -1,4 +1,4 @@
-"""One-symbol, manual AKShare security-master end-to-end smoke test."""
+"""One-symbol security-master end-to-end smoke test."""
 from __future__ import annotations
 
 import argparse
@@ -12,6 +12,7 @@ from ashare_data.collection import CollectionRequest
 from ashare_data.collection.security_master import (
     SecurityMasterCollector,
     fetch_akshare_security,
+    fetch_baostock_security,
 )
 from ashare_data.metadata import MetadataCatalog
 from ashare_data.metadata.source_registry import load_source_registry
@@ -23,46 +24,52 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Fetch exactly one AKShare security record.")
+    parser = argparse.ArgumentParser(description="Fetch exactly one security record.")
     parser.add_argument("--security-code", required=True, help="One explicit code, e.g. 600000.SH")
+    parser.add_argument("--source", choices=("akshare", "baostock"), default="akshare")
     args = parser.parse_args()
 
     code = args.security_code.strip().upper()
     if not re.fullmatch(r"\d{6}\.(SH|SZ|BJ)", code):
         raise SystemExit("security-code must be exactly one code with .SH, .SZ or .BJ suffix")
 
-    # The collector receives one explicit code and calls one per-symbol endpoint.
-    collector = SecurityMasterCollector(
-        "akshare", fetch_akshare_security, {"code": "代码"}
-    )
+    if args.source == "akshare":
+        fetch_one = fetch_akshare_security
+        columns = {"code": "代码", "name": "名称", "list_date": "上市时间"}
+    else:
+        fetch_one = fetch_baostock_security
+        columns = {
+            "code": "代码",
+            "name": "名称",
+            "list_date": "上市时间",
+            "delisting_date": "退市时间",
+            "status": "状态",
+        }
+
+    collector = SecurityMasterCollector(args.source, fetch_one, columns)
     request = CollectionRequest(
-        "akshare", "security_master", "manual-one-symbol-smoke",
+        args.source, "security_master", f"manual-one-symbol-{args.source}",
         security_codes=(code,),
     )
     raw_rows = list(collector.collect(request))
     if len(raw_rows) != 1:
         raise RuntimeError(f"Expected exactly one record, got {len(raw_rows)}")
 
-    run_id = "akshare-smoke-" + code.replace(".", "-").lower()
+    run_id = f"{args.source}-smoke-" + code.replace(".", "-").lower()
     validator = QualityValidator(
         ROOT / "configs/schemas/registry.yaml",
         ROOT / "configs/quality/rules.yaml",
     )
     table, report = build_security_table(
         raw_rows,
-        source="akshare",
-        columns={
-            "code": "security_code",
-            "name": "名称",
-            "list_date": "上市时间",
-        },
+        source=args.source,
+        columns=columns,
         registry_path=ROOT / "configs/schemas/registry.yaml",
         validator=validator,
         run_id=run_id,
     )
 
-    # All generated files live in a temporary Actions runner directory.
-    with tempfile.TemporaryDirectory(prefix="ashare-akshare-smoke-") as tmp:
+    with tempfile.TemporaryDirectory(prefix=f"ashare-{args.source}-smoke-") as tmp:
         root = Path(tmp)
         data_root = root / "data"
         with MetadataCatalog(root / "catalog.duckdb") as catalog:
@@ -75,7 +82,7 @@ def main() -> None:
                 data_root=data_root,
                 manifest_root=root / "manifests",
                 catalog=catalog,
-                source_id="akshare",
+                source_id=args.source,
                 run_id=run_id,
                 dataset_version="1.0.0",
                 schema_registry_version="1.0.0",
@@ -87,10 +94,13 @@ def main() -> None:
                 raise RuntimeError("Manifest was not registered in DuckDB catalog")
 
     result = {
+        "source": args.source,
         "requested_security": code,
         "returned_security": table["security_code"][0].as_py(),
         "security_name": table["security_name"][0].as_py(),
         "list_date": str(table["list_date"][0].as_py()) if table["list_date"][0].as_py() else None,
+        "delisting_date": str(table["delisting_date"][0].as_py()) if table["delisting_date"][0].as_py() else None,
+        "list_status": table["list_status"][0].as_py(),
         "rows": table.num_rows,
         "quality_passed": report.passed,
         "manifest_id": manifest.manifest_id,
