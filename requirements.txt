@@ -1,6 +1,7 @@
 # Runtime dependencies for the ST/delisting data collector
 baostock>=0.8.9
 akshare>=1.16.0
+efinance>=0.5.9
 pandas>=2.2.0
 
 # Columnar data platform (A1.4)
