@@ -6,8 +6,8 @@ request. No library imports, terminal connections or network calls at import.
 from collections.abc import Callable, Mapping
 from datetime import datetime, timezone
 
-from .security_master import map_akshare_rows, map_tqcenter_record, security_code
-from .collection import BaseCollector
+from ..security_master import map_akshare_rows, map_tqcenter_record, security_code
+from .protocol import BaseCollector
 
 
 class SecurityMasterCollector(BaseCollector):
