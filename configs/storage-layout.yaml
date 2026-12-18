@@ -21,6 +21,7 @@ directories:
   - data/normalized/financial
   - data/normalized/shareholders
   - data/normalized/industry
+  - data/normalized/concepts
   - data/derived/adjusted/forward
   - data/derived/adjusted/backward
   - data/derived/adjusted/dynamic
