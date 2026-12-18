@@ -839,6 +839,6 @@ See [industry data guide](industry-data.md). This is a code foundation milestone
 - 新增 `ashare_data.collection.concepts`，覆盖概念主数据、成分快照、来源证据有效区间、snapshot-only 观测区间和 PIT knowledge cutoff。
 - 新增 AKShare Eastmoney 当前概念列表/成分接口适配函数；概念成分仅请求指定概念。AKShare CLI 强制 snapshot_date 为 Asia/Shanghai 当日。
 - 新增 TQCenter 注入式采集入口，显式字段映射；不在 Linux CI 启动原生客户端。
-- 新增 `scripts/collect_concept_members.py`，完整接入 RAW JSONL → NORMALIZED Parquet → Manifest → DuckDB Catalog。
+- 新增 `scripts/collect_concept_master.py` 与 `scripts/collect_concept_members.py`，分别接入概念主数据和成分快照的 RAW JSONL → NORMALIZED Parquet → Manifest → DuckDB Catalog。
 - 新增概念归一化、快照差异、有效区间、PIT、AKShare 参数契约和 Arrow Schema 测试。
 - 离线 CI 尚待本批次集中验收；RT-087–RT-090 真实数据状态均未通过。
