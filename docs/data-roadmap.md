@@ -607,3 +607,14 @@ AShareData/
 9. 执行全链路质量验收和性能基准测试。
 
 本规划是目标和实施基线。每项任务的完成状态必须由仓库代码、真实数据、可重复测试和质量报告共同证明，不应将规划清单直接视为已完成状态。
+
+ 
+### D01 implementation status (2026-12-18)
+
+- [x] Security master single-symbol adapters: BaoStock live-validated; AKShare and efinance implemented but live-unverified; TQCenter mapping/offline contract only.
+- [x] Separate lifecycle fact normalizer for listing, last-trade, delisting, termination and delist dates. No date is inferred from `list_status`.
+- [x] Point-in-time security name history with half-open validity intervals.
+- [x] Explicit old-code/successor-code history normalization.
+- [x] Stable deterministic lifecycle event IDs and source provenance.
+- [ ] Source-specific historical name/code-change endpoints and bounded live verification.
+- [ ] Full lifecycle sample audit for listed, renamed, suspended, delisted and terminated securities.

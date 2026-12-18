@@ -68,6 +68,44 @@ datasets:
       valid_to: {type: date, nullable: true}
       source: {type: string, nullable: false}
       source_record_id: {type: string, nullable: true}
+  security_lifecycle_events:
+    layer: NORMALIZED
+    primary_key: [event_id]
+    fields:
+      event_id: {type: string, nullable: false}
+      security_code: {type: string, nullable: false}
+      event_type: {type: string, enum: [listing, last_trade, delisting, termination, delist], nullable: false}
+      event_date: {type: date, nullable: false}
+      announcement_date: {type: date, nullable: true}
+      reason: {type: string, nullable: true}
+      source: {type: string, nullable: false}
+      source_record_id: {type: string, nullable: true}
+      source_url: {type: string, nullable: true}
+  security_name_history:
+    layer: NORMALIZED
+    primary_key: [security_code, valid_from]
+    interval: "[valid_from, valid_to)"
+    fields:
+      security_code: {type: string, nullable: false}
+      security_name: {type: string, nullable: false}
+      valid_from: {type: date, nullable: false}
+      valid_to: {type: date, nullable: true}
+      announcement_date: {type: date, nullable: true}
+      source: {type: string, nullable: false}
+      source_record_id: {type: string, nullable: true}
+  security_code_history:
+    layer: NORMALIZED
+    primary_key: [security_code, valid_from]
+    interval: "[valid_from, valid_to)"
+    fields:
+      security_code: {type: string, nullable: false}
+      successor_security_code: {type: string, nullable: false}
+      valid_from: {type: date, nullable: false}
+      valid_to: {type: date, nullable: true}
+      announcement_date: {type: date, nullable: true}
+      reason: {type: string, nullable: true}
+      source: {type: string, nullable: false}
+      source_record_id: {type: string, nullable: true}
   trade_calendar:
     layer: NORMALIZED
     primary_key: [exchange, trade_date]

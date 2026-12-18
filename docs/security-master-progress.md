@@ -121,3 +121,16 @@ checks, but must never perform full-market, full-history, or bulk collection.
 Full data acquisition is intended to run locally after the adapters and data
 pipeline are ready. A successful one-symbol test validates only that specific
 endpoint and sample scope.
+
+ 
+## B1.3 implementation update (2026-12-18)
+
+Implemented in `src/ashare_data/security_lifecycle.py`:
+- Separate lifecycle facts for listing, last trade, delisting, termination and delist dates; no inference from current listing status.
+- Point-in-time security name history using half-open `[valid_from, valid_to)` intervals.
+- Explicit security-code successor history with interval validation.
+- Deterministic event IDs and source/source-record provenance.
+- Added normalized schemas for `security_lifecycle_events`, `security_name_history` and `security_code_history`.
+- Added unit tests for date separation, no-inference behavior, PIT name lookup, interval overlap rejection, code-change validation and schema registration.
+
+Still unverified: provider-specific historical name/code-change endpoints and broad lifecycle coverage. BaoStock's one-symbol security-master test does not prove historical lifecycle completeness. TQCenter remains pending Windows client verification.
