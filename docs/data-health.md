@@ -76,7 +76,7 @@ CLI 可通过 `--pit-audit-json` 和 `--pit-dataset` 导入一份受控 JSON 审
 - 最终批次 CI：[Run #19](https://github.com/billowy-ai/AShareData/actions/runs/50354151969) 成功，**339 passed、0 failed、3 warnings**。
 - 通过 Python 3.12 compileall。
 - Live Smoke 按约定跳过；本轮没有真实数据采集，也没有 TQCenter Windows 验证。
-- 报告 Schema：`1.1.0`。
+- 报告 Schema：`1.2.0`。
 - RT-001–RT-114 状态未更改。真实数据覆盖和业务一致性仍需后续有界实测。
 
 
@@ -142,3 +142,15 @@ CollectionEngine 的每次执行记录继续写入 DuckDB `collection_attempts`�
 导入器拒绝未知 RT ID、无界样本、无效 Git SHA、缺少报告/原始证据引用和疑似凭证字段。相同 RT/provider/API/commit/time 的相同证据重复导入幂等；相同身份但内容不同会报冲突。
 
 证据记录只追加到 Catalog，并在 Data Health 的 `real_data_validation.evidence_records` 展示；**不会修改 Markdown 台账状态**。只有人工核验报告、原始数据和独立参考依据后，才可更新 RT 状态和 L1-L4 结论。不要将凭证、完整原始行情或带签名参数的临时 URL 放入证据包。
+
+
+## D2.5 汇总报告与复现保证
+
+D2 报告 Schema 升级为 `1.2.0`，包含：
+- 数据集六维健康状态与证据；
+- 来源级、数据集级采集运行统计；
+- 有界单次采集明细（不含原始错误文本）；
+- RT 台账状态统计、L1-L4 分布、逐项 RT 记录；
+- 已导入的真实测试证据引用和层级结果。
+
+固定 `as_of`、Catalog 内容和台账内容时，报告必须可重复生成。RT 台账没有通过的项目不会因 Catalog 里存在证据记录而自动变为通过；没有 Catalog 观测或可信分母的覆盖率仍为 unknown。报告生成不扫描 Parquet payload，也不发起外部请求。
