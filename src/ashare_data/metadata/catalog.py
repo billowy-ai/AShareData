@@ -246,7 +246,7 @@ class MetadataCatalog:
         columns = [item[0] for item in self._connection.description]
         return [dict(zip(columns, row)) for row in rows]
 
-    def health_inventory(self) -> dict[str, list[dict[str, Any]]]:
+    def health_inventory(self, *, reliability_window_days: int = 30) -> dict[str, list[dict[str, Any]]]:
         """Return bounded metadata-only inventory for health analysis."""
         self._ensure_open()
         sources = self._connection.execute("""
@@ -268,7 +268,7 @@ class MetadataCatalog:
             ORDER BY d.dataset_name
         """).fetchall()
         dataset_columns = [item[0] for item in self._connection.description]
-        run_health = {item["source_id"]: item for item in self.source_run_health()}
+        run_health = {item["source_id"]: item for item in self.source_run_health(window_days=reliability_window_days)}
         source_items = [dict(zip(source_columns, row)) for row in sources]
         for source in source_items:
             source.update(run_health.get(source["source_id"], {
