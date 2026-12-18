@@ -79,6 +79,38 @@ class MetadataCatalog:
                 error_type VARCHAR, error_message VARCHAR
             )
         """)
+        self._connection.execute("""
+            CREATE TABLE IF NOT EXISTS health_coverage_targets (
+                target_id VARCHAR PRIMARY KEY, dataset_name VARCHAR NOT NULL,
+                scope_key VARCHAR NOT NULL, expected_count BIGINT NOT NULL,
+                start_date DATE, end_date DATE, description VARCHAR NOT NULL,
+                UNIQUE(dataset_name, scope_key)
+            )
+        """)
+        self._connection.execute("""
+            CREATE TABLE IF NOT EXISTS health_coverage_observations (
+                observation_id VARCHAR PRIMARY KEY, target_id VARCHAR NOT NULL,
+                observed_count BIGINT NOT NULL, measured_at TIMESTAMP WITH TIME ZONE NOT NULL,
+                evidence_json VARCHAR NOT NULL
+            )
+        """)
+        self._connection.execute("""
+            CREATE TABLE IF NOT EXISTS health_comparison_results (
+                comparison_id VARCHAR PRIMARY KEY, dataset_name VARCHAR NOT NULL,
+                comparison_type VARCHAR NOT NULL, left_source VARCHAR NOT NULL,
+                right_source VARCHAR NOT NULL, sample_count BIGINT NOT NULL,
+                mismatch_count BIGINT NOT NULL, measured_at TIMESTAMP WITH TIME ZONE NOT NULL,
+                evidence_json VARCHAR NOT NULL
+            )
+        """)
+        self._connection.execute("""
+            CREATE TABLE IF NOT EXISTS health_pit_findings (
+                finding_id VARCHAR PRIMARY KEY, dataset_name VARCHAR NOT NULL,
+                finding_type VARCHAR NOT NULL, severity VARCHAR NOT NULL,
+                finding_count BIGINT NOT NULL, checked_at TIMESTAMP WITH TIME ZONE NOT NULL,
+                evidence_json VARCHAR NOT NULL
+            )
+        """)
 
     def register_source(self, source: dict[str, Any]) -> None:
         self._ensure_open()
@@ -245,6 +277,110 @@ class MetadataCatalog:
         """, [window_days]).fetchall()
         columns = [item[0] for item in self._connection.description]
         return [dict(zip(columns, row)) for row in rows]
+
+    def register_health_coverage_target(
+        self, *, dataset_name: str, scope_key: str, expected_count: int,
+        start_date: Any = None, end_date: Any = None, description: str = "",
+    ) -> str:
+        """Register an explicit denominator for coverage; never infer universe size."""
+        self._ensure_open()
+        if not dataset_name.strip() or not scope_key.strip():
+            raise ValueError("dataset_name and scope_key are required")
+        if isinstance(expected_count, bool) or not isinstance(expected_count, int) or expected_count <= 0:
+            raise ValueError("expected_count must be a positive integer")
+        if start_date is not None and end_date is not None and start_date > end_date:
+            raise ValueError("start_date cannot be later than end_date")
+        existing = self._connection.execute(
+            "SELECT target_id FROM health_coverage_targets WHERE dataset_name=? AND scope_key=?",
+            [dataset_name, scope_key],
+        ).fetchone()
+        target_id = existing[0] if existing else str(uuid4())
+        self._connection.execute("""
+            INSERT INTO health_coverage_targets
+                (target_id,dataset_name,scope_key,expected_count,start_date,end_date,description)
+            VALUES (?,?,?,?,?,?,?)
+            ON CONFLICT (dataset_name,scope_key) DO UPDATE SET
+                expected_count=excluded.expected_count,start_date=excluded.start_date,
+                end_date=excluded.end_date,description=excluded.description
+        """, [target_id,dataset_name,scope_key,expected_count,start_date,end_date,description])
+        return target_id
+
+    def record_health_coverage(
+        self, *, target_id: str, observed_count: int, measured_at: datetime,
+        evidence: dict[str, Any] | None = None,
+    ) -> str:
+        self._ensure_open()
+        if isinstance(observed_count, bool) or not isinstance(observed_count, int) or observed_count < 0:
+            raise ValueError("observed_count must be a non-negative integer")
+        if measured_at.tzinfo is None or measured_at.utcoffset() is None:
+            raise ValueError("measured_at must be timezone-aware")
+        exists = self._connection.execute(
+            "SELECT count(*) FROM health_coverage_targets WHERE target_id=?", [target_id]
+        ).fetchone()[0]
+        if not exists:
+            raise ValueError(f"unknown coverage target: {target_id}")
+        observation_id = str(uuid4())
+        self._connection.execute("""
+            INSERT INTO health_coverage_observations
+            VALUES (?,?,?,?,?)
+        """, [observation_id,target_id,observed_count,measured_at,json.dumps(evidence or {},ensure_ascii=False,sort_keys=True)])
+        return observation_id
+
+    def record_health_comparison(
+        self, *, dataset_name: str, comparison_type: str, left_source: str,
+        right_source: str, sample_count: int, mismatch_count: int,
+        measured_at: datetime, evidence: dict[str, Any] | None = None,
+    ) -> str:
+        self._ensure_open()
+        if not all(isinstance(x,str) and x.strip() for x in (dataset_name,comparison_type,left_source,right_source)):
+            raise ValueError("dataset, comparison type and both sources are required")
+        if isinstance(sample_count,bool) or not isinstance(sample_count,int) or sample_count <= 0:
+            raise ValueError("sample_count must be positive")
+        if isinstance(mismatch_count,bool) or not isinstance(mismatch_count,int) or not 0 <= mismatch_count <= sample_count:
+            raise ValueError("mismatch_count must be between zero and sample_count")
+        if measured_at.tzinfo is None or measured_at.utcoffset() is None:
+            raise ValueError("measured_at must be timezone-aware")
+        comparison_id=str(uuid4())
+        self._connection.execute("""
+            INSERT INTO health_comparison_results VALUES (?,?,?,?,?,?,?,?,?)
+        """,[comparison_id,dataset_name,comparison_type,left_source,right_source,sample_count,
+             mismatch_count,measured_at,json.dumps(evidence or {},ensure_ascii=False,sort_keys=True)])
+        return comparison_id
+
+    def record_health_pit_finding(
+        self, *, dataset_name: str, finding_type: str, severity: str,
+        finding_count: int, checked_at: datetime, evidence: dict[str, Any] | None = None,
+    ) -> str:
+        self._ensure_open()
+        if severity not in {"info","warning","error","critical"}:
+            raise ValueError("invalid PIT finding severity")
+        if not dataset_name.strip() or not finding_type.strip():
+            raise ValueError("dataset_name and finding_type are required")
+        if isinstance(finding_count,bool) or not isinstance(finding_count,int) or finding_count < 0:
+            raise ValueError("finding_count must be non-negative")
+        if checked_at.tzinfo is None or checked_at.utcoffset() is None:
+            raise ValueError("checked_at must be timezone-aware")
+        finding_id=str(uuid4())
+        self._connection.execute("""
+            INSERT INTO health_pit_findings VALUES (?,?,?,?,?,?,?)
+        """,[finding_id,dataset_name,finding_type,severity,finding_count,checked_at,
+             json.dumps(evidence or {},ensure_ascii=False,sort_keys=True)])
+        return finding_id
+
+    def health_evidence_inventory(self) -> dict[str, list[dict[str, Any]]]:
+        """Return explicit benchmark and audit evidence without reading dataset payloads."""
+        self._ensure_open()
+        output={}
+        for table, order in (
+            ("health_coverage_targets", "dataset_name,scope_key"),
+            ("health_coverage_observations", "measured_at"),
+            ("health_comparison_results", "measured_at"),
+            ("health_pit_findings", "checked_at"),
+        ):
+            rows=self._connection.execute(f"SELECT * FROM {table} ORDER BY {order}").fetchall()
+            columns=[item[0] for item in self._connection.description]
+            output[table]=[dict(zip(columns,row)) for row in rows]
+        return output
 
     def health_inventory(self, *, reliability_window_days: int = 30) -> dict[str, list[dict[str, Any]]]:
         """Return bounded metadata-only inventory for health analysis."""
