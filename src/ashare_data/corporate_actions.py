@@ -80,10 +80,11 @@ def normalize_corporate_actions(records: Iterable[Mapping[str, Any]], *, source:
 def calculate_adjustment_factors(actions: Iterable[Mapping[str, Any]], *,
     previous_closes: Mapping[tuple[str, date], Any], calculation_version: str = "1.0.0",
     source: str | None = None) -> list[dict[str, Any]]:
-    """Calculate factors from one provider's actions; never double-count providers.
+    """Calculate factors from canonical reconciled facts, never provider copies.
 
-    If multiple providers are present for the same security/ex-date, callers must
-    select a source explicitly until cross-source event reconciliation is applied.
+    The NORMALIZED corporate_actions dataset is a single-fact snapshot. Its
+    source field identifies the reconciliation output; source_ids_json retains
+    the corroborating providers and must never be expanded into extra actions.
     """
     grouped = defaultdict(list)
     for action in actions:
