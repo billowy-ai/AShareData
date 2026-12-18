@@ -13,14 +13,15 @@ from .schema import arrow_schema_for, load_registry
 from .storage.parquet import write_parquet
 
 def build_dataset_table(records:Iterable[Mapping[str,Any]],*,dataset_name:str,
-    registry_path:str|Path,validator,run_id:str,max_rows:int=5000,
+    registry_path:str|Path,validator,run_id:str,max_rows:int|None=None,
     expected_start_date:date|None=None,expected_end_date:date|None=None):
-    if not 1<=max_rows<=100000: raise ValueError("max_rows must be between 1 and 100000")
+    if max_rows is not None and max_rows < 1: raise ValueError("max_rows must be positive when provided")
     rows=[]
     for row in records:
         if not isinstance(row,Mapping): raise TypeError("normalized records must be mappings")
         rows.append(dict(row))
-        if len(rows)>max_rows: raise ValueError(f"dataset sample exceeds max_rows={max_rows}")
+        if max_rows is not None and len(rows)>max_rows:
+            raise ValueError(f"dataset sample exceeds max_rows={max_rows}")
     if not rows: raise ValueError("cannot build an empty normalized dataset")
     registry=load_registry(registry_path)
     if dataset_name not in registry["datasets"]: raise KeyError(f"unknown dataset: {dataset_name}")
