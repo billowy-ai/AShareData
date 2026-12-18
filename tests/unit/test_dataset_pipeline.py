@@ -19,7 +19,7 @@ def test_generic_dataset_pipeline_publishes_calendar(tmp_path):
   assert catalog.list_manifests("trade_calendar")[0]["manifest_id"]==manifest.manifest_id
 def test_generic_pipeline_rejects_oversize_and_wrong_report(tmp_path):
  validator=QualityValidator(ROOT/"configs/schemas/registry.yaml",ROOT/"configs/quality/rules.yaml")
- row={"exchange":"SH","trade_date":date(2026,1,2),"is_open":True,"session_type":"normal","source":"fixture","collected_at":datetime(2026,1,3,tzinfo=timezone.utc)}
+ row={"market":"CN","trade_date":date(2026,1,2),"is_open":True,"source":"fixture","collected_at":datetime(2026,1,3,tzinfo=timezone.utc)}
  with pytest.raises(ValueError,match="max_rows"):
   build_dataset_table([row,row],dataset_name="trade_calendar",registry_path=ROOT/"configs/schemas/registry.yaml",validator=validator,run_id="calendar-test",max_rows=1)
  table,report=build_dataset_table([row],dataset_name="trade_calendar",registry_path=ROOT/"configs/schemas/registry.yaml",validator=validator,run_id="calendar-test")
