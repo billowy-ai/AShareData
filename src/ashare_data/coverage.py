@@ -41,3 +41,71 @@ def build_coverage_scope_key(benchmark: dict[str, Any], values: dict[str, Any]) 
     if missing or extra:
         raise ValueError(f"scope values mismatch; missing={missing}, extra={extra}")
     return "|".join(f"{field}={str(values[field]).strip()}" for field in fields)
+
+
+
+def _timestamp(value: Any, field: str):
+    from datetime import datetime
+
+    if not isinstance(value, str):
+        raise ValueError(f"{field} must be an ISO-8601 timestamp")
+    try:
+        parsed = datetime.fromisoformat(value)
+    except ValueError as exc:
+        raise ValueError(f"{field} must be an ISO-8601 timestamp") from exc
+    if parsed.tzinfo is None or parsed.utcoffset() is None:
+        raise ValueError(f"{field} must include a timezone")
+    return parsed
+
+
+def register_coverage_evidence(
+    catalog: Any,
+    payload: dict[str, Any],
+    definitions: dict[str, Any],
+) -> dict[str, int]:
+    """Register measured coverage only when both denominator and numerator provenance are supplied."""
+    benchmarks = {item["dataset_name"]: item for item in definitions["benchmarks"]}
+    target_ids: dict[tuple[str, str], str] = {}
+    for target in payload.get("targets", []):
+        dataset = target.get("dataset_name")
+        if dataset not in benchmarks:
+            raise ValueError(f"no coverage benchmark registered for dataset: {dataset}")
+        benchmark = benchmarks[dataset]
+        scope_key = build_coverage_scope_key(benchmark, target.get("scope", {}))
+        evidence = target.get("denominator_evidence")
+        if not isinstance(evidence, dict) or not all(
+            isinstance(evidence.get(key), str) and evidence[key].strip()
+            for key in ("reference", "method")
+        ):
+            raise ValueError(f"{dataset}/{scope_key} requires denominator reference and method")
+        measured_at = _timestamp(evidence.get("measured_at"), "denominator_evidence.measured_at")
+        target_id = catalog.register_health_coverage_target(
+            dataset_name=dataset, scope_key=scope_key, expected_count=target.get("expected_count"),
+            start_date=target.get("start_date"), end_date=target.get("end_date"),
+            description=target.get("description", ""),
+            denominator_evidence={**evidence, "measured_at": measured_at.isoformat()},
+        )
+        target_ids[(dataset, scope_key)] = target_id
+
+    observation_count = 0
+    for observation in payload.get("observations", []):
+        dataset = observation.get("dataset_name")
+        if dataset not in benchmarks:
+            raise ValueError(f"no coverage benchmark registered for dataset: {dataset}")
+        scope_key = build_coverage_scope_key(benchmarks[dataset], observation.get("scope", {}))
+        target_id = target_ids.get((dataset, scope_key))
+        if target_id is None:
+            raise ValueError(f"observation has no matching target: {dataset}/{scope_key}")
+        evidence = observation.get("evidence")
+        if not isinstance(evidence, dict) or not all(
+            isinstance(evidence.get(key), str) and evidence[key].strip()
+            for key in ("reference", "method")
+        ):
+            raise ValueError(f"{dataset}/{scope_key} requires observation reference and method")
+        measured_at = _timestamp(observation.get("measured_at"), "observation.measured_at")
+        catalog.record_health_coverage(
+            target_id=target_id, observed_count=observation.get("observed_count"),
+            measured_at=measured_at, evidence={**evidence, "scope_key": scope_key},
+        )
+        observation_count += 1
+    return {"target_count": len(target_ids), "observation_count": observation_count}
