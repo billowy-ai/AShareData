@@ -6,7 +6,7 @@ sources:
     status: configured
     priority: 1
     domains: [security, calendar, market, index, corporate_actions, events, financial, industry, shareholders]
-    notes: Primary market-data source; interface coverage must be verified per dataset.
+    notes: Primary market-data source; index_daily uses native tq.get_market_data; confirm volume/amount units per client before collection.
   - source_id: akshare
     name: AKShare
     source_type: python_library

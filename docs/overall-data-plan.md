@@ -712,3 +712,29 @@ AShareData 是数据资产和生产层；AShare 通过稳定的 Python API 消�
 - `run_id` 幂等复用同时核对来源、父 RAW Manifest、数据源单位/API、注册表 SHA-256 和代码版本；任何关键输入变化都要求使用新 run_id，防止旧产物被误复用。
 
 - TQCenter 指数采集已提供原生 Windows 客户端路径：默认直接调用 `tq.get_market_data` 并解析 DataFrame；自定义 callable 仅作为覆盖入口。指数分钟线不采集，避免将官方说明中“成交额的 1/100”误作真实成交量。
+
+
+#### B1.7 本地指数采集命令
+
+默认按注册表采集 P0 指数（6 个），不需要在命令行手工列出代码：
+
+```bash
+python scripts/collect_index_daily.py --source tqcenter \
+  --start-date 2005-01-01 --end-date 2026-12-18 \
+  --run-id tqcenter-index-p0-20261218 \
+  --tqcenter-volume-unit share --tqcenter-turnover-unit 10k_CNY
+```
+
+TQCenter 单位必须按本地客户端实测值指定；如果实际返回成交量为手数，则将 volume unit 改为 `lot`。也可用 `--priority P1` 或 `--priority ALL`，或者用 `--index-codes` 显式指定指数。BaoStock/AKShare 使用相同的日期、run_id 参数，例如：
+
+```bash
+python scripts/collect_index_daily.py --source baostock \
+  --start-date 2005-01-01 --end-date 2026-12-18 \
+  --run-id baostock-index-p0-20261218
+
+python scripts/collect_index_daily.py --source akshare \
+  --start-date 2005-01-01 --end-date 2026-12-18 \
+  --run-id akshare-index-p0-20261218
+```
+
+`--max-rows` 只用于有界样本，不设时允许本地完整历史采集。重复执行同一 run_id 会校验输入指纹并复用已发布产物；修改日期、来源、单位、代码版本或指数注册表后必须使用新的 run_id。
