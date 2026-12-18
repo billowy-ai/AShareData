@@ -19,7 +19,7 @@ concurrency:
 jobs:
   smoke:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -32,6 +32,5 @@ jobs:
       - name: Fetch one symbol and validate the full pipeline
         env:
           PYTHONPATH: src
-        run: >-
-          python scripts/smoke_akshare_security_master.py
-          --security-code "${{ inputs.security_code }}"
+          SECURITY_CODE: ${{ inputs.security_code }}
+        run: python scripts/smoke_akshare_security_master.py --security-code "$SECURITY_CODE"
