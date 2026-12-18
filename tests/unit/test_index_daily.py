@@ -6,7 +6,7 @@ import pytest
 
 from ashare_data.collection.index_daily import (
     IndexDailyCollector, akshare_index_collector, fetch_akshare_index_daily_bars,
-    fetch_baostock_index_daily_bars, normalize_index_daily, tqcenter_index_collector,
+    fetch_baostock_index_daily_bars, fetch_tqcenter_index_daily_bars, normalize_index_daily, tqcenter_index_collector,
 )
 from ashare_data.collection.protocol import CollectionRequest
 

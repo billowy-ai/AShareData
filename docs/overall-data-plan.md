@@ -710,3 +710,5 @@ AShareData 是数据资产和生产层；AShare 通过稳定的 Python API 消�
 - `index_daily` Schema 将 OHLC、成交量、成交额设为非空必填，标准成交量单位为股、成交额为 CNY；AKShare 手数按 100 股转换，BaoStock 直接使用股，TQCenter 按显式配置转换。
 
 - `run_id` 幂等复用同时核对来源、父 RAW Manifest、数据源单位/API、注册表 SHA-256 和代码版本；任何关键输入变化都要求使用新 run_id，防止旧产物被误复用。
+
+- TQCenter 指数采集已提供原生 Windows 客户端路径：默认直接调用 `tq.get_market_data` 并解析 DataFrame；自定义 callable 仅作为覆盖入口。指数分钟线不采集，避免将官方说明中“成交额的 1/100”误作真实成交量。

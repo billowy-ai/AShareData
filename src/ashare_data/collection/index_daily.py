@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from datetime import date, datetime, timezone
+from pathlib import Path
 from typing import Any
 
 from .daily_bars import _validated_scope
@@ -179,6 +180,76 @@ def fetch_akshare_index_daily_bars(code: str, start_date: date, end_date: date):
         raise ValueError(f"AKShare returned no index bars for {canonical}")
     return frame.to_dict(orient="records")
 
+
+
+_TQ_INITIALIZED = False
+
+
+def fetch_tqcenter_index_daily_bars(
+    code: str, start_date: date, end_date: date, *, initialize_path: str | Path | None = None,
+):
+    """Fetch one index through the native Windows TQCenter client.
+
+    TQCenter returns a mapping of field names to DataFrames. The DataFrames can
+    be oriented either with the requested code in columns or in the index, so
+    both layouts are normalized to one record per trading date.
+    """
+    global _TQ_INITIALIZED
+    canonical = _validated_scope(code, start_date, end_date)
+    try:
+        from tqcenter import tq
+    except ImportError as exc:
+        raise RuntimeError("TQCenter is available only in the configured Windows client environment") from exc
+    if not _TQ_INITIALIZED:
+        tq.initialize(str(initialize_path or Path(__file__).resolve()))
+        _TQ_INITIALIZED = True
+    try:
+        payload = tq.get_market_data(
+            field_list=[], stock_list=[canonical],
+            start_time=start_date.strftime("%Y%m%d"),
+            end_time=end_date.strftime("%Y%m%d"),
+            count=0, dividend_type="none", period="1d", fill_data=False,
+        )
+    except Exception as exc:
+        raise RuntimeError(
+            f"TQCenter index-daily request failed for {canonical}: {type(exc).__name__}: {exc}"
+        ) from exc
+    if not isinstance(payload, Mapping) or not payload:
+        raise ValueError(f"TQCenter returned no index bars for {canonical}")
+
+    field_names = {
+        "open":"Open", "high":"High", "low":"Low", "close":"Close",
+        "volume":"Volume", "turnover":"Amount",
+    }
+    by_date: dict[date, dict[str, Any]] = {}
+    for normalized_field, provider_field in field_names.items():
+        frame = payload.get(provider_field)
+        if frame is None or getattr(frame, "empty", False):
+            raise ValueError(f"TQCenter index response is missing field {provider_field}")
+        if canonical in getattr(frame, "columns", ()):
+            series = frame[canonical]
+        elif canonical in getattr(frame, "index", ()):
+            series = frame.loc[canonical]
+        else:
+            raise ValueError(f"TQCenter {provider_field} frame has no {canonical} series")
+        if hasattr(series, "items"):
+            pairs = series.items()
+        elif isinstance(series, Mapping):
+            pairs = series.items()
+        else:
+            raise TypeError(f"TQCenter {provider_field} series is not date-indexed")
+        for raw_day, raw_value in pairs:
+            day = optional_date(raw_day)
+            if day is None or not start_date <= day <= end_date:
+                raise ValueError(f"TQCenter returned invalid/out-of-range date {raw_day!r}")
+            if hasattr(raw_value, "item"):
+                raw_value = raw_value.item()
+            by_date.setdefault(day, {"trade_date":day.isoformat()})[normalized_field] = raw_value
+
+    rows = [by_date[day] for day in sorted(by_date)]
+    if not rows:
+        raise ValueError(f"TQCenter returned no index bars for {canonical}")
+    return rows
 
 def baostock_index_collector() -> IndexDailyCollector:
     return IndexDailyCollector("baostock", fetch_baostock_index_daily_bars,

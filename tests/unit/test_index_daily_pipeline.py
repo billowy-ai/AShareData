@@ -120,3 +120,20 @@ def test_tqcenter_index_pipeline_requires_explicit_volume_and_turnover_units():
     )
     with pytest.raises(ValueError, match="explicit"):
         _source_config(args)
+
+
+def test_tqcenter_native_source_is_default_when_no_custom_callable():
+    from types import SimpleNamespace
+    from scripts.collect_index_daily import _source_config
+
+    args = SimpleNamespace(
+        source="tqcenter", tqcenter_callable=None, tqcenter_columns=None,
+        tqcenter_volume_unit="share", tqcenter_turnover_unit="10k_CNY",
+        tqcenter_initialize_path="C:/Tdx/collect_index_daily.py",
+    )
+    raw, columns, volume_unit, turnover_unit, api = _source_config(args)
+    assert raw.source_id == "tqcenter"
+    assert columns["trade_date"] == "trade_date"
+    assert volume_unit == "share"
+    assert turnover_unit == "10k_CNY"
+    assert api == "tq.get_market_data"

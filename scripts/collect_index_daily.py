@@ -17,7 +17,7 @@ import yaml
 from ashare_data.collection.engine import CollectionEngine
 from ashare_data.collection.index_daily import (
     raw_akshare_index_collector, raw_baostock_index_collector,
-    raw_tqcenter_index_collector,
+    raw_tqcenter_index_collector, fetch_tqcenter_index_daily_bars,
 )
 from ashare_data.collection.protocol import CollectionRequest, CollectorRegistry
 from ashare_data.dataset_pipeline import build_dataset_table, publish_dataset
@@ -110,16 +110,29 @@ def _source_config(args):
             "trade_date":"日期","open":"开盘","high":"最高","low":"最低",
             "close":"收盘","volume":"成交量","turnover":"成交额",
         }, "lot", "CNY", api_name
-    if not args.tqcenter_callable or not args.tqcenter_columns:
-        raise ValueError("TQCenter requires --tqcenter-callable and --tqcenter-columns")
     if not args.tqcenter_volume_unit or not args.tqcenter_turnover_unit:
         raise ValueError("TQCenter requires explicit --tqcenter-volume-unit and --tqcenter-turnover-unit; do not assume units")
-    columns = _parse_columns(args.tqcenter_columns)
-    fetch_one = _load_callable(args.tqcenter_callable)
+    if args.tqcenter_callable:
+        if not args.tqcenter_columns:
+            raise ValueError("custom TQCenter callable requires --tqcenter-columns")
+        columns = _parse_columns(args.tqcenter_columns)
+        fetch_one = _load_callable(args.tqcenter_callable)
+        date_column = columns["trade_date"]
+        provider_api = args.tqcenter_callable
+    else:
+        fetch_one = lambda code, start, end: fetch_tqcenter_index_daily_bars(
+            code, start, end, initialize_path=args.tqcenter_initialize_path
+        )
+        columns = {
+            "trade_date":"trade_date", "open":"open", "high":"high", "low":"low",
+            "close":"close", "volume":"volume", "turnover":"turnover",
+        }
+        date_column = "trade_date"
+        provider_api = "tq.get_market_data"
     return (
-        raw_tqcenter_index_collector(fetch_one, date_column=columns["trade_date"]),
+        raw_tqcenter_index_collector(fetch_one, date_column=date_column),
         columns, args.tqcenter_volume_unit, args.tqcenter_turnover_unit,
-        args.tqcenter_callable,
+        provider_api,
     )
 
 
@@ -139,7 +152,8 @@ def main() -> None:
     parser.add_argument("--run-id", required=True)
     parser.add_argument("--code-version", default=os.environ.get("GITHUB_SHA", "local"))
     parser.add_argument("--max-rows", type=int, default=None)
-    parser.add_argument("--tqcenter-callable")
+    parser.add_argument("--tqcenter-callable", help="Optional custom module:callable; default uses native Windows TQCenter")
+    parser.add_argument("--tqcenter-initialize-path", default=str(Path(__file__).resolve()), help="Path passed to tq.initialize for the native client")
     parser.add_argument("--tqcenter-columns")
     parser.add_argument("--tqcenter-volume-unit", choices=("share", "lot"), help="Required for TQCenter because client/version unit semantics must be confirmed")
     parser.add_argument("--tqcenter-turnover-unit", choices=("CNY", "10k_CNY"), help="Required for TQCenter because client/version unit semantics must be confirmed")
