@@ -25,7 +25,7 @@ def test_normalize_snapshot_preserves_requested_and_source_dates():
     assert rows[0]["snapshot_date"] == DAY
     assert rows[0]["source_update_date"] == date(2026, 12, 11)
     assert rows[0]["security_code"] == "600000.SH"
-    assert rows[0]["weight"] == Decimal("1.25")
+    assert rows[0]["weight"] == Decimal("1.25")\n    assert rows[0]["weight_unit"] == "provider_native"
 
 
 def test_missing_update_date_stays_null_and_weight_is_optional():
@@ -35,7 +35,7 @@ def test_missing_update_date_stays_null_and_weight_is_optional():
         columns={"security_code": "code", "security_name": "name"},
     )
     assert rows[0]["source_update_date"] is None
-    assert rows[0]["weight"] is None
+    assert rows[0]["weight"] is None\n    assert rows[0]["weight_unit"] is None
 
 
 @pytest.mark.parametrize("rows", [[], [{"code": "600000"}, {"code": "600000"}]])
