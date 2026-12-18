@@ -181,6 +181,17 @@ datasets:
       source: {type: string, nullable: false}
       source_record_id: {type: string, nullable: true}
       collected_at: {type: timestamp_us_utc, nullable: false}
+  adjustment_factors:
+    layer: DERIVED
+    primary_key: [security_code, ex_date]
+    fields:
+      security_code: {type: string, nullable: false}
+      ex_date: {type: date, nullable: false}
+      previous_close: {type: decimal, unit: "CNY/share", nullable: false}
+      theoretical_ex_price: {type: decimal, unit: "CNY/share", nullable: false}
+      adjustment_factor: {type: decimal, unit: dimensionless, nullable: false}
+      source_action_ids: {type: string, nullable: false}
+      calculation_version: {type: string, nullable: false}
   security_events:
     layer: NORMALIZED
     primary_key: [event_id]

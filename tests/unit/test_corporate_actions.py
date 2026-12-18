@@ -1,0 +1,31 @@
+from datetime import date, datetime, timezone
+from decimal import Decimal
+import pytest
+from ashare_data.corporate_actions import adjust_price, calculate_adjustment_factors, normalize_corporate_actions
+NOW=datetime(2026,12,18,tzinfo=timezone.utc)
+def action(**overrides):
+ r={"security_code":"600000.SH","action_type":"cash_dividend","ex_date":"2026-06-01","announcement_date":"2026-05-01","record_date":"2026-05-29","pay_date":"2026-06-01","cash_dividend_per_share":"1.00","bonus_share_ratio":"0","transfer_share_ratio":"0","rights_issue_ratio":"0","rights_issue_price":None,"revision_id":"r1","source_record_id":"source-1"};r.update(overrides);return r
+def test_normalize_action_preserves_announcement_and_ex_dates():
+ rows=normalize_corporate_actions([action()],source="fixture",collected_at=NOW,start_date=date(2026,1,1),end_date=date(2026,12,31))
+ assert rows[0]["announcement_date"]==date(2026,5,1) and rows[0]["ex_date"]==date(2026,6,1)
+ assert rows[0]["cash_dividend_per_share"]==Decimal("1.00")
+def test_action_normalizer_requires_revision_and_bounded_ex_date():
+ with pytest.raises(ValueError,match="revision_id"): normalize_corporate_actions([action(revision_id="")],source="fixture",collected_at=NOW,start_date=date(2026,1,1),end_date=date(2026,12,31))
+ with pytest.raises(ValueError,match="outside"): normalize_corporate_actions([action(ex_date="2025-12-31")],source="fixture",collected_at=NOW,start_date=date(2026,1,1),end_date=date(2026,12,31))
+def test_calculate_cash_dividend_factor():
+ rows=normalize_corporate_actions([action()],source="fixture",collected_at=NOW,start_date=date(2026,1,1),end_date=date(2026,12,31))
+ factors=calculate_adjustment_factors(rows,previous_closes={("600000.SH",date(2026,6,1)):"10.00"})
+ assert factors[0]["theoretical_ex_price"]==Decimal("9.00") and factors[0]["adjustment_factor"]==Decimal("10")/Decimal("9")
+def test_combined_action_formula():
+ rows=normalize_corporate_actions([action(action_type="combined",cash_dividend_per_share="0.5",bonus_share_ratio="0.1",transfer_share_ratio="0.1",rights_issue_ratio="0.2",rights_issue_price="5.0")],source="fixture",collected_at=NOW,start_date=date(2026,1,1),end_date=date(2026,12,31))
+ factors=calculate_adjustment_factors(rows,previous_closes={("600000.SH",date(2026,6,1)):"10"})
+ assert factors[0]["theoretical_ex_price"]==Decimal("10")/Decimal("1.4")
+def test_adjustment_modes_are_point_in_time_anchored():
+ f=[{"security_code":"600000.SH","ex_date":date(2026,6,1),"adjustment_factor":Decimal("10")/Decimal("9")}];pre=date(2026,5,29);post=date(2026,6,2)
+ assert adjust_price("10","600000.SH",pre,f,mode="qfq",anchor_date=post)==Decimal("9")
+ assert adjust_price("9","600000.SH",post,f,mode="qfq",anchor_date=post)==Decimal("9")
+ assert adjust_price("9","600000.SH",post,f,mode="hfq",base_date=pre)==Decimal("10")
+ assert adjust_price("10","600000.SH",pre,f,mode="dynamic",anchor_date=post)==Decimal("9")
+def test_adjustment_requires_anchor_and_positive_close():
+ with pytest.raises(ValueError,match="anchor_date"): adjust_price("10","600000.SH",date(2026,5,29),[],mode="dynamic")
+ with pytest.raises(ValueError,match="positive previous close"): calculate_adjustment_factors([],previous_closes={})

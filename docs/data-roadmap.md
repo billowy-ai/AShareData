@@ -632,3 +632,15 @@ AShareData/
 - [ ] Publication of calendar and daily-bar datasets through the shared quality/manifest/catalog pipeline.
 
 GitHub Actions remains an integration-test environment only. Full-market and full-history collection is local-only; the legacy bulk-collection workflow has been removed.
+
+
+## D04 company-action and adjustment-factor foundation (2026-12-18)
+
+Implemented:
+- `src/ashare_data/corporate_actions.py` normalizes explicit cash dividend, bonus, transfer and rights-issue facts, preserving announcement/record/ex/pay dates and revision identity.
+- Calculates theoretical ex-right price and adjustment factor using the combined-action formula:
+  `(previous_close - cash_dividend + rights_ratio * rights_price) / (1 + bonus_ratio + transfer_ratio + rights_ratio)`.
+- Supports qfq, hfq and dynamic point-in-time price multipliers anchored to caller-specified dates.
+- Added DERIVED `adjustment_factors` schema and tests for cash dividends, combined actions, revision requirements and adjustment anchors.
+
+Not yet complete: source-specific corporate-action adapters, action revision reconciliation, price-sample reconciliation against an independent source, full Parquet/Manifest publication, and formal validation against exchange corporate-action examples. Do not treat the factor module as production-validated until those checks pass.

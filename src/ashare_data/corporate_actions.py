@@ -1,0 +1,96 @@
+"""Corporate-action normalization and reproducible adjustment-factor calculation."""
+from __future__ import annotations
+from collections import defaultdict
+from datetime import date, datetime, timezone
+from decimal import Decimal, InvalidOperation
+from functools import reduce
+from operator import mul
+from typing import Any, Iterable, Mapping
+from .security_master import optional_date, security_code
+
+def _decimal(value: Any, field: str, *, default: Decimal | None = None) -> Decimal | None:
+    if value is None or str(value).strip() in {"", "--", "nan", "None"}:
+        return default
+    try: result = Decimal(str(value))
+    except (InvalidOperation, ValueError) as exc: raise ValueError(f"{field} must be a decimal") from exc
+    if not result.is_finite(): raise ValueError(f"{field} must be finite")
+    return result
+
+def normalize_corporate_actions(records: Iterable[Mapping[str, Any]], *, source: str,
+    collected_at: datetime, start_date: date, end_date: date, max_rows: int = 1000) -> list[dict[str, Any]]:
+    if start_date > end_date: raise ValueError("start_date cannot be later than end_date")
+    if not 1 <= max_rows <= 1000: raise ValueError("max_rows must be between 1 and 1000")
+    if collected_at.tzinfo is None or collected_at.utcoffset() is None: raise ValueError("collected_at must be timezone aware")
+    rows, seen = [], set()
+    for raw in records:
+        code = raw.get("security_code")
+        if not isinstance(code, str) or "." not in code: raise ValueError("security_code is required")
+        base, exchange = code.rsplit(".", 1); code = security_code(base, exchange)
+        ex_date = optional_date(raw.get("ex_date"))
+        if ex_date is None or not start_date <= ex_date <= end_date: raise ValueError("corporate action ex_date is missing or outside requested range")
+        action_type = str(raw.get("action_type", "")).strip().lower()
+        if not action_type: raise ValueError("action_type is required")
+        revision_id = str(raw.get("revision_id", "")).strip()
+        if not revision_id: raise ValueError("revision_id is required to preserve revisions")
+        source_record_id = raw.get("source_record_id")
+        action_id = str(raw.get("action_id") or "|".join((code, action_type, ex_date.isoformat(), revision_id, str(source_record_id or ""))))
+        if action_id in seen: raise ValueError(f"duplicate corporate action id: {action_id}")
+        seen.add(action_id)
+        row = {"action_id": action_id, "security_code": code, "action_type": action_type,
+            "announcement_date": optional_date(raw.get("announcement_date")),
+            "record_date": optional_date(raw.get("record_date")), "ex_date": ex_date,
+            "pay_date": optional_date(raw.get("pay_date")), "revision_id": revision_id,
+            "source": source, "source_record_id": source_record_id,
+            "collected_at": collected_at.astimezone(timezone.utc)}
+        for field in ("cash_dividend_per_share","bonus_share_ratio","transfer_share_ratio","rights_issue_ratio","rights_issue_price"):
+            row[field] = _decimal(raw.get(field), field, default=Decimal("0"))
+        if row["cash_dividend_per_share"] < 0 or any(row[f] < 0 for f in ("bonus_share_ratio","transfer_share_ratio","rights_issue_ratio")):
+            raise ValueError("dividend and share ratios cannot be negative")
+        if row["rights_issue_ratio"] and row["rights_issue_price"] is None:
+            raise ValueError("rights_issue_price is required when rights_issue_ratio is positive")
+        rows.append(row)
+        if len(rows) > max_rows: raise ValueError(f"corporate-action sample exceeds max_rows={max_rows}")
+    return sorted(rows, key=lambda r: (r["security_code"], r["ex_date"], r["action_id"]))
+
+def calculate_adjustment_factors(actions: Iterable[Mapping[str, Any]], *,
+    previous_closes: Mapping[tuple[str, date], Any], calculation_version: str = "1.0.0") -> list[dict[str, Any]]:
+    grouped = defaultdict(list)
+    for action in actions: grouped[(action["security_code"], action["ex_date"])].append(action)
+    results = []
+    for (code, ex_date), group in sorted(grouped.items()):
+        previous = _decimal(previous_closes.get((code, ex_date)), "previous_close")
+        if previous is None or previous <= 0: raise ValueError(f"positive previous close missing for {code} on {ex_date}")
+        cash = sum((_decimal(a.get("cash_dividend_per_share"),"cash_dividend_per_share",default=Decimal("0")) for a in group), Decimal("0"))
+        bonus = sum((_decimal(a.get("bonus_share_ratio"),"bonus_share_ratio",default=Decimal("0")) for a in group), Decimal("0"))
+        transfer = sum((_decimal(a.get("transfer_share_ratio"),"transfer_share_ratio",default=Decimal("0")) for a in group), Decimal("0"))
+        rights = sum((_decimal(a.get("rights_issue_ratio"),"rights_issue_ratio",default=Decimal("0")) for a in group), Decimal("0"))
+        rights_value = sum((_decimal(a.get("rights_issue_ratio"),"rights_issue_ratio",default=Decimal("0")) * _decimal(a.get("rights_issue_price"),"rights_issue_price",default=Decimal("0")) for a in group), Decimal("0"))
+        theoretical = (previous - cash + rights_value) / (Decimal("1") + bonus + transfer + rights)
+        if theoretical <= 0: raise ValueError(f"non-positive theoretical ex-right price for {code} on {ex_date}")
+        results.append({"security_code":code,"ex_date":ex_date,"previous_close":previous,
+            "theoretical_ex_price":theoretical,"adjustment_factor":previous/theoretical,
+            "source_action_ids":",".join(sorted(str(a["action_id"]) for a in group)),
+            "calculation_version":calculation_version})
+    return results
+
+def adjustment_multiplier(security: str, bar_date: date, factors: Iterable[Mapping[str, Any]], *,
+    mode: str, anchor_date: date | None = None, base_date: date | None = None) -> Decimal:
+    mode = mode.lower()
+    if mode not in {"qfq","hfq","dynamic"}: raise ValueError("mode must be qfq, hfq or dynamic")
+    if mode in {"qfq","dynamic"} and anchor_date is None: raise ValueError("anchor_date is required for qfq/dynamic adjustment")
+    if mode == "hfq" and base_date is None: raise ValueError("base_date is required for hfq adjustment")
+    relevant = []
+    for row in factors:
+        if row["security_code"] != security: continue
+        ex_date = row["ex_date"]
+        if mode in {"qfq","dynamic"} and bar_date < ex_date <= anchor_date:
+            relevant.append(Decimal("1") / Decimal(str(row["adjustment_factor"])))
+        elif mode == "hfq" and base_date < ex_date <= bar_date:
+            relevant.append(Decimal(str(row["adjustment_factor"])))
+    return reduce(mul, relevant, Decimal("1"))
+
+def adjust_price(raw_price: Any, security: str, bar_date: date,
+    factors: Iterable[Mapping[str, Any]], **kwargs: Any) -> Decimal:
+    price = _decimal(raw_price, "raw_price")
+    if price is None: raise ValueError("raw_price is required")
+    return price * adjustment_multiplier(security, bar_date, factors, **kwargs)
