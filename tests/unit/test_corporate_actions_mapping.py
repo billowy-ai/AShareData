@@ -20,6 +20,7 @@ from ashare_data.corporate_actions_mapping import (
     map_baostock_dividend_rows,
     map_tqcenter_dividend_row,
     reconcile_corporate_action_facts,
+    normalize_reconciled_corporate_action_sources,
 )
 
 NOW = datetime(2026, 12, 18, tzinfo=timezone.utc)
@@ -595,3 +596,34 @@ def test_cross_source_reconciliation_quarantines_conflicting_values():
     assert len(result["conflicts"]) == 1
     assert result["conflicts"][0]["status"] == "field_conflict"
     assert result["conflicts"][0]["conflicts"][0]["field"] == "cash_dividend_per_share"
+
+
+def test_multi_source_normalization_returns_one_schema_ready_fact():
+    sources = {
+        "akshare": [{
+            "security_code": "600000.SH", "source_endpoint": "stock_dividend_cninfo",
+            "source_payload": {
+                "实施方案公告日期": "2025-06-01", "股权登记日": "2025-06-09",
+                "除权日": "2025-06-10", "派息比例": 2.5,
+            },
+        }],
+        "baostock": [{
+            "security_code": "600000.SH", "dividPlanDate": "2025-06-01",
+            "dividRegistDate": "2025-06-09", "dividOperateDate": "2025-06-10",
+            "dividCashPsBeforeTax": "0.25",
+        }],
+    }
+    result = normalize_reconciled_corporate_action_sources(
+        sources, collected_at=NOW, start_date=date(2025, 1, 1),
+        end_date=date(2025, 12, 31),
+    )
+    assert result["raw_observation_count"] == 2
+    assert result["mapped_observation_count"] == 2
+    assert len(result["canonical_records"]) == 1
+    fact = result["canonical_records"][0]
+    assert fact["source"] == "reconciled"
+    assert fact["source_ids_json"] == '["akshare", "baostock"]'
+    assert fact["reconciliation_status"] == "multi_source_confirmed"
+    assert fact["cash_dividend_per_share"] == Decimal("0.25")
+    assert fact["action_id"].startswith("ca:")
+    assert result["conflicts"] == []
