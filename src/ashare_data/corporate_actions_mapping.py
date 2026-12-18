@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from datetime import date, datetime, timezone
 from decimal import Decimal, InvalidOperation
 from typing import Any, Mapping
 
@@ -137,3 +138,65 @@ def map_baostock_dividend_rows(
         payload = {key: value for key, value in row.items() if key != "security_code"}
         output.append(map_baostock_dividend_row(row["security_code"], payload))
     return output
+
+
+
+def prepare_corporate_actions_raw_rows(
+    source: str, records: list[Mapping[str, Any]], *, collected_at: datetime
+) -> list[dict[str, Any]]:
+    """Wrap provider-native rows in a stable RAW envelope for Parquet storage."""
+    if collected_at.tzinfo is None or collected_at.utcoffset() is None:
+        raise ValueError("collected_at must be timezone aware")
+    if source not in {"akshare", "baostock", "tqcenter"}:
+        raise ValueError(f"unsupported corporate-action source: {source}")
+    output = []
+    for record in records:
+        if not isinstance(record, Mapping):
+            raise TypeError("provider records must be mappings")
+        code = record.get("security_code")
+        if not isinstance(code, str) or "." not in code:
+            raise ValueError("provider record requires canonical security_code")
+        raw_id = f"{source}:" + _fingerprint(record)
+        output.append({
+            "raw_record_id": raw_id,
+            "security_code": code,
+            "source": source,
+            "source_endpoint": record.get("source_endpoint") or (
+                "query_dividend_data" if source == "baostock" else
+                "get_divid_factors" if source == "tqcenter" else None
+            ),
+            "source_payload_json": json.dumps(
+                dict(record), ensure_ascii=False, sort_keys=True, default=str,
+                separators=(",", ":")
+            ),
+            "collected_at": collected_at.astimezone(timezone.utc),
+        })
+    return output
+
+
+def normalize_corporate_action_source_rows(
+    source: str, records: list[Mapping[str, Any]], *, collected_at: datetime,
+    start_date: date, end_date: date,
+) -> list[dict[str, Any]]:
+    """Map verified provider semantics, then apply the canonical domain normalizer."""
+    from .corporate_actions import normalize_corporate_actions
+
+    if source == "akshare":
+        for row in records:
+            if row.get("source_endpoint") != "stock_dividend_cninfo":
+                raise ValueError("only AKShare stock_dividend_cninfo has a verified mapping")
+        mapped = map_akshare_cninfo_dividend_rows(records)
+    elif source == "baostock":
+        mapped = map_baostock_dividend_rows(records)
+    elif source == "tqcenter":
+        raise NotImplementedError(
+            "TQCenter dividend-factor fields are not yet verified as corporate-action components; "
+            "retain them in corporate_actions_raw only"
+        )
+    else:
+        raise ValueError(f"unsupported corporate-action source: {source}")
+
+    return normalize_corporate_actions(
+        mapped, source=source, collected_at=collected_at,
+        start_date=start_date, end_date=end_date,
+    )
