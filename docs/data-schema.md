@@ -136,7 +136,7 @@ PIT 必须同时考虑业务有效时间和信息可用时间。财务、公告�
 
 ### 7.6 corporate_actions
 
-主键 action_id；无稳定来源 ID 时生成确定性 ID 并保留 source_record_id。字段：action_id、security_code、action_type、announcement_date、record_date、ex_date、pay_date、cash_dividend_per_share、bonus_share_ratio、transfer_share_ratio、rights_issue_ratio、rights_issue_price、currency、revision_id、source、source_record_id、collected_at。比例使用 fraction；现金分红和配股价格为 CNY/share。无对应业务含义的字段为 null，不填 0。公告修订追加版本。
+主键 action_id；无稳定来源 ID 时生成确定性 ID 并保留 source_record_id。字段：action_id、security_code、action_type、announcement_date、record_date、ex_date、pay_date、cash_dividend_per_share、bonus_share_ratio、transfer_share_ratio、rights_issue_ratio、rights_issue_price、currency、revision_id、source、source_record_id、collected_at。比例使用 fraction；现金分红和配股价格为 CNY/share。无对应业务含义或尚未披露的字段为 null，不填 0；尚无除权日的预案仍可保留在 NORMALIZED，但不得参与复权因子计算。公告修订追加版本。
 
 ### 7.7 security_events
 
@@ -190,3 +190,21 @@ event_type 初始枚举：risk_warning_applied、risk_warning_changed、risk_war
 - [x] Registry YAML 解析/结构检查、Arrow 类型映射和表契约检查通过专项自动化测试。
 
 本规范是 Schema 设计基线。实际来源字段映射和接口可用性仍需后续小样本验证；不声称尚未实测的数据源已满足字段要求。
+
+
+#### 公司行为来源映射规则（D04）
+
+| 来源 | 源字段 | 标准字段 | 转换 |
+|---|---|---|---|
+| AKShare CNINFO | 派息比例 | cash_dividend_per_share | 源值为每 10 股金额，除以 10，单位 CNY/share |
+| AKShare CNINFO | 送股比例 | bonus_share_ratio | 源值为每 10 股股数，除以 10，单位 share/share |
+| AKShare CNINFO | 转增比例 | transfer_share_ratio | 源值为每 10 股股数，除以 10，单位 share/share |
+| BaoStock | dividCashPsBeforeTax | cash_dividend_per_share | 已是每股税前现金分红，不缩放 |
+| BaoStock | dividStocksPs | bonus_share_ratio | 已是每股送股数，不缩放 |
+| BaoStock | dividReserveToStockPs | transfer_share_ratio | 已是每股转增数，不缩放 |
+
+AKShare 的“实施方案公告日期”映射 announcement_date；“股权登记日/除权日/派息日”分别映射 record_date/ex_date/pay_date。BaoStock 使用 dividPlanDate/dividRegistDate/dividOperateDate/dividPayDate。BaoStock 的 dividCashPsAfterTax 不替代税前现金分红字段；dividCashStock 只作为 RAW 描述保留。
+
+TQCenter 当前适配结果仅保留供应商原始除权因子行。因尚未完成实际 Windows API 返回字段、因子方向、计算基准及单位核验，不将其伪装成公司行为分项，也不直接写入 corporate_actions。它后续应作为独立复权因子来源用于交叉校验，或在能够取得完整公司行为分项后再映射。
+
+每条标准化记录以源记录内容指纹生成 source_record_id/revision_id，保留来源修订；原始 source_payload 必须留在 RAW 层，不以标准化结果替代。空值保留 null。缺失 ex_date 的计划可入 NORMALIZED，但不得进入 adjustment_factors 计算。
