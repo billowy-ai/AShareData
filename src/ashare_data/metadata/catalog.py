@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import json
+from datetime import datetime, timezone
 from pathlib import Path
+from uuid import uuid4
 from typing import Any
 
 import duckdb
@@ -64,6 +66,17 @@ class MetadataCatalog:
                 parent_manifest_id VARCHAR NOT NULL, child_manifest_id VARCHAR NOT NULL,
                 relation VARCHAR NOT NULL DEFAULT 'input',
                 PRIMARY KEY (parent_manifest_id, child_manifest_id, relation)
+            )
+        """)
+        self._connection.execute("""
+            CREATE TABLE IF NOT EXISTS collection_attempts (
+                attempt_id VARCHAR PRIMARY KEY, source_id VARCHAR NOT NULL,
+                dataset_name VARCHAR NOT NULL, run_id VARCHAR NOT NULL,
+                started_at TIMESTAMP WITH TIME ZONE NOT NULL,
+                finished_at TIMESTAMP WITH TIME ZONE NOT NULL,
+                duration_ms BIGINT NOT NULL, status VARCHAR NOT NULL,
+                row_count BIGINT, manifest_id VARCHAR,
+                error_type VARCHAR, error_message VARCHAR
             )
         """)
 
@@ -182,6 +195,57 @@ class MetadataCatalog:
         ).fetchall()
         return [row[0] for row in rows]
 
+    def record_collection_attempt(
+        self, *, source_id: str, dataset_name: str, run_id: str,
+        started_at: datetime, finished_at: datetime, status: str,
+        row_count: int | None = None, manifest_id: str | None = None,
+        error_type: str | None = None, error_message: str | None = None,
+    ) -> str:
+        """Persist one execution attempt; reused idempotent runs are excluded from reliability rates."""
+        self._ensure_open()
+        if status not in {"success", "failed", "reused"}:
+            raise ValueError("status must be success, failed or reused")
+        for value, name in ((started_at, "started_at"), (finished_at, "finished_at")):
+            if value.tzinfo is None or value.utcoffset() is None:
+                raise ValueError(f"{name} must be timezone-aware")
+        started = started_at.astimezone(timezone.utc)
+        finished = finished_at.astimezone(timezone.utc)
+        if finished < started:
+            raise ValueError("finished_at cannot be earlier than started_at")
+        if row_count is not None and (isinstance(row_count, bool) or row_count < 0):
+            raise ValueError("row_count must be a non-negative integer")
+        attempt_id = str(uuid4())
+        duration_ms = int((finished - started).total_seconds() * 1000)
+        self._connection.execute("""
+            INSERT INTO collection_attempts (
+                attempt_id, source_id, dataset_name, run_id, started_at, finished_at,
+                duration_ms, status, row_count, manifest_id, error_type, error_message
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """, [attempt_id, source_id, dataset_name, run_id, started, finished,
+              duration_ms, status, row_count, manifest_id, error_type,
+              error_message[:1000] if error_message else None])
+        return attempt_id
+
+    def source_run_health(self, *, window_days: int = 30) -> list[dict[str, Any]]:
+        """Return measured source attempts in a rolling window; reused runs are not reliability samples."""
+        self._ensure_open()
+        if window_days <= 0:
+            raise ValueError("window_days must be positive")
+        rows = self._connection.execute("""
+            SELECT source_id,
+                   count(*) FILTER (WHERE status IN ('success', 'failed')) AS measured_attempt_count,
+                   count(*) FILTER (WHERE status = 'success') AS success_count,
+                   count(*) FILTER (WHERE status = 'failed') AS failure_count,
+                   count(*) FILTER (WHERE status = 'reused') AS reused_count,
+                   max(finished_at) FILTER (WHERE status = 'success') AS last_success_at,
+                   max(finished_at) FILTER (WHERE status = 'failed') AS last_failure_at
+            FROM collection_attempts
+            WHERE started_at >= current_timestamp - (? * INTERVAL '1 day')
+            GROUP BY source_id ORDER BY source_id
+        """, [window_days]).fetchall()
+        columns = [item[0] for item in self._connection.description]
+        return [dict(zip(columns, row)) for row in rows]
+
     def health_inventory(self) -> dict[str, list[dict[str, Any]]]:
         """Return bounded metadata-only inventory for health analysis."""
         self._ensure_open()
@@ -204,8 +268,15 @@ class MetadataCatalog:
             ORDER BY d.dataset_name
         """).fetchall()
         dataset_columns = [item[0] for item in self._connection.description]
+        run_health = {item["source_id"]: item for item in self.source_run_health()}
+        source_items = [dict(zip(source_columns, row)) for row in sources]
+        for source in source_items:
+            source.update(run_health.get(source["source_id"], {
+                "measured_attempt_count": 0, "success_count": 0, "failure_count": 0,
+                "reused_count": 0, "last_success_at": None, "last_failure_at": None,
+            }))
         return {
-            "sources": [dict(zip(source_columns, row)) for row in sources],
+            "sources": source_items,
             "datasets": [dict(zip(dataset_columns, row)) for row in datasets],
         }
 
