@@ -281,3 +281,82 @@ def test_daily_bars_rejects_naive_or_non_datetime_collection_timestamp():
         normalize_stock_daily(collected_at=datetime(2026,12,18), **kwargs)
     with pytest.raises(TypeError, match="datetime"):
         normalize_stock_daily(collected_at="2026-12-18T00:00:00Z", **kwargs)
+
+
+
+def test_daily_bars_source_reconciliation_matches_after_unit_normalization():
+    from datetime import date
+    from ashare_data.market_data_reconciliation import reconcile_stock_daily_sources
+
+    base = {
+        "security_code":"600000.SH", "trade_date":date(2026,12,14),
+        "open":10.0,"high":11.0,"low":9.0,"close":10.5,
+        "volume":1200,"turnover":12345.0,
+    }
+    rows = reconcile_stock_daily_sources({
+        "baostock":[dict(base, source="baostock")],
+        "akshare":[dict(base, source="akshare", close=10.50, turnover=12345)],
+        "tqcenter":[dict(base, source="tqcenter")],
+    })
+    assert rows == [{
+        "security_code":"600000.SH",
+        "trade_date":date(2026,12,14),
+        "source_ids":["akshare","baostock","tqcenter"],
+        "comparison_status":"matched",
+        "field_differences":[],
+    }]
+
+
+def test_daily_bars_source_reconciliation_reports_conflicts_without_winner():
+    from datetime import date
+    from ashare_data.market_data_reconciliation import reconcile_stock_daily_sources
+
+    common = {
+        "security_code":"600000.SH", "trade_date":date(2026,12,14),
+        "open":10,"high":11,"low":9,"close":10.5,"volume":1200,"turnover":12345,
+    }
+    rows = reconcile_stock_daily_sources({
+        "baostock":[dict(common, source="baostock")],
+        "akshare":[dict(common, source="akshare", volume=1201, turnover=13000)],
+    })
+    assert rows[0]["comparison_status"] == "mismatch"
+    assert [item["field"] for item in rows[0]["field_differences"]] == ["volume","turnover"]
+    assert rows[0]["source_ids"] == ["akshare","baostock"]
+
+
+def test_daily_bars_source_reconciliation_keeps_single_source_observations():
+    from datetime import date
+    from ashare_data.market_data_reconciliation import reconcile_stock_daily_sources
+
+    row = {
+        "security_code":"000001.SZ", "trade_date":date(2026,12,14),
+        "open":10,"high":11,"low":9,"close":10.5,"volume":100,"turnover":1000,
+    }
+    report = reconcile_stock_daily_sources({"tqcenter":[dict(row, source="tqcenter")]})
+    assert report[0]["comparison_status"] == "single_source"
+
+
+def test_daily_bars_source_reconciliation_rejects_duplicate_and_source_mismatch():
+    from datetime import date
+    from ashare_data.market_data_reconciliation import reconcile_stock_daily_sources
+
+    row = {
+        "security_code":"600000.SH", "trade_date":date(2026,12,14),
+        "open":10,"high":11,"low":9,"close":10.5,"volume":100,"turnover":1000,
+    }
+    with pytest.raises(ValueError, match="duplicate"):
+        reconcile_stock_daily_sources({"baostock":[dict(row),dict(row)]})
+    with pytest.raises(ValueError, match="does not match"):
+        reconcile_stock_daily_sources({"baostock":[dict(row, source="akshare")]})
+
+
+def test_daily_bars_source_reconciliation_rejects_non_finite_values():
+    from datetime import date
+    from ashare_data.market_data_reconciliation import reconcile_stock_daily_sources
+
+    row = {
+        "security_code":"600000.SH", "trade_date":date(2026,12,14),
+        "open":10,"high":11,"low":9,"close":10.5,"volume":100,"turnover":float("nan"),
+    }
+    with pytest.raises(ValueError, match="finite"):
+        reconcile_stock_daily_sources({"baostock":[row]})
