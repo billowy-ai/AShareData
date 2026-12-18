@@ -331,7 +331,8 @@ def compare_corporate_action_sources(
 
 
 def prepare_corporate_actions_raw_rows(
-    source: str, records: list[Mapping[str, Any]], *, collected_at: datetime
+    source: str, records: list[Mapping[str, Any]], *, collected_at: datetime,
+    batch_id: str | None = None,
 ) -> list[dict[str, Any]]:
     """Wrap provider-native rows in a stable RAW envelope for Parquet storage."""
     if collected_at.tzinfo is None or collected_at.utcoffset() is None:
@@ -348,7 +349,8 @@ def prepare_corporate_actions_raw_rows(
         # Preserve repeated observations across collection runs, even when the
         # provider returns an unchanged source row.
         raw_id = f"{source}:" + _fingerprint({
-            "record": record, "collected_at": collected_at.astimezone(timezone.utc).isoformat()
+            "record": record, "collected_at": collected_at.astimezone(timezone.utc).isoformat(),
+            "batch_id": batch_id,
         })
         output.append({
             "raw_record_id": raw_id,
@@ -393,6 +395,23 @@ def normalize_corporate_action_source_rows(
 
 
 
+def _existing_normalized_action_ids(catalog: Any, data_root: Path) -> set[str]:
+    """Read existing normalized action IDs so repeated source pulls are idempotent."""
+    import pyarrow.parquet as pq
+
+    existing: set[str] = set()
+    for manifest in catalog.list_manifests("corporate_actions"):
+        for file_record in catalog.list_files(manifest["manifest_id"]):
+            path = data_root / file_record["file_path"]
+            if not path.is_file():
+                raise FileNotFoundError(
+                    f"catalogued corporate-action Parquet file is missing: {path}"
+                )
+            table = pq.read_table(path, columns=["action_id"])
+            existing.update(value for value in table.column("action_id").to_pylist() if value)
+    return existing
+
+
 def publish_corporate_action_batch(
     source: str,
     records: list[Mapping[str, Any]],
@@ -430,7 +449,7 @@ def publish_corporate_action_batch(
     validator = QualityValidator(registry, quality_rules_path)
     raw_run_id = f"{run_id}-raw"
     raw_rows = prepare_corporate_actions_raw_rows(
-        source, records, collected_at=collected_at
+        source, records, collected_at=collected_at, batch_id=run_id
     )
     raw_table, raw_report = build_dataset_table(
         raw_rows, dataset_name="corporate_actions_raw",
@@ -452,14 +471,24 @@ def publish_corporate_action_batch(
         source, records, collected_at=collected_at,
         start_date=start_date, end_date=end_date,
     )
+    mapped_row_count = len(normalized_rows)
+    existing_action_ids = _existing_normalized_action_ids(catalog, root)
+    normalized_rows = [
+        row for row in normalized_rows
+        if row["action_id"] not in existing_action_ids
+    ]
+    duplicates_skipped = mapped_row_count - len(normalized_rows)
     if not normalized_rows:
         return {
-            "status": ("raw_only_unmapped_tqcenter_types" if source == "tqcenter"
+            "status": ("raw_published_no_new_normalized_rows" if duplicates_skipped
+                       else "raw_only_unmapped_tqcenter_types" if source == "tqcenter"
                        else "raw_published_no_normalized_rows"),
             "raw_manifest": raw_manifest,
             "raw_manifest_path": raw_manifest_path,
             "normalized_manifest": None,
             "normalized_manifest_path": None,
+            "duplicates_skipped": duplicates_skipped,
+            "unmapped_raw_row_count": len(records) - mapped_row_count,
         }
 
     normalized_run_id = f"{run_id}-normalized"
@@ -485,7 +514,9 @@ def publish_corporate_action_batch(
             ),
             "mapping_version": CORPORATE_ACTION_MAPPING_VERSION,
             "raw_row_count": len(records),
+            "mapped_source_row_count": mapped_row_count,
             "normalized_row_count": len(normalized_rows),
+            "duplicates_skipped": duplicates_skipped,
         },
     )
     return {
@@ -497,5 +528,6 @@ def publish_corporate_action_batch(
         "raw_manifest_path": raw_manifest_path,
         "normalized_manifest": normalized_manifest,
         "normalized_manifest_path": normalized_manifest_path,
-        "unmapped_raw_row_count": len(records) - len(normalized_rows),
+        "unmapped_raw_row_count": len(records) - mapped_row_count,
+        "duplicates_skipped": duplicates_skipped,
     }
