@@ -223,3 +223,6 @@ TQCenter `get_divid_factors` 的 Type=1 行按接口字段说明映射：`Bonus`
 
 
 公司行为采集的幂等约定：RAW 的 raw_record_id 包含采集批次标识，同一来源记录在不同批次重复观察时保留为不同 RAW 观察；NORMALIZED 的 action_id 由业务标识和 revision_id/source_record_id 确定，同一修订再次采集时跨已有 Parquet Manifest 检查并跳过，源记录发生变化时以新 action_id 追加修订。RAW 保留历史采集轨迹，NORMALIZED 不重复堆叠同一修订。
+
+
+本地统一采集入口为 `collect_and_publish_corporate_actions()`：AKShare 按证券发现历史分红；BaoStock 按 start/end 年份逐年查询；TQCenter 使用 Windows 客户端注入的 `get_divid_factors`，按显式日期区间查询。该入口不设置 CI 样本级证券数/行数限制，调用方按证券批次控制本地采集规模；采集完成后统一调用 RAW → NORMALIZED → Parquet/Manifest/Catalog 发布。
