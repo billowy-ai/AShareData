@@ -185,3 +185,15 @@ Still open: provider adapters, history coverage audits, source evidence, and pub
 Added `src/ashare_data/dataset_pipeline.py` to remove the security-master-only publication bottleneck. It builds Arrow tables from normalized records using the registered schema, applies the common quality validator, enforces a configurable row cap, publishes immutable Parquet and quality evidence, creates a manifest, and registers it in DuckDB. It never collects data itself. Existing security-master publication remains backward-compatible; new domains should use the generic pipeline.
 
 Added integration tests that publish a small trade-calendar sample into temporary storage and verify the manifest/catalog registration, plus row-cap and report-scope rejection.
+
+
+## Latest verified CI (2026-12-18)
+
+- Commit: `c8431b8ef346339dd12590360bbb869e5a63f098`
+- Focused core data normalization workflow: [Run #26](https://github.com/billowy-ai/AShareData/actions/runs/50203829305)
+- Result: **48 passed**.
+- Covered security master/pipeline, lifecycle and name/code history, calendar and suspension events, raw daily-bar normalization, corporate-action adjustment factors, ST/risk events, financial PIT, index/industry membership, shareholder events, and generic dataset publication.
+- Schema/layout and data-quality workflows passed for the corresponding schema updates.
+- Live BaoStock one-symbol security-master integration run: [Run #19](https://github.com/billowy-ai/AShareData/actions/runs/50203497647) passed; exactly one symbol and temporary output only.
+
+This verifies the implemented normalization contracts and the tested publication path. It does **not** validate every provider endpoint or prove complete historical coverage. Provider-specific live adapters and bounded sample reconciliation remain open per data domain.
