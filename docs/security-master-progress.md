@@ -381,3 +381,10 @@ Status distinction: adapter implementation and mocked tests are present. Real li
 - 该入口不设置 CI 样本级证券数或行数限制；本地由调用方分批传入 security_codes，CI 仍只使用小样本测试。
 - Run [50235952232](https://github.com/billowy-ai/AShareData/actions/runs/50235952232) 通过：**76 passed in 4.46s**，验证三类 collector 的调度、BaoStock 年度 fan-out、TQCenter 注入以及统一发布调用。
 - 随后修正完整历史/年度接口的日期窗口语义：AKShare RAW 保留接口返回的完整历史；BaoStock RAW 保留所查询年度数据；NORMALIZED 仅纳入调用方指定 start_date/end_date 内的有效 ex_date，缺失 ex_date 的预案仍保留。该改动的专项 CI Run [50236105827](https://github.com/billowy-ai/AShareData/actions/runs/50236105827) 已创建，当前仍处于 pending，尚未计入通过测试数。
+
+
+### 公司行为单一事实库原则（2026-12-18）
+
+用户确认的目标是多源采集、单一事实库：RAW 保存来源观测以便追溯；NORMALIZED 只保存去重、补全、校验后的 canonical business facts；来源标识和原始记录 ID 作为 lineage，不构成多份业务记录。行情可指定单一主来源，公司行为可多源互补和校验。跨源冲突必须隔离，不能静默覆盖或相加。
+
+代码现状审查发现：旧的 source-specific publisher 会按来源分别发布 NORMALIZED，且 action_id 带来源指纹，无法保证跨来源同一事件唯一。已开始补充 reconcile_corporate_action_facts()、来源 lineage 字段和冲突隔离测试；这只是归并算法基础，尚未完成从多源 RAW 全量重建/更新唯一 NORMALIZED 集的发布闭环。在闭环和 CI 验证完成前，不应宣称公司行为已满足单一事实入库。
