@@ -17,6 +17,7 @@ from ashare_data.corporate_actions_mapping import (
     map_akshare_cninfo_dividend_rows,
     map_baostock_dividend_row,
     map_baostock_dividend_rows,
+    map_tqcenter_dividend_row,
 )
 
 NOW = datetime(2026, 12, 18, tzinfo=timezone.utc)
@@ -194,19 +195,40 @@ def test_akshare_raw_to_normalized_arrow_dataset_pipeline(tmp_path):
         assert len(catalog.list_manifests("corporate_actions")) == 1
 
 
-def test_tqcenter_is_retained_raw_but_not_falsely_mapped_as_action():
-    raw = prepare_corporate_actions_raw_rows("tqcenter", [{
+def test_tqcenter_type_one_maps_documented_per_ten_fields_and_keeps_raw():
+    provider_row = {
         "security_code": "600000.SH",
         "ex_date": "2025-06-10",
-        "source_payload": {"Date": "2025-06-10", "Type": 1, "Bonus": 5.0},
-    }], collected_at=NOW)
+        "source_payload": {
+            "Date": "2025-06-10", "Type": 1, "Bonus": 6.0,
+            "AllotPrice": 5.5, "ShareBonus": 4.0, "Allotment": 2.0,
+        },
+    }
+    raw = prepare_corporate_actions_raw_rows("tqcenter", [provider_row], collected_at=NOW)
     assert raw[0]["source"] == "tqcenter"
-    assert '"Bonus":5.0' in raw[0]["source_payload_json"]
-    with pytest.raises(NotImplementedError, match="not yet verified"):
-        normalize_corporate_action_source_rows(
-            "tqcenter", [{"security_code": "600000.SH", "source_payload": {"Date": "2025-06-10"}}],
-            collected_at=NOW, start_date=date(2025, 1, 1), end_date=date(2025, 12, 31),
-        )
+    assert '"Bonus":6.0' in raw[0]["source_payload_json"]
+
+    mapped = map_tqcenter_dividend_row("600000.SH", provider_row["source_payload"])
+    assert mapped["cash_dividend_per_share"] == Decimal("0.6")
+    assert mapped["share_bonus_ratio"] == Decimal("0.4")
+    assert mapped["rights_issue_ratio"] == Decimal("0.2")
+    assert mapped["rights_issue_price"] == Decimal("5.5")
+    normalized = normalize_corporate_action_source_rows(
+        "tqcenter", [provider_row], collected_at=NOW,
+        start_date=date(2025, 1, 1), end_date=date(2025, 12, 31),
+    )
+    assert normalized[0]["share_bonus_ratio"] == Decimal("0.4")
+
+
+def test_tqcenter_expansion_and_restatement_types_remain_raw_only():
+    rows = [
+        {"security_code": "600000.SH", "source_payload": {"Date": "2025-06-10", "Type": 11, "Bonus": 0}},
+        {"security_code": "600000.SH", "source_payload": {"Date": "2025-06-11", "Type": 15, "Bonus": 0}},
+    ]
+    assert normalize_corporate_action_source_rows(
+        "tqcenter", rows, collected_at=NOW,
+        start_date=date(2025, 1, 1), end_date=date(2025, 12, 31),
+    ) == []
 
 
 
@@ -255,7 +277,7 @@ def test_batch_publisher_keeps_unverified_tqcenter_in_raw_only(tmp_path):
             "tqcenter",
             [{
                 "security_code": "600000.SH",
-                "source_payload": {"Date": "2025-06-10", "Type": 1, "Bonus": 5.0},
+                "source_payload": {"Date": "2025-06-10", "Type": 11, "Bonus": 5.0},
             }],
             collected_at=NOW, start_date=date(2025, 1, 1),
             end_date=date(2025, 12, 31), run_id="tq-ca-batch",
@@ -265,7 +287,7 @@ def test_batch_publisher_keeps_unverified_tqcenter_in_raw_only(tmp_path):
             quality_rules_path=str(root / "configs/quality/rules.yaml"),
             code_version="test",
         )
-        assert result["status"] == "raw_only_unverified_source_semantics"
+        assert result["status"] == "raw_only_unmapped_tqcenter_types"
         assert result["raw_manifest"].layer == "RAW"
         assert result["normalized_manifest"] is None
         assert result["raw_manifest_path"].exists()
