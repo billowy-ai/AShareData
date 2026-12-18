@@ -23,6 +23,10 @@ INDEX_DAILY_TARGETS = {
     "RT-032": ("baostock", "query_history_k_data_plus"),
     "RT-033": ("akshare", "index_zh_hist_em"),
 }
+INDEX_CONSTITUENT_TARGETS = {
+    "RT-038": ("baostock", "historical_index_constituents"),
+    "RT-039": ("akshare", "index_stock_cons_weight_csindex"),
+}
 
 
 def _json_default(value: Any) -> str:
@@ -57,6 +61,7 @@ def run_bounded_real_data_smoke(
     output_dir: str | Path,
     security_code: str | None = None,
     index_code: str | None = None,
+    snapshot_date: date | None = None,
     max_rows: int = 100,
     fetch_calendar: Callable[[date, date], list[dict[str, Any]]] | None = None,
     fetch_daily_bars: Callable[[str, date, date], list[dict[str, Any]]] | None = None,
@@ -86,6 +91,13 @@ def run_bounded_real_data_smoke(
         kind = "index_daily"
         if not isinstance(index_code, str) or not index_code.strip():
             raise ValueError(f"{test_id} requires exactly one --index-code")
+    elif test_id in INDEX_CONSTITUENT_TARGETS:
+        provider, api = INDEX_CONSTITUENT_TARGETS[test_id]
+        kind = "index_constituents"
+        if not isinstance(index_code, str) or not index_code.strip():
+            raise ValueError(f"{test_id} requires exactly one --index-code")
+        if type(snapshot_date) is not date or start_date != snapshot_date or end_date != snapshot_date:
+            raise ValueError(f"{test_id} requires start_date=end_date=snapshot_date")
     else:
         raise ValueError(f"{test_id} is not enabled for the initial bounded smoke runner")
 
@@ -115,10 +127,15 @@ def run_bounded_real_data_smoke(
         scope = {"securities": [security_code.strip().upper()],
                  "date_from": start_date.isoformat(), "date_to": end_date.isoformat(),
                  "max_rows": max_rows, "max_requests": 1, "adjustment": "none"}
-    else:
+    elif kind == "index_daily":
         scope = {"indices": [index_code.strip().upper()],
                  "date_from": start_date.isoformat(), "date_to": end_date.isoformat(),
                  "max_rows": max_rows, "max_requests": 1, "adjustment": "none"}
+    else:
+        scope = {"indices": [index_code.strip().upper()],
+                 "snapshot_date": snapshot_date.isoformat(),
+                 "max_rows": max_rows, "max_requests": 1,
+                 "temporal_semantics": "snapshot_only"}
 
     try:
         if kind == "calendar":
@@ -209,6 +226,46 @@ def run_bounded_real_data_smoke(
                 registry_path=root / "configs/schemas/registry.yaml", validator=validator,
                 run_id=run_id, max_rows=max_rows,
                 expected_start_date=start_date, expected_end_date=end_date,
+            )
+            quality = {"quality_passed": bool(report.passed), "row_count": table.num_rows,
+                       "quality_findings": report.to_dict() if hasattr(report, "to_dict") else str(report)}
+        else:
+            if fetch_index_constituents is None:
+                if provider == "baostock":
+                    from .collection.index_constituents import fetch_baostock_index_constituents
+                    fetch_index_constituents = fetch_baostock_index_constituents
+                else:
+                    from .collection.index_constituents import fetch_akshare_current_index_constituents
+                    fetch_index_constituents = fetch_akshare_current_index_constituents
+            raw_rows = fetch_index_constituents(index_code, snapshot_date)
+            if not raw_rows:
+                raise RuntimeError(f"{provider} returned no constituent rows for {index_code}")
+            if len(raw_rows) > max_rows:
+                raise ValueError(f"constituent response exceeds max_rows={max_rows}")
+            from .collection.index_constituents import normalize_index_constituent_snapshot
+            from .dataset_pipeline import build_dataset_table
+            from .quality.validator import QualityValidator
+
+            if provider == "baostock":
+                normalized_rows = normalize_index_constituent_snapshot(
+                    raw_rows, index_code=index_code, snapshot_date=snapshot_date,
+                    source=provider, columns={"security_code": "code", "security_name": "code_name"},
+                    source_update_date_field="updateDate",
+                )
+            else:
+                normalized_rows = normalize_index_constituent_snapshot(
+                    raw_rows, index_code=index_code, snapshot_date=snapshot_date,
+                    source=provider,
+                    columns={"security_code": "成分券代码", "security_name": "成分券名称",
+                             "weight": "权重"},
+                )
+            validator = QualityValidator(
+                root / "configs/schemas/registry.yaml", root / "configs/quality/rules.yaml"
+            )
+            table, report = build_dataset_table(
+                normalized_rows, dataset_name="index_constituent_snapshots",
+                registry_path=root / "configs/schemas/registry.yaml", validator=validator,
+                run_id=run_id, max_rows=max_rows,
             )
             quality = {"quality_passed": bool(report.passed), "row_count": table.num_rows,
                        "quality_findings": report.to_dict() if hasattr(report, "to_dict") else str(report)}
