@@ -69,7 +69,8 @@ python scripts/reconcile_daily_bars.py \
 - `8998547`：修复 reconciliation CLI 测试导入与 JSON 输出；Run [50297730856](https://github.com/billowy-ai/AShareData/actions/runs/50297730856) A1.7 成功，Run [50297730879](https://github.com/billowy-ai/AShareData/actions/runs/50297730879) Security Master 成功。
 - `d3d0bbb`：三源标准化与 RAW→Parquet→DERIVED lineage E2E；A1.7 Run [50298783223](https://github.com/billowy-ai/AShareData/actions/runs/50298783223) 成功，Security Master Run [50298783236](https://github.com/billowy-ai/AShareData/actions/runs/50298783236) 成功。
 - `be9d73e`：新增日线与公司行为复权因子联动、跨源前收盘价冲突保护和有界真实 smoke。Corporate Actions Run [50299131671](https://github.com/billowy-ai/AShareData/actions/runs/50299131671) 通过（97 项测试）；首次 A1.7 Run [50299131481](https://github.com/billowy-ai/AShareData/actions/runs/50299131481) 因 AKShare Push2 限流失败，BaoStock smoke 已成功 8 行。
-- `54a8594`：自动 A1.7 workflow 改为只执行 BaoStock 日线真实 smoke；AKShare 改走手动 smoke，限流时显式 deferred 且不重试。A1.7 Run [50299467967](https://github.com/billowy-ai/AShareData/actions/runs/50299467967) 成功（64 项测试，BaoStock 日线 8 行）；Security Master Run [50299467950](https://github.com/billowy-ai/AShareData/actions/runs/50299467950) 成功（107 项测试）。
+- `54a8594`：自动 A1.7 workflow 改为只执行 BaoStock 日线真实 smoke；AKShare 改走手动 smoke，限流时显式 deferred 且不重试。A1.7 Run [50299467967](https://github.com/billowy-ai/AShareData/actions/runs/50299467967) 成功（64 项测试，BaoStock 日线 8 行，窗口 2026-12-09 至 2026-12-18）；Security Master Run [50299467950](https://github.com/billowy-ai/AShareData/actions/runs/50299467950) 成功（107 项测试）。
+- `365a999`：Security Master workflow 去掉日历、日线、公司行为和 dataset pipeline 的重复测试，仅运行自身负责的模块；Run [50299741160](https://github.com/billowy-ai/AShareData/actions/runs/50299741160) 成功（33 项测试）。
 - 当前开发分支：`future`。不自动合并 `main`。
 
 
