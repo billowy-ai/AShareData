@@ -10,7 +10,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
-TEST_ID = re.compile(r"^RT-(\\d{3})$")
+TEST_ID = re.compile(r"^RT-(\d{3})$")
 STATUS_PREFIXES = {
     "已通过": "passed",
     "部分通过": "partial",
