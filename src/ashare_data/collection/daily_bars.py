@@ -1,0 +1,121 @@
+"""Bounded, single-security daily-bar adapters.
+
+Network clients are imported lazily. Collectors require one explicit security and
+an inclusive date range of at most ten calendar days. Returned rows are normalized
+to the stock_daily schema; no market-wide endpoint is used.
+"""
+from __future__ import annotations
+from collections.abc import Callable, Mapping
+from datetime import date, datetime, timezone
+from typing import Any
+from ..market_data import normalize_stock_daily
+from ..security_master import security_code
+from .protocol import BaseCollector
+
+def _validated_scope(code: str, start_date: date, end_date: date) -> str:
+    if not isinstance(start_date, date) or not isinstance(end_date, date):
+        raise TypeError("start_date and end_date must be datetime.date values")
+    if start_date > end_date:
+        raise ValueError("start_date cannot be later than end_date")
+    if (end_date - start_date).days > 9:
+        raise ValueError("daily-bar live sample is limited to 10 calendar days")
+    if not isinstance(code, str) or "." not in code:
+        raise ValueError("exactly one security code with exchange suffix is required")
+    base, exchange = code.strip().upper().rsplit(".", 1)
+    return security_code(base, exchange)
+
+class DailyBarsCollector(BaseCollector):
+    """Adapt one provider's one-symbol response into normalized stock_daily rows."""
+    dataset_name = "stock_daily"
+    def __init__(self, source_id: str, fetch_one: Callable[[str, date, date], list[Mapping[str, Any]]],
+                 *, columns: Mapping[str, str], volume_unit: str, turnover_unit: str) -> None:
+        if source_id not in {"baostock", "akshare", "tqcenter"}:
+            raise ValueError("unsupported daily-bars source")
+        self.source_id, self.fetch_one = source_id, fetch_one
+        self.columns = dict(columns)
+        self.volume_unit, self.turnover_unit = volume_unit, turnover_unit
+
+    def collect(self, request):
+        if request.source_id != self.source_id or request.dataset_name != self.dataset_name:
+            raise ValueError("request does not match daily-bars collector")
+        if len(request.security_codes) != 1:
+            raise ValueError("daily-bars collector requires exactly one security")
+        if request.start_date is None or request.end_date is None:
+            raise ValueError("daily-bars collector requires start_date and end_date")
+        code = _validated_scope(request.security_codes[0], request.start_date, request.end_date)
+        raw = self.fetch_one(code, request.start_date, request.end_date)
+        rows = normalize_stock_daily(raw, security=code, source=self.source_id,
+            collected_at=datetime.now(timezone.utc), start_date=request.start_date,
+            end_date=request.end_date, columns=self.columns, volume_unit=self.volume_unit,
+            turnover_unit=self.turnover_unit, adjustment="none", max_rows=10)
+        if not rows:
+            raise ValueError(f"{self.source_id} returned no daily bars for {code}")
+        return rows
+
+def fetch_baostock_daily_bars(code: str, start_date: date, end_date: date):
+    """Fetch one BaoStock security; adjustflag=3 explicitly requests unadjusted bars."""
+    canonical = _validated_scope(code, start_date, end_date)
+    base, exchange = canonical.rsplit(".", 1)
+    try:
+        import baostock as bs
+    except ImportError as exc:
+        raise RuntimeError("BaoStock is required for live daily-bars collection") from exc
+    login = bs.login()
+    if login.error_code != "0":
+        raise RuntimeError(f"BaoStock login failed: {login.error_code} {login.error_msg}")
+    try:
+        result = bs.query_history_k_data_plus(f"{exchange.lower()}.{base}",
+            "date,code,open,high,low,close,volume,amount",
+            start_date=start_date.isoformat(), end_date=end_date.isoformat(),
+            frequency="d", adjustflag="3")
+        if result.error_code != "0":
+            raise RuntimeError(f"BaoStock daily-bars query failed: {result.error_code} {result.error_msg}")
+        rows = []
+        while result.next():
+            rows.append(dict(zip(result.fields, result.get_row_data())))
+            if len(rows) > 10:
+                raise ValueError("BaoStock returned more than 10 daily bars")
+        for row in rows:
+            if str(row.get("code", "")).lower() != f"{exchange.lower()}.{base}":
+                raise ValueError("BaoStock returned a different security")
+        return rows
+    finally:
+        bs.logout()
+
+def fetch_akshare_daily_bars(code: str, start_date: date, end_date: date):
+    """Fetch one AKShare Eastmoney daily-history response, explicitly unadjusted."""
+    canonical = _validated_scope(code, start_date, end_date)
+    base, _ = canonical.rsplit(".", 1)
+    try:
+        import akshare as ak
+    except ImportError as exc:
+        raise RuntimeError("AKShare is required for live daily-bars collection") from exc
+    try:
+        frame = ak.stock_zh_a_hist_em(symbol=base, period="daily",
+            start_date=start_date.strftime("%Y%m%d"), end_date=end_date.strftime("%Y%m%d"), adjust="")
+    except Exception as exc:
+        raise RuntimeError(f"AKShare daily-bars request failed for {canonical}: {type(exc).__name__}: {exc}") from exc
+    if frame is None or getattr(frame, "empty", False):
+        raise ValueError(f"AKShare returned no daily bars for {canonical}")
+    if len(frame.index) > 10:
+        raise ValueError("AKShare returned more than 10 daily bars")
+    return frame.to_dict(orient="records")
+
+def baostock_collector() -> DailyBarsCollector:
+    return DailyBarsCollector("baostock", fetch_baostock_daily_bars,
+        columns={"trade_date":"date","open":"open","high":"high","low":"low",
+                 "close":"close","volume":"volume","turnover":"amount"},
+        volume_unit="share", turnover_unit="CNY")
+
+def akshare_collector() -> DailyBarsCollector:
+    return DailyBarsCollector("akshare", fetch_akshare_daily_bars,
+        columns={"trade_date":"日期","open":"开盘","high":"最高","low":"最低",
+                 "close":"收盘","volume":"成交量","turnover":"成交额"},
+        volume_unit="lot", turnover_unit="CNY")
+
+def tqcenter_collector(fetch_one: Callable[[str, date, date], list[Mapping[str, Any]]],
+                       *, columns: Mapping[str, str], volume_unit: str,
+                       turnover_unit: str) -> DailyBarsCollector:
+    """Build an injected TQCenter adapter; CI never launches/connects the Windows app."""
+    return DailyBarsCollector("tqcenter", fetch_one, columns=columns,
+                              volume_unit=volume_unit, turnover_unit=turnover_unit)

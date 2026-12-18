@@ -1,0 +1,57 @@
+name: One-symbol bounded daily-bars integration test
+
+on:
+  workflow_dispatch:
+    inputs:
+      source:
+        description: Daily-bars provider
+        required: true
+        default: baostock
+        type: choice
+        options:
+          - baostock
+          - akshare
+      security_code:
+        description: Exactly one A-share code
+        required: true
+        default: 600000.SH
+        type: string
+      start_date:
+        description: Inclusive start date (YYYY-MM-DD; max 10 calendar days)
+        required: true
+        default: 2026-12-10
+        type: string
+      end_date:
+        description: Inclusive end date (YYYY-MM-DD; max 10 calendar days)
+        required: true
+        default: 2026-12-18
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: daily-bars-one-symbol-${{ inputs.source }}-${{ inputs.security_code }}-${{ inputs.start_date }}-${{ inputs.end_date }}
+  cancel-in-progress: false
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - name: Install runtime dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Fetch one security over a bounded date range
+        env:
+          PYTHONPATH: src
+          DATA_SOURCE: ${{ inputs.source }}
+          SECURITY_CODE: ${{ inputs.security_code }}
+          START_DATE: ${{ inputs.start_date }}
+          END_DATE: ${{ inputs.end_date }}
+        run: python scripts/smoke_daily_bars.py --source "$DATA_SOURCE" --security-code "$SECURITY_CODE" --start-date "$START_DATE" --end-date "$END_DATE"

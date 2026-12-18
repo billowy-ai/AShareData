@@ -1,80 +1,27 @@
-# GitHub CI Data-Source Integration Policy
+# 数据源接入与 GitHub 测试边界
 
-Last updated: 2026-12-18
+## 统一原则
 
-## Purpose and boundary
+所有数据源、所有数据域遵循同一边界：GitHub 仓库用于实现适配器、标准化、质量规则、存储发布逻辑和自动化测试；GitHub Actions 只允许受限的接口接入验证，不承担全市场或全历史数据采集。完整数据下载由用户在本地环境执行。
 
-This repository develops and verifies A-share data-source adapters and prepares
-the software for users to run full historical and market-wide collection locally.
-GitHub Actions is a code-validation and bounded integration-test environment;
-it is not a production data-collection environment.
+## GitHub Actions 允许范围
 
-This policy applies to **every current and future data source and every data
-domain**, including but not limited to TQCenter, AKShare, BaoStock, efinance,
-exchange disclosures, financial statements, corporate actions, index/industry
-constituents, events, and market bars.
+- 单只证券，或明确限定的小样本实体集合。
+- 历史行情/事件必须显式传入开始、结束日期，live smoke 最多 10 个自然日。
+- 每次请求必须验证返回证券代码与请求一致，校验日期边界、重复数据、单位、复权方式和最大行数。
+- 输出写入 runner 临时目录；不提交数据、不上传全量数据 artifact。
+- 普通单元测试和 schema/quality 测试使用 mock，不访问外部数据源。
+- live smoke 仅验证该接口和该样本，不代表数据源完整覆盖或长期可用。
 
-## Allowed in GitHub Actions
+## 本地全量采集
 
-- Offline unit tests using fixtures and mocked provider responses.
-- Small live integration tests to verify connectivity, authentication if any,
-  endpoint availability, response shape, field mapping, code/date identity,
-  units, null handling, normalization, and error handling.
-- A single explicitly selected security by default. A test may use a few
-  explicitly enumerated securities only when the endpoint requires comparison.
-- A short, explicitly bounded date interval when validating a time-series
-  endpoint. The interval and expected maximum response size must be stated in
-  the workflow/script.
-- Temporary test outputs needed to validate serialization, quality checks,
-  manifests, hashes, and DuckDB catalog registration.
+- 本地运行时才允许按用户配置的证券范围和历史区间采集。
+- 本地采集应保留 RAW 响应、NORMALIZED Parquet、manifest、质量报告和 DuckDB catalog。
+- 全量任务必须有断点续传、限速、重试、失败隔离和覆盖率审计；不得把 GitHub Actions 当作长期采集服务器。
 
-## Prohibited in GitHub Actions
+## 数据源特殊约束
 
-- Full-market or all-symbol downloads.
-- Unbounded or full-history requests.
-- Iterating the complete security universe, all sectors, all indexes, or all
-  financial-report periods.
-- Bulk crawling, scheduled production collection, retries that expand the
-  requested universe, or silently widening a date range after empty results.
-- Committing downloaded market data, or retaining it as a normal workflow
-  artifact/cache.
-- Treating a successful sample request as proof that an entire provider/domain
-  is complete or production-ready.
-
-## Required controls for every live test
-
-1. The test must be explicitly scoped: source, endpoint/domain, symbol count,
-   and date range (if applicable) are visible in workflow inputs or code.
-2. The default is one symbol and a small bounded request. Any exception must
-   be justified and capped in code, not left to an unconstrained user input.
-3. Validate returned symbols and dates against the requested scope; fail if
-   the provider returns unexpected rows.
-4. Apply request timeouts and bounded retries. Never retry by switching to an
-   all-market endpoint or expanding the requested scope.
-5. Write outputs only to a temporary runner directory; do not commit or upload
-   collected datasets as workflow artifacts.
-6. Keep ordinary CI deterministic and offline with mocked data. Live tests are
-   separate integration checks and must not replace unit coverage.
-7. Record exactly what was tested and what remains unverified in the relevant
-   progress document. A sample for one endpoint does not validate other
-   endpoints from the same provider.
-
-## Local collection
-
-Full-market, full-history, incremental, and scheduled collection belongs in
-the user's own local environment after the adapter, schemas, storage layout,
-resume/checkpoint behavior, rate limiting, and data-quality controls are ready.
-The repository should provide the code, configuration, documentation, and
-tests to support that local execution; GitHub Actions must not perform that
-collection on the user's behalf.
-
-## Review checklist for new adapters/workflows
-
-- [ ] No all-market endpoint is called by CI.
-- [ ] No unbounded symbol/date loop is reachable in CI.
-- [ ] One-symbol or otherwise explicitly capped request is enforced in code.
-- [ ] Returned data is checked against requested symbols/date bounds.
-- [ ] Timeouts and retry limits are configured.
-- [ ] Test output is temporary and not committed or retained as a dataset.
-- [ ] Mocked offline tests cover mapping and failure cases.
-- [ ] Live-test evidence is documented without overstating domain coverage.
+- TQCenter 是 Windows 桌面程序：仓库只实现可注入的接口映射层与 mock 测试；GitHub Actions 不启动或连接 TQCenter。
+- BaoStock、AKShare 等 Python 库可在 Actions 中运行单标的、短日期范围 smoke。
+- 数据源接口、字段单位和复权参数必须显式声明；不允许通过猜测自动推断单位。
+- AKShare 与 efinance 可能共享 Eastmoney 上游，不视为独立数据源交叉验证。

@@ -197,3 +197,16 @@ Added integration tests that publish a small trade-calendar sample into temporar
 - Live BaoStock one-symbol security-master integration run: [Run #19](https://github.com/billowy-ai/AShareData/actions/runs/50203497647) passed; exactly one symbol and temporary output only.
 
 This verifies the implemented normalization contracts and the tested publication path. It does **not** validate every provider endpoint or prove complete historical coverage. Provider-specific live adapters and bounded sample reconciliation remain open per data domain.
+
+
+## Bounded daily-bars adapter milestone (2026-12-18)
+
+- Added BaoStock daily-history adapter using its code-filtered history API, explicit daily frequency and unadjusted flag (adjustflag=3).
+- Added AKShare daily-history adapter using the per-symbol Eastmoney history endpoint with adjust="".
+- Both adapters require exactly one explicit security, an inclusive date range no wider than 10 calendar days, and reject empty, oversized, mismatched, duplicate, or out-of-range responses through the shared normalizer.
+- AKShare volume is mapped from lots to shares; BaoStock volume is mapped as shares. Turnover unit is explicit in each adapter configuration.
+- Added an injected TQCenter daily-bars adapter contract. No Windows application or TQCenter connection is used in GitHub Actions.
+- Added a one-symbol live smoke script that validates stock_daily, publishes a temporary Parquet file, quality report, manifest and DuckDB catalog entry. The workflow is manual-dispatch only; it does not run on every push.
+- Added mocked unit coverage for unit conversion, request scope, single-security enforcement and date-boundary rejection.
+
+Status distinction: adapter implementation and mocked tests are present. Real live daily-bars validation has not yet been run; BaoStock security-master live success does not imply daily-history validation. Full historical collection remains a local task.

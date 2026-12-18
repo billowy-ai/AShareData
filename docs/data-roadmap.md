@@ -670,3 +670,15 @@ Still open: provider adapters, history coverage audits, source evidence, and pub
 Added `src/ashare_data/dataset_pipeline.py` to remove the security-master-only publication bottleneck. It builds Arrow tables from normalized records using the registered schema, applies the common quality validator, enforces a configurable row cap, publishes immutable Parquet and quality evidence, creates a manifest, and registers it in DuckDB. It never collects data itself. Existing security-master publication remains backward-compatible; new domains should use the generic pipeline.
 
 Added integration tests that publish a small trade-calendar sample into temporary storage and verify the manifest/catalog registration, plus row-cap and report-scope rejection.
+
+
+## 有界日线接入阶段（2026-12-18）
+
+- 新增 BaoStock 单标的历史日线接口，明确使用日频和不复权参数 adjustflag=3。
+- 新增 AKShare 单标的历史日线接口，明确使用 adjust=""，日期范围显式传入。
+- 两个适配器都强制单只证券、最多 10 个自然日，统一检查代码、日期、重复记录、OHLC 和行数上限。
+- AKShare 成交量按手转换为股；BaoStock 成交量按股处理；成交额单位在适配器中显式声明。
+- 增加注入式 TQCenter 日线适配器契约，GitHub Actions 不连接 Windows TQCenter。
+- 新增临时目录端到端 smoke 脚本，将标准化日线发布为 Parquet，并注册质量报告、manifest 和 DuckDB catalog。
+- 新增手动触发的日线 live smoke workflow，不随普通 push 自动运行。
+- 当前代码实现和 mock 单元测试已加入；真实日线接口尚未验证。BaoStock 证券主数据 live 成功不代表其日线接口已验证。全历史采集仍由本地执行。
