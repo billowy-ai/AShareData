@@ -144,3 +144,45 @@ def test_akshare_detail_collector_fans_out_multiple_securities(monkeypatch):
     rows = collector.collect(request)
     assert [item[0] for item in calls] == ["600000.SH", "000001.SZ"]
     assert len(rows) == 2
+
+
+
+def test_cninfo_live_row_audit_checks_dates_ratios_and_duplicates():
+    from scripts.smoke_corporate_actions import audit_cninfo_dividend_rows
+
+    rows = [
+        {"source_payload": {
+            "实施方案公告日期": "2025-06-01",
+            "报告时间": "2024-12-31",
+            "股权登记日": "2025-06-09",
+            "除权日": "2025-06-10",
+            "派息日": "2025-06-10",
+            "股份到账日": "2025-06-10",
+            "派息比例": "0.5",
+            "送股比例": "0",
+            "转增比例": "0",
+        }},
+        {"source_payload": {
+            "实施方案公告日期": "2024-06-01",
+            "除权日": "2024-06-10",
+            "派息比例": "1.2",
+        }},
+    ]
+    audit = audit_cninfo_dividend_rows(rows)
+    assert audit["quality_status"] == "pass"
+    assert audit["rows"] == 2
+    assert audit["unique_source_rows"] == 2
+    assert audit["date_field_checks"]["除权日"]["non_empty"] == 2
+    assert audit["ratio_field_checks"]["派息比例"]["non_empty"] == 2
+    assert audit["unit_interpretation"] == "not_performed_source_values_preserved"
+
+
+def test_cninfo_live_row_audit_flags_invalid_nonempty_values_and_duplicates():
+    from scripts.smoke_corporate_actions import audit_cninfo_dividend_rows
+
+    payload = {"source_payload": {"除权日": "not-a-date", "派息比例": "unknown"}}
+    audit = audit_cninfo_dividend_rows([payload, payload])
+    assert audit["quality_status"] == "fail"
+    assert audit["duplicate_source_rows"] == 1
+    assert audit["date_field_checks"]["除权日"]["invalid"] == 2
+    assert audit["ratio_field_checks"]["派息比例"]["invalid"] == 2
