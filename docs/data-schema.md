@@ -226,3 +226,16 @@ TQCenter `get_divid_factors` 的 Type=1 行按接口字段说明映射：`Bonus`
 
 
 本地统一采集入口为 `collect_and_publish_corporate_actions()`：AKShare 按证券发现历史分红；BaoStock 按 start/end 年份逐年查询；TQCenter 使用 Windows 客户端注入的 `get_divid_factors`，按显式日期区间查询。该入口不设置 CI 样本级证券数/行数限制，调用方按证券批次控制本地采集规模；采集完成后统一调用 RAW → NORMALIZED → Parquet/Manifest/Catalog 发布。
+
+
+## 多数据源与单一事实库（公司行为）
+
+公司行为采用“多源观测、单一事实”的存储语义：
+
+- RAW 层按来源、接口和采集批次保留原始观测，用于审计、重放和追责；RAW 多份记录是来源证据，不是多份业务事实。
+- NORMALIZED 层必须跨来源按业务事件归并。同一证券、同一除权事件只能发布一份 canonical fact；来源补充字段写入该事实，来源标识与来源记录 ID 作为 lineage，不得为每个来源各发布一条重复事实。
+- 非空字段一致时允许互补合并；非空字段冲突时进入冲突隔离/质量报告，不得按采集先后静默覆盖，也不得把冲突值相加。
+- 行情数据可配置单一主来源；公司行为、证券生命周期等事件型数据可多源补充和校验，但下游只消费统一事实。
+- DERIVED 复权因子只从已对账的 canonical facts 计算，严禁将多个来源的同一事件重复累计。
+
+公司行为 canonical fact 的身份是业务事件身份及其修订版本，不是 source_record_id。来源变化只更新证据/修订，不应产生一份平行的业务事件。
