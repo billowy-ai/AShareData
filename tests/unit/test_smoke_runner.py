@@ -93,3 +93,38 @@ def test_daily_bars_smoke_uses_one_raw_response_and_persists_quality(tmp_path):
     assert report["normalized_row_count"] == 1
     assert report["quality"]["quality_passed"] is True
     assert report["scope"]["securities"] == ["600000.SH"]
+
+
+
+def test_baostock_index_daily_smoke_uses_one_index_and_unadjusted_sample(tmp_path):
+    raw = [{
+        "date": "2026-12-17", "code": "sh.000001", "open": "3900",
+        "high": "3920", "low": "3890", "close": "3910",
+        "volume": "1200", "amount": "12345",
+    }]
+    report = run_bounded_real_data_smoke(
+        test_id="RT-032", start_date=date(2026, 12, 17), end_date=date(2026, 12, 17),
+        index_code="000001.SH", output_dir=tmp_path,
+        fetch_index_daily=lambda code, start, end: raw,
+        provider_version="test", branch="future", commit_sha="a" * 40,
+    )
+    assert report["provider"] == "baostock"
+    assert report["normalized_row_count"] == 1
+    assert report["quality"]["quality_passed"] is True
+    assert report["scope"]["indices"] == ["000001.SH"]
+
+
+def test_akshare_index_daily_smoke_normalizes_eastmoney_fields(tmp_path):
+    raw = [{
+        "日期": "2026-12-17", "开盘": 3900, "最高": 3920, "最低": 3890,
+        "收盘": 3910, "成交量": 12, "成交额": 12345,
+    }]
+    report = run_bounded_real_data_smoke(
+        test_id="RT-033", start_date=date(2026, 12, 17), end_date=date(2026, 12, 17),
+        index_code="000001.SH", output_dir=tmp_path,
+        fetch_index_daily=lambda code, start, end: raw,
+        provider_version="test", branch="future", commit_sha="a" * 40,
+    )
+    assert report["provider"] == "akshare"
+    assert report["normalized_row_count"] == 1
+    assert report["quality"]["quality_passed"] is True
