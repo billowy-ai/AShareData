@@ -871,7 +871,7 @@ See [industry data guide](industry-data.md). This is a code foundation milestone
 - DuckDB Catalog 新增 `collection_attempts`，记录 CollectionEngine 管理的每次采集尝试：来源、数据集、run_id、开始/结束时间、耗时、状态、行数、Manifest、异常类型和截断后的错误摘要。
 - CollectionEngine 在成功和异常退出时自动记录尝试；元数据写入失败只记录日志，不覆盖原始采集结果或异常。
 - 幂等命中单独记为 `reused`，不进入成功率分母，避免重复调用虚增来源可靠性。
-- 来源可靠性按可配置滚动窗口统计成功/失败；样本少于 5 次最多为 warning，成功率低于 95% 为 fail，至少 5 次且成功率不低于 99% 才为 pass。
+- 来源可靠性按可配置滚动窗口统计成功/失败；样本少于 5 次一律为 warning；达到 5 次后，成功率低于 95% 为 fail，至少 5 次且成功率不低于 99% 才为 pass。
 - 健康度完整性增加 Manifest 声明文件数与 Catalog 实际登记文件数对账；报告增加维度覆盖率。
 - 运行历史仅覆盖通过 CollectionEngine 执行的任务；未接入 CollectionEngine 的专用 CLI/外部运行仍不会被虚构为有历史记录。
 - 集中回归 CI [Run #12](https://github.com/billowy-ai/AShareData/actions/runs/50351386686) 通过：Python 3.12 compileall 成功，完整测试 **327 passed、0 failed、3 warnings**；真实 Smoke skipped。
