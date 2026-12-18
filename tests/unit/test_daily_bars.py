@@ -389,7 +389,7 @@ def test_daily_bars_reconciliation_cli_reads_parquet_and_writes_json(tmp_path, m
     ])
     main()
     report = json.loads(output.read_text(encoding="utf-8"))
-    assert report["counts"] == {"matched":0,"mismatch":0,"single_source":1}
+    assert report["counts"] == {"matched":0,"mismatch":0,"coverage_gap":0,"single_source":1}
     assert report["rows"][0]["comparison_status"] == "single_source"
 
 
@@ -694,7 +694,7 @@ def test_three_source_daily_bars_raw_to_parquet_and_derived_lineage_e2e(tmp_path
     reconcile_module.main()
     cli_result = json.loads(capsys.readouterr().out)
     report = json.loads(report_path.read_text(encoding="utf-8"))
-    assert cli_result["counts"] == {"matched": 1, "mismatch": 0, "single_source": 0}
+    assert cli_result["counts"] == {"matched": 1, "mismatch": 0, "coverage_gap": 0, "single_source": 0}
     assert report["rows"][0]["comparison_status"] == "matched"
 
     with MetadataCatalog(catalog_path) as catalog:
