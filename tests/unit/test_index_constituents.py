@@ -1,0 +1,77 @@
+from datetime import date, datetime, timezone
+from decimal import Decimal
+
+import pytest
+
+from ashare_data.collection.index_constituents import (
+    IndexConstituentSnapshotCollector,
+    normalize_index_constituent_snapshot,
+    tqcenter_index_constituent_collector,
+    baostock_index_constituent_collector,
+    fetch_baostock_index_constituents,
+)
+
+DAY = date(2026, 12, 18)
+
+
+def test_normalize_snapshot_preserves_requested_and_source_dates():
+    rows = normalize_index_constituent_snapshot(
+        [{"code": "600000", "name": "浦发银行", "weight": "1.25", "updateDate": "2026-12-11"}],
+        index_code="000300.SH", snapshot_date=DAY, source="baostock",
+        columns={"security_code": "code", "security_name": "name"},
+        source_update_date_field="updateDate",
+        collected_at=datetime(2026, 12, 18, tzinfo=timezone.utc),
+    )
+    assert rows[0]["snapshot_date"] == DAY
+    assert rows[0]["source_update_date"] == date(2026, 12, 11)
+    assert rows[0]["security_code"] == "600000.SH"
+    assert rows[0]["weight"] == Decimal("1.25")
+
+
+def test_missing_update_date_stays_null_and_weight_is_optional():
+    rows = normalize_index_constituent_snapshot(
+        [{"code": "000001", "name": "平安银行"}],
+        index_code="000300.SH", snapshot_date=DAY, source="tqcenter",
+        columns={"security_code": "code", "security_name": "name"},
+    )
+    assert rows[0]["source_update_date"] is None
+    assert rows[0]["weight"] is None
+
+
+@pytest.mark.parametrize("rows", [[], [{"code": "600000"}, {"code": "600000"}]])
+def test_empty_or_duplicate_snapshot_rejected(rows):
+    with pytest.raises(ValueError):
+        normalize_index_constituent_snapshot(
+            rows, index_code="000300.SH", snapshot_date=DAY, source="fixture",
+            columns={"security_code": "code"},
+        )
+
+
+def test_invalid_weight_rejected():
+    with pytest.raises(ValueError):
+        normalize_index_constituent_snapshot(
+            [{"code": "600000", "weight": "-1"}],
+            index_code="000300.SH", snapshot_date=DAY, source="fixture",
+            columns={"security_code": "code"},
+        )
+
+
+def test_injected_tqcenter_collector_does_not_need_windows_client():
+    collector = tqcenter_index_constituent_collector(
+        lambda code, day: [{"code": "600000", "name": "浦发银行"}],
+        columns={"security_code": "code", "security_name": "name"},
+    )
+    result = collector.collect_one("000300.SH", DAY)
+    assert result[0]["source"] == "tqcenter"
+    assert result[0]["source_update_date"] is None
+
+
+def test_baostock_adapter_restricts_unsupported_indices():
+    with pytest.raises(ValueError, match="unsupported"):
+        fetch_baostock_index_constituents("399001.SZ", DAY)
+
+
+def test_collector_rejects_empty_source_response():
+    collector = IndexConstituentSnapshotCollector("tqcenter", lambda code, day: [])
+    with pytest.raises(ValueError, match="empty"):
+        collector.collect_one("000300.SH", DAY)
