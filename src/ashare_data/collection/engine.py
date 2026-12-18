@@ -25,6 +25,10 @@ logger = logging.getLogger(__name__)
 class CollectionError(RuntimeError):
     """Collection failed after the configured retry budget."""
 
+    def __init__(self, message: str, *, retry_count: int = 0) -> None:
+        super().__init__(message)
+        self.retry_count = retry_count
+
 
 @dataclass(frozen=True)
 class CollectionResult:
@@ -34,6 +38,7 @@ class CollectionResult:
     raw_file: Path
     row_count: int
     reused: bool = False
+    retry_count: int = 0
 
 
 def _json_default(value: Any) -> str:
@@ -96,7 +101,8 @@ class CollectionEngine:
                 self.catalog.record_collection_attempt(
                     source_id=request.source_id, dataset_name=request.dataset_name,
                     run_id=request.run_id, started_at=started_at, finished_at=finished_at,
-                    status="failed", error_type=type(exc).__name__, error_message=str(exc),
+                    status="failed", retry_count=getattr(exc, "retry_count", 0),
+                    error_type=type(exc).__name__, error_message=str(exc),
                 )
             except Exception:
                 logger.exception("collection_attempt_record_failed")
@@ -108,6 +114,7 @@ class CollectionEngine:
                 run_id=request.run_id, started_at=started_at, finished_at=finished_at,
                 status="reused" if result.reused else "success",
                 row_count=result.row_count, manifest_id=result.manifest_id,
+                retry_count=result.retry_count,
             )
         except Exception:
             logger.exception("collection_attempt_record_failed")
@@ -145,7 +152,7 @@ class CollectionEngine:
                     extra={"source_id": request.source_id, "dataset_name": request.dataset_name,
                            "run_id": request.run_id, "row_count": manifest.row_count},
                 )
-                return CollectionResult(request, manifest.manifest_id, manifest_path, raw_file, manifest.row_count, True)
+                return CollectionResult(request, manifest.manifest_id, manifest_path, raw_file, manifest.row_count, True, 0)
 
         run_dir = self.raw_root / request.source_id / request.dataset_name / request.run_id
         run_dir.mkdir(parents=True, exist_ok=True)
@@ -156,9 +163,9 @@ class CollectionEngine:
         self._write_request_descriptor(descriptor_path, request_payload)
         if raw_file.exists():
             row_count = sum(1 for line in raw_file.open("r", encoding="utf-8") if line.strip())
-            min_date, max_date = request.start_date, request.end_date
+            min_date, max_date, retry_count = request.start_date, request.end_date, 0
         else:
-            row_count, min_date, max_date = self._collect_to_file(collector, request, raw_file)
+            row_count, min_date, max_date, retry_count = self._collect_to_file(collector, request, raw_file)
 
         file_info = file_record(raw_file, root=self.raw_root)
         manifest = build_manifest(
@@ -190,7 +197,7 @@ class CollectionEngine:
             extra={"source_id": request.source_id, "dataset_name": request.dataset_name,
                    "run_id": request.run_id, "row_count": row_count, "manifest_id": manifest.manifest_id},
         )
-        return CollectionResult(request, manifest.manifest_id, manifest_path, raw_file, row_count, False)
+        return CollectionResult(request, manifest.manifest_id, manifest_path, raw_file, row_count, False, retry_count)
 
     @staticmethod
     def _request_payload(request: CollectionRequest) -> dict[str, Any]:
@@ -268,7 +275,7 @@ class CollectionEngine:
                 temp_path.unlink(missing_ok=True)
                 if observed_dates:
                     min_date, max_date = min(observed_dates), max(observed_dates)
-                return count, min_date, max_date
+                return count, min_date, max_date, attempt
             except (TypeError, ValueError, FileExistsError):
                 raise
             except (ConnectionError, TimeoutError, OSError) as exc:
@@ -288,4 +295,5 @@ class CollectionEngine:
             extra={"source_id": request.source_id, "dataset_name": request.dataset_name,
                    "run_id": request.run_id, "error": str(last_error)},
         )
-        raise CollectionError(f"collection failed after {self.max_retries + 1} attempts: {last_error}") from last_error
+        raise CollectionError(f"collection failed after {self.max_retries + 1} attempts: {last_error}",
+                               retry_count=self.max_retries) from last_error
