@@ -17,13 +17,29 @@ Windows desktop application.
 | Common security-master normalization | Done | \`normalize_security()\`; nullable lifecycle dates and timezone-aware collection time |
 | AKShare response mapping | Done (unit-level) | Explicit source-column map; live endpoint attempt failed upstream JSON parsing |
 | TQCenter response mapping | Done (offline) | \`map_tqcenter_record()\`; no terminal/network connection in CI |
-| BaoStock single-security adapter | Implemented | Calls \`query_stock_basic(code="sh.600000")\` style code-filtered API; never calls the no-argument full-market query |
-| Bounded collector contract | Done | Explicit request scope; collector accepts 1..10 codes; smoke script passes exactly one |
+| BaoStock single-security adapter | Live sample passed | \`query_stock_basic(code=...)\`; one requested security only |
+| Bounded collector contract | Done | Explicit request scope; collector accepts 1..10 codes; live smoke passes exactly one |
 | NORMALIZED Parquet publication | Done | Security pipeline and quality validation |
-| Manifest, SHA-256 and DuckDB catalog registration | Done | Integration test verifies manifest round-trip and catalog lookup |
+| Manifest, SHA-256 and DuckDB catalog registration | Done | Integration test verifies manifest round-trip and catalog lookup; live smoke also registered manifest |
 | AKShare live endpoint verification | Failed upstream | Run #1 for 600000.SH reached the adapter; Eastmoney response was not valid JSON; no rows were published |
-| BaoStock live endpoint and full-pipeline verification | Pending | Manual/guarded workflow is configured to query exactly 600000.SH |
+| BaoStock live endpoint and full-pipeline verification | Passed | Run #7, 600000.SH returned 浦发银行, IPO date 1999-11-10, status listed; quality passed, manifest and DuckDB registration succeeded |
 | TQCenter live verification | Deferred | Requires the user's Windows TQCenter environment; do not run in GitHub Actions |
+
+## Verified BaoStock sample
+
+- Workflow: [Run #7](https://github.com/billowy-ai/AShareData/actions/runs/50200690978)
+- Requested and returned code: \`600000.SH\`
+- Name: 浦发银行
+- Listing date: \`1999-11-10\`
+- Delisting date: null
+- Status: \`listed\`
+- Rows normalized: 1
+- Quality validation: passed
+- Manifest ID: \`ed4e3a1ff191ff35f268c72ec10ba90b4bf60238a281c9e2ed364edc14b4949c\`
+- DuckDB Catalog registration: passed
+- Files were written to a temporary runner directory and were not committed.
+
+Unit/integration CI: [Test security master #11](https://github.com/billowy-ai/AShareData/actions/runs/50200559950) passed.
 
 ## Strict collection boundary
 
@@ -38,18 +54,17 @@ Windows desktop application.
   as a repository artifact.
 - Normal unit-test CI remains mocked and offline. Mocked tests do not prove that
   a live upstream endpoint is available.
-- The live workflow is guarded: manual dispatch supports choosing the source
-  and one code; push-triggered live validation only runs for a commit message
-  containing \`[run-akshare-one-symbol-smoke]\`.
+- The live workflow supports choosing one source and one code. Push-triggered
+  live validation only runs for a commit message containing
+  \`[run-akshare-one-symbol-smoke]\`.
 
 ## Next acceptance steps
 
-1. Verify the BaoStock unit-test workflow passes.
-2. Inspect the guarded BaoStock live run for exactly one requested code.
-3. Confirm returned code/name/listing date/status, quality result, Parquet
-   publication, manifest ID and DuckDB registration.
-4. If BaoStock is unavailable from GitHub Actions, record that as an upstream
-   or network limitation and defer live validation to a local environment;
-   do not widen the query scope.
-5. Keep TQCenter adapter tests offline; arrange separate Windows validation
+1. Keep BaoStock security-master support as a validated single-symbol option,
+   not as evidence that every BaoStock dataset/domain is validated.
+2. Keep AKShare's Eastmoney basic-info endpoint unverified until its upstream
+   response can be obtained and parsed reliably.
+3. Add only narrowly scoped live checks for additional datasets, with one
+   security or a small explicit date range per run.
+4. Keep TQCenter adapter tests offline; arrange separate Windows validation
    when the desktop environment is available.
