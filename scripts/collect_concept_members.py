@@ -133,7 +133,8 @@ def main():
             selected = [row for row in raw_rows if row["concept_code"] == code]
             normalized.extend(normalize_concept_member_snapshot(
                 [{"member_code": row["member_code"],
-                  "source_record_id": row["provider_row"].get("代码")}
+                  "source_record_id": row["provider_row"].get("source_record_id") or row["provider_row"].get("代码"),
+                  "source_update_date": row["provider_row"].get("source_update_date")}
                  for row in selected],
                 taxonomy=args.taxonomy, taxonomy_version=args.taxonomy_version,
                 concept_code=code, snapshot_date=snapshot_date,
