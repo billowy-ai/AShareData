@@ -101,3 +101,10 @@ python scripts/reconcile_daily_bars.py \
 - 多源请求中缺失观测会标记为 `coverage_gap` 并列出 `missing_source_ids`；若同时存在数值冲突，主状态仍为 `mismatch`，但缺失来源仍会保留。
 - 对账 DERIVED Manifest 将 `mismatch` 或 `coverage_gap` 标记为质量失败；CLI 在发现任一情况时以非零状态退出，防止覆盖不完整的对账结果被误认为通过。
 - 新增 fixture 测试覆盖多源缺失、真正单源模式，以及“值冲突与来源缺失同时发生”的情形。
+
+
+## 跨源覆盖缺口功能验收
+
+- 提交 `d872d36` 的 A1.7 Run [50304525181](https://github.com/billowy-ai/AShareData/actions/runs/50304525181) 成功，68 项测试通过；BaoStock 有界日线 smoke 返回 8 行，质量校验通过，Manifest 与 DuckDB Catalog 注册成功。
+- 对账报告现在能区分单源模式与多源覆盖缺口：多源请求中某个证券/交易日缺少部分来源时标记 `coverage_gap` 并列出 `missing_source_ids`；若同时存在数值差异，状态仍标记 `mismatch`，但缺失来源信息保留。
+- CLI 的 `coverage_gap` 或 `mismatch` 都会使 DERIVED 质量状态失败并以非零状态退出；单源输入仍保留 `single_source`，不误报为覆盖缺口。
