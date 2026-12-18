@@ -23,11 +23,14 @@ def analyze_data_health(
     *,
     as_of: datetime | None = None,
     freshness_days: int = 7,
+    reliability_window_days: int = 30,
     weights: dict[str, float] | None = None,
 ) -> dict[str, Any]:
     """Analyze catalog metadata only; scores require explicit, assessable evidence."""
     if freshness_days < 0:
         raise ValueError("freshness_days must be non-negative")
+    if reliability_window_days <= 0:
+        raise ValueError("reliability_window_days must be positive")
     effective_weights = dict(DEFAULT_WEIGHTS)
     if weights is not None:
         unknown = set(weights) - set(DIMENSIONS)
@@ -44,7 +47,7 @@ def analyze_data_health(
     if now.tzinfo is None or now.utcoffset() is None:
         raise ValueError("as_of must be timezone-aware")
     now = now.astimezone(timezone.utc)
-    inventory = catalog.health_inventory()
+    inventory = catalog.health_inventory(reliability_window_days=reliability_window_days)
     source_by_id = {item["source_id"]: item for item in inventory["sources"]}
     dataset_reports = []
 
@@ -61,10 +64,15 @@ def analyze_data_health(
 
         row_count = item.get("row_count")
         file_count = item.get("file_count")
+        registered_files = item.get("registered_file_count")
+        complete = (row_count is not None and row_count > 0 and file_count is not None
+                    and file_count > 0 and registered_files == file_count)
         dims["completeness"] = {
-            "status": "pass" if row_count is not None and row_count > 0 and file_count and file_count > 0 else "fail",
-            "score": 100.0 if row_count is not None and row_count > 0 and file_count and file_count > 0 else 0.0,
-            "evidence": [{"row_count": row_count, "file_count": file_count}],
+            "status": "pass" if complete else "fail",
+            "score": 100.0 if complete else 0.0,
+            "evidence": [{"row_count": row_count, "manifest_file_count": file_count,
+                          "registered_file_count": registered_files,
+                          "file_registration_complete": registered_files == file_count}],
         }
         quality = item.get("quality_status")
         if quality in {"passed", "failed"}:
@@ -110,7 +118,7 @@ def analyze_data_health(
                     "status": reliability_status, "score": round(success_rate * 100, 2),
                     "evidence": [{"measured_attempt_count": measured, "success_count": successes,
                                   "failure_count": failures, "success_rate": round(success_rate, 4),
-                                  "minimum_samples_for_pass": 5, "window_days": 30,
+                                  "minimum_samples_for_pass": 5, "window_days": reliability_window_days,
                                   "source_registry_status": source_status}],
                 }
             else:
@@ -160,6 +168,8 @@ def analyze_data_health(
     aggregate = (round(sum(item["score"] for item in assessed_datasets) / len(assessed_datasets), 2)
                  if assessed_datasets else None)
     total = len(dataset_reports)
+    assessed_dimension_count = sum(item["assessed_dimensions"] for item in dataset_reports)
+    possible_dimension_count = total * len(DIMENSIONS)
     return {
         "report_schema_version": "1.0.0",
         "generated_at": now.isoformat(),
@@ -170,9 +180,13 @@ def analyze_data_health(
                   "partial" if len(assessed_datasets) < total or any(item["status"] != "pass" for item in dataset_reports) else "pass",
         "aggregate_score": aggregate,
         "coverage": {"dataset_count": total, "assessed_dataset_count": len(assessed_datasets),
-                     "assessed_ratio": round(len(assessed_datasets) / total, 4) if total else 0.0},
+                     "assessed_ratio": round(len(assessed_datasets) / total, 4) if total else 0.0,
+                     "assessed_dimension_count": assessed_dimension_count,
+                     "possible_dimension_count": possible_dimension_count,
+                     "assessed_dimension_ratio": round(assessed_dimension_count / possible_dimension_count, 4)
+                     if possible_dimension_count else 0.0},
         "weights": effective_weights,
-        "thresholds": {"freshness_days": freshness_days},
+        "thresholds": {"freshness_days": freshness_days, "reliability_window_days": reliability_window_days},
         "limitations": [
             "Metadata-only analysis; Parquet payloads are not scanned.",
             "A configured or validated source registry flag is not a measured runtime success rate.",
