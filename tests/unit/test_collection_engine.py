@@ -206,3 +206,37 @@ def test_failed_collection_is_recorded_for_source_health(tmp_path):
     assert stats["akshare"]["measured_attempt_count"] == 1
     assert stats["akshare"]["failure_count"] == 1
     catalog.close()
+
+
+
+def test_failed_transient_collection_persists_retry_count(tmp_path):
+    class AlwaysUnavailable(FakeCollector):
+        def collect(self, request):
+            self.calls += 1
+            raise ConnectionError("source unavailable")
+
+    collector = AlwaysUnavailable()
+    engine, catalog = _engine(tmp_path, collector, max_retries=2)
+    from ashare_data.collection.engine import CollectionError
+
+    with pytest.raises(CollectionError):
+        engine.run(_request())
+    stats = {item["source_id"]: item for item in catalog.source_run_health()}
+    assert stats["akshare"]["failure_count"] == 1
+    assert stats["akshare"]["retry_count"] == 2
+    dataset_stats = catalog.dataset_run_health()
+    assert dataset_stats[0]["retry_count"] == 2
+    catalog.close()
+
+
+def test_collection_attempt_rejects_negative_retry_count(tmp_path):
+    from datetime import datetime, timezone
+
+    catalog = MetadataCatalog(tmp_path / "retry-validation.duckdb")
+    now = datetime.now(timezone.utc)
+    with pytest.raises(ValueError, match="retry_count"):
+        catalog.record_collection_attempt(
+            source_id="akshare", dataset_name="stock_daily", run_id="bad-retry",
+            started_at=now, finished_at=now, status="failed", retry_count=-1,
+        )
+    catalog.close()
