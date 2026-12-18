@@ -130,6 +130,7 @@ def map_baostock_dividend_row(
         "bonus_share_ratio": bonus,
         "transfer_share_ratio": transfer,
         "rights_issue_ratio": None,
+        "share_bonus_ratio": None,
         "rights_issue_price": None,
         "currency": "CNY",
         "revision_id": _fingerprint(payload),
