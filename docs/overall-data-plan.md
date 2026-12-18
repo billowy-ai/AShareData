@@ -782,3 +782,14 @@ python scripts/collect_index_daily.py --source akshare \
 - 单元测试覆盖代码映射、更新日期语义、空/重复快照拒绝、权重校验、BaoStock 支持范围和 TQCenter fixture。
 - **Windows 暂不可用的处理**：没有执行或宣称 TQCenter 真实验证；原生客户端连接与真实字段/单位核验继续挂起，不阻断离线开发。
 - **下一步**：接入统一 CollectionEngine RAW 归档，再实现 NORMALIZED Parquet + Manifest + DuckDB 发布；随后增加快照跨源对账和历史成分覆盖率报告。不要从快照直接生成有效区间，除非来源更新日期语义已验证。
+
+
+#### D07.2 指数成分快照接入 RAW 与标准化发布
+
+- `IndexConstituentSnapshotCollector` 已实现 `BaseCollector` 契约；请求通过 `security_codes` 传入指数代码，`parameters.snapshot_date` 作为唯一快照日期。
+- CollectionEngine 增加该数据集的范围语义：按原始记录的 `index_code` 校验请求范围，按 `snapshot_date` 校验日期；不会将成分证券代码与请求指数代码混淆。
+- 新增 `scripts/collect_index_constituent_snapshots.py`：执行 RAW JSONL + RAW Manifest + DuckDB Catalog，再按来源字段映射生成 NORMALIZED Parquet、质量报告、Manifest 和 RAW 父血缘。
+- 支持 BaoStock、AKShare 当前快照，以及注入 callable 的 TQCenter。TQCenter CLI 必须显式提供 `--tqcenter-callable module:function`；在 Windows 客户端可用前不假设默认连接方式。
+- 采集按指定快照日期和显式指数列表执行，不自动扫描全指数/全历史。相同 run_id 的 RAW 结果复用；NORMALIZED 发布校验来源、代码版本、父 RAW Manifest 和已发布文件哈希。
+- CI 增加 CLI 编译与帮助检查、离线 fixture 测试；不会在 CI 调用 TQCenter，也不会触发全市场成分采集。
+- 当前待办：跨源快照对账、成分覆盖率/成分数量变化检查，以及 Windows 环境下 TQCenter 原生接口实测。
