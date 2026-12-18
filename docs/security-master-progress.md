@@ -274,7 +274,7 @@ Status distinction: adapter implementation and mocked tests are present. Real li
 
 - 日线 adapter/collector 不再强制单证券、10 个自然日或 10 条记录；collector 接受多证券并逐证券调用供应商接口。CI smoke 脚本单独限制单证券和最多 10 个自然日。
 - 交易日历仍要求调用方显式提供 start/end，但适配器不限制日期跨度、返回天数或行数。BaoStock、AKShare、TQCenter 的返回语义仍按各自来源保留。
-- 公司行为 adapter 移除测试用途的 10 天、100 行等硬限制。BaoStock 年度查询粒度、AKShare 已知除权日期明细粒度属于供应商接口能力，不是 CI 测试边界。
+- 公司行为 adapter 移除测试用途的 10 天、100 行等硬限制。BaoStock 年度查询粒度属于供应商接口能力；AKShare 现有 CNINFO 历史分红接口按证券发现事件，详情接口仍按已知除权日查询。
 - TQCenter 公司行为改为注入式位置参数 wrapper，避免在非 Windows CI 环境假定未经核验的关键字参数名；Windows 本机仍需验证实际调用签名和字段。
 - 正式全历史、批量、分段和增量采集由上层任务编排；CI 只传入小样本，不下载全市场或全历史数据。后续在任务层补充限流、重试和断点续采。
 - 当前 CI 仍是 mock/API 契约测试，不代表 BaoStock、AKShare 的真实网络接口或 TQCenter Windows 集成已验证。

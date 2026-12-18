@@ -7,7 +7,7 @@ from ashare_data.collection.corporate_actions import (
     fetch_baostock_dividend_year, fetch_tqcenter_dividend_factors,
     TQCenterDividendCollector,
 )
-from ashare_data.collection.protocol import CollectionRequest
+    BaoStockDividendYearCollector,\n)\nimport ashare_data.collection.corporate_actions as corporate_actions\nfrom ashare_data.collection.protocol import CollectionRequest
 START, END = date(2026, 12, 14), date(2026, 12, 18)
 
 
