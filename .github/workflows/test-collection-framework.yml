@@ -15,6 +15,7 @@ on:
       - "src/ashare_data/dataset_pipeline.py"
       - "scripts/collect_daily_bars.py"
       - "scripts/collect_trade_calendar.py"
+      - "scripts/verify_trade_calendar_live.py"
       - "tests/unit/test_collection_engine.py"
       - "tests/unit/test_calendar_adapter.py"
       - "tests/unit/test_calendar_market_data.py"
@@ -62,6 +63,10 @@ jobs:
           python -m py_compile scripts/collect_daily_bars.py scripts/collect_trade_calendar.py
           python scripts/collect_daily_bars.py --help
           python scripts/collect_trade_calendar.py --help
+      - name: Verify bounded live BaoStock and AKShare calendar samples
+        env:
+          PYTHONPATH: src
+        run: python scripts/verify_trade_calendar_live.py --days 7
       - name: Run collection and market-data tests
         env:
           PYTHONPATH: src
