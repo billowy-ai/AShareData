@@ -48,7 +48,7 @@ def register_validation_evidence(
                   if key in scope]
         if not limits or any(isinstance(value, bool) or not isinstance(value, int) or value <= 0
                              for value in limits):
-            raise ValueError(f"{test_id} requires positive integer scope limits")
+            raise ValueError(f"{test_id} requires an explicit bounded scope with positive integer limits")
         levels = record.get("levels")
         if not isinstance(levels, dict) or not levels:
             raise ValueError(f"{test_id} requires level results")
