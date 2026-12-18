@@ -7,7 +7,10 @@ from __future__ import annotations
 
 from collections import defaultdict
 from datetime import date, datetime, timezone
-from typing import Any, Iterable, Mapping
+from typing import Any, Callable, Iterable, Mapping
+
+from .protocol import BaseCollector
+from ..security_master import security_code as normalize_security_code
 
 
 _REQUIRED = ("classification_system", "classification_version", "industry_code",
