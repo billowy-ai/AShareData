@@ -330,6 +330,118 @@ def compare_corporate_action_sources(
     }
 
 
+
+def reconcile_corporate_action_facts(
+    records: list[Mapping[str, Any]],
+    *,
+    source_priority: Mapping[str, int] | None = None,
+) -> dict[str, Any]:
+    """Collapse provider observations into one canonical fact per business event.
+
+    Provider rows are evidence, not independent business facts. Rows are grouped
+    by security/ex-date; undated plans use security + announcement date + action
+    type. Non-null values complement one another. Conflicting non-null values
+    are reported and the event is quarantined rather than silently overwritten.
+    """
+    priority = dict(source_priority or {})
+    grouped: dict[tuple[Any, ...], list[Mapping[str, Any]]] = {}
+    unmatched: list[Mapping[str, Any]] = []
+    for row in records:
+        ex_date = optional_date(row.get("ex_date"))
+        if ex_date is not None:
+            key = (str(row.get("security_code") or ""), "ex_date", ex_date)
+        else:
+            announcement = optional_date(
+                row.get("implementation_announcement_date")
+                or row.get("announcement_date")
+                or row.get("plan_announcement_date")
+            )
+            if announcement is None:
+                unmatched.append(row)
+                continue
+            key = (str(row.get("security_code") or ""), "plan",
+                   announcement, str(row.get("action_type") or "unknown"))
+        grouped.setdefault(key, []).append(row)
+
+    canonical: list[dict[str, Any]] = []
+    conflicts: list[dict[str, Any]] = []
+    merged_fields = (*_ECONOMIC_FIELDS, *_COMPARISON_DATE_FIELDS,
+                     "plan_announcement_date", "implementation_announcement_date",
+                     "share_credit_date", "bonus_share_listing_date", "currency")
+    for key, observations in sorted(grouped.items(), key=lambda item: str(item[0])):
+        by_source: dict[str, list[Mapping[str, Any]]] = {}
+        for row in observations:
+            by_source.setdefault(str(row.get("source") or "unknown"), []).append(row)
+        if any(len(rows) > 1 for rows in by_source.values()):
+            conflicts.append({"business_key": key, "status": "ambiguous_same_source",
+                              "observations": len(observations),
+                              "sources": sorted(by_source)})
+            continue
+        merged: dict[str, Any] = {
+            "security_code": observations[0]["security_code"],
+            "ex_date": optional_date(observations[0].get("ex_date")),
+        }
+        field_conflicts = []
+        for field in merged_fields:
+            values: dict[str, Any] = {}
+            for row in observations:
+                value = row.get(field)
+                if value is not None:
+                    normalized = optional_date(value) if field in (
+                        "announcement_date", "record_date", "pay_date",
+                        "plan_announcement_date", "implementation_announcement_date",
+                        "share_credit_date", "bonus_share_listing_date"
+                    ) else value
+                    values.setdefault(str(row.get("source") or "unknown"), normalized)
+            distinct = {str(value) for value in values.values()}
+            if len(distinct) > 1:
+                field_conflicts.append({"field": field, "values": {
+                    source: str(value) for source, value in values.items()
+                }})
+            elif values:
+                merged[field] = next(iter(values.values()))
+            else:
+                merged[field] = None
+        if field_conflicts:
+            conflicts.append({"business_key": key, "status": "field_conflict",
+                              "sources": sorted(by_source),
+                              "conflicts": field_conflicts})
+            continue
+        ordered_sources = sorted(by_source, key=lambda s: (priority.get(s, 1000), s))
+        primary_source = ordered_sources[0]
+        merged["source"] = primary_source
+        merged["source_ids_json"] = json.dumps(sorted(by_source), ensure_ascii=False)
+        merged["source_record_ids_json"] = json.dumps(sorted(
+            str(row.get("source_record_id") or "")
+            for row in observations if row.get("source_record_id")
+        ), ensure_ascii=False)
+        merged["reconciliation_status"] = (
+            "multi_source_confirmed" if len(by_source) > 1 else "single_source"
+        )
+        merged["revision_id"] = _fingerprint({
+            field: str(merged.get(field)) for field in
+            ("security_code", "ex_date", *_ECONOMIC_FIELDS, *_COMPARISON_DATE_FIELDS)
+        })
+        merged["action_id"] = "ca:" + _fingerprint({
+            "business_key": [str(part) for part in key],
+            "revision_id": merged["revision_id"],
+        })
+        merged["source_record_id"] = None
+        merged["collected_at"] = max(
+            (row.get("collected_at") for row in observations
+             if row.get("collected_at") is not None),
+            default=None,
+        )
+        canonical.append(merged)
+    return {
+        "canonical_records": canonical,
+        "conflicts": conflicts,
+        "unmatched_observations": len(unmatched),
+        "source_observation_count": len(records),
+        "canonical_event_count": len(canonical),
+    }
+
+
 def prepare_corporate_actions_raw_rows(
     source: str, records: list[Mapping[str, Any]], *, collected_at: datetime,
     batch_id: str | None = None,
