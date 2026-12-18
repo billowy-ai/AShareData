@@ -11,6 +11,7 @@ from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from ..security_master import optional_date
+from .protocol import BaseCollector, CollectionRequest
 
 
 def _index_code(value: str) -> str:
@@ -96,7 +97,7 @@ def normalize_index_constituent_snapshot(
     return sorted(output, key=lambda item: item["security_code"])
 
 
-class IndexConstituentSnapshotCollector:
+class IndexConstituentSnapshotCollector(BaseCollector):
     """Small provider-neutral collector; fetcher receives canonical code/date."""
 
     dataset_name = "index_constituent_snapshots"
@@ -112,6 +113,27 @@ class IndexConstituentSnapshotCollector:
         self.fetch_one = fetch_one
         self.columns = dict(columns or {})
         self.source_update_date_field = source_update_date_field
+
+    def collect(self, request: CollectionRequest):
+        if request.source_id != self.source_id or request.dataset_name != self.dataset_name:
+            raise ValueError("request does not match index-constituent collector")
+        if not request.security_codes:
+            raise ValueError("constituent collection requires one or more index codes")
+        raw_snapshot_date = request.parameters.get("snapshot_date")
+        snapshot_date = optional_date(raw_snapshot_date)
+        if snapshot_date is None:
+            raise ValueError("parameters.snapshot_date must be an ISO date")
+        if request.start_date != snapshot_date or request.end_date != snapshot_date:
+            raise ValueError("collection date bounds must equal the requested snapshot_date")
+        for raw_index_code in request.security_codes:
+            code = _index_code(raw_index_code)
+            rows = self.fetch_one(code, snapshot_date)
+            if not rows:
+                raise ValueError(f"{self.source_id} returned an empty snapshot for {code}")
+            for row in rows:
+                if not isinstance(row, Mapping):
+                    raise TypeError("provider constituent rows must be mappings")
+                yield {**dict(row), "index_code": code, "snapshot_date": snapshot_date.isoformat()}
 
     def collect_one(self, index_code: str, snapshot_date: date) -> list[dict[str, Any]]:
         canonical = _index_code(index_code)
