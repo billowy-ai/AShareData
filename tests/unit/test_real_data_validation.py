@@ -40,3 +40,24 @@ def test_summary_rejects_invalid_ids_and_statuses():
         summarize_real_data_validation([{
             "test_id": "RT-001", "status": "pass", "levels": ["L1"]
         }])
+
+
+
+def test_offline_implementation_does_not_count_as_real_validation():
+    ledger = """| RT-030 | Daily bars | CN | L4 | 离线链路已测，真实来源端到端待验 |
+| RT-044 | Constituents | CN | L4 | 代码/离线 CI 通过，真实数据未验证 |
+"""
+    report = parse_real_data_validation_ledger(ledger)
+    assert report["status_counts"]["not_tested"] == 2
+    assert report["passed_count"] == 0
+
+
+def test_actual_project_ledger_contains_114_unique_rt_items():
+    from pathlib import Path
+
+    path = Path(__file__).parents[2] / "docs" / "real-data-validation-plan.md"
+    report = parse_real_data_validation_ledger(path.read_text(encoding="utf-8"))
+    assert report["item_count"] == 114
+    assert report["items"][0]["test_id"] == "RT-001"
+    assert report["items"][-1]["test_id"] == "RT-114"
+    assert report["status_counts"]["not_tested"] >= 90
