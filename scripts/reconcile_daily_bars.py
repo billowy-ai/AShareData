@@ -27,7 +27,7 @@ def _publish_derived_report(*,output,data_root,manifest_root,catalog_path,parent
         raise ValueError("reconciliation report row_count must be a non-negative integer")
     schema_registry=Path(__file__).resolve().parents[1]/"configs/schemas/registry.yaml"
     schema_version=load_registry(schema_registry)["schema_registry_version"]
-    quality_status="failed" if int(counts.get("mismatch",0)) else "passed"
+    quality_status="failed" if int(counts.get("mismatch",0)) or int(counts.get("coverage_gap",0)) else "passed"
     manifest=build_manifest(dataset_name="daily_bars_reconciliation",dataset_version="1.0.0",
         layer="DERIVED",source_id=None,collected_at=datetime.now(timezone.utc),run_id=run_id,
         schema_registry_version=schema_version,code_version=code_version,

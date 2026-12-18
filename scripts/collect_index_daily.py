@@ -12,9 +12,8 @@ from typing import Any, Callable, Mapping
 
 from ashare_data.collection.engine import CollectionEngine
 from ashare_data.collection.index_daily import (
-    akshare_index_collector, baostock_index_collector,
     raw_akshare_index_collector, raw_baostock_index_collector,
-    raw_tqcenter_index_collector, tqcenter_index_collector,
+    raw_tqcenter_index_collector,
 )
 from ashare_data.collection.protocol import CollectionRequest, CollectorRegistry
 from ashare_data.dataset_pipeline import build_dataset_table, publish_dataset
@@ -48,12 +47,12 @@ def _parse_columns(value: str) -> Mapping[str, str]:
 
 def _source_config(args):
     if args.source == "baostock":
-        return raw_baostock_index_collector(), baostock_index_collector(), {
+        return raw_baostock_index_collector(), {
             "trade_date":"date","open":"open","high":"high","low":"low",
             "close":"close","volume":"volume","turnover":"amount",
         }, "share", "CNY"
     if args.source == "akshare":
-        return raw_akshare_index_collector(), akshare_index_collector(), {
+        return raw_akshare_index_collector(), {
             "trade_date":"日期","open":"开盘","high":"最高","low":"最低",
             "close":"收盘","volume":"成交量","turnover":"成交额",
         }, "lot", "CNY"
@@ -63,8 +62,6 @@ def _source_config(args):
     fetch_one = _load_callable(args.tqcenter_callable)
     return (
         raw_tqcenter_index_collector(fetch_one, date_column=columns["trade_date"]),
-        tqcenter_index_collector(fetch_one, columns=columns,
-            volume_unit=args.tqcenter_volume_unit, turnover_unit=args.tqcenter_turnover_unit),
         columns, args.tqcenter_volume_unit, args.tqcenter_turnover_unit,
     )
 
@@ -103,7 +100,7 @@ def main() -> None:
         start_date=start, end_date=end, security_codes=codes,
         parameters={"adjustment":"none", "collection_mode":"local"},
     )
-    raw_collector, normalizer_collector, columns, volume_unit, turnover_unit = _source_config(args)
+    raw_collector, columns, volume_unit, turnover_unit = _source_config(args)
     registry = CollectorRegistry()
     registry.register(raw_collector)
 
@@ -129,11 +126,6 @@ def main() -> None:
             source_rows = raw_by_code.get(code, [])
             if not source_rows:
                 raise ValueError(f"RAW collection has no rows for requested index {code}")
-            normalized.extend(normalizer_collector.collect(CollectionRequest(
-                source_id=args.source, dataset_name="index_daily", run_id=args.run_id,
-                start_date=start, end_date=end, security_codes=(code,),
-                parameters={"collected_at":collected_at, "max_rows":args.max_rows},
-            )) if args.source == "tqcenter" and False else [])
             from ashare_data.collection.index_daily import normalize_index_daily
             normalized.extend(normalize_index_daily(
                 source_rows, index_code=code, source=args.source, collected_at=collected_at,
@@ -148,7 +140,7 @@ def main() -> None:
         table, report = build_dataset_table(
             normalized, dataset_name="index_daily",
             registry_path=ROOT / "configs/schemas/registry.yaml", validator=validator,
-            run_id=args.run_id, max_rows=None,
+            run_id=args.run_id, max_rows=args.max_rows,
             expected_start_date=start, expected_end_date=end,
         )
         relative_path = Path("normalized/market/index_daily") / args.source / f"{args.run_id}.parquet"

@@ -661,3 +661,13 @@ AShareData 是数据资产和生产层；AShare 通过稳定的 Python API 消�
 - 指数日线质量规则启用 OHLC 一致性校验；数据源注册表明确登记 index 数据域。
 - 新增离线 E2E 测试，验证 RAW 保留、标准化、Parquet、Manifest、DuckDB Catalog 和多指数采集范围。
 - 当前状态：代码已提交，等待专项 CI；真实来源样本验证尚未执行。AKShare 在线指数采集需先确认当前版本接口与单位，再执行极小范围手动验证；TQCenter 仍需 Windows 客户端环境实测。
+
+
+### B1.7 指数日线多源对账（2026-12-18）
+
+- 新增 `reconcile_index_daily_sources`，按 `(index_code, trade_date)` 对齐 BaoStock、AKShare、TQCenter 标准化数据。
+- 比较 OHLC、成交量、成交额；状态包括 `matched`、`mismatch`、`single_source`、`coverage_gap`。冲突不自动择优，缺失来源会明确列出。
+- 新增 `scripts/reconcile_index_daily.py`，支持多份标准化 Parquet 对账、JSON 报告及可选 DERIVED Manifest / DuckDB Catalog 血缘登记。
+- DERIVED 质量状态在 mismatch 或 coverage_gap 时均为 failed；脚本也会以非零退出码提示需要人工审查。
+- 同步修复股票日线对账 DERIVED Manifest 的质量状态判定：coverage_gap 不能再被错误登记为 passed。
+- 新增对账离线测试，覆盖匹配、缺口、冲突叠加缺口、重复记录和单源状态。
