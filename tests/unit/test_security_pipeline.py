@@ -194,3 +194,45 @@ def test_baostock_single_symbol_runs_through_normalized_pipeline():
     assert table["security_code"][0].as_py() == "600000.SH"
     assert table["security_name"][0].as_py() == "浦发银行"
     assert table["list_status"][0].as_py() == "listed"
+
+
+def test_efinance_adapter_queries_exactly_one_code_and_maps_record(monkeypatch):
+    import sys
+    from types import SimpleNamespace
+    from ashare_data.collection.security_master import fetch_efinance_security
+    calls = []
+    class Series(dict):
+        def to_dict(self):
+            return dict(self)
+    def get_base_info(code):
+        calls.append(code)
+        return Series({"股票代码": "600000", "股票名称": "浦发银行", "所处行业": "银行"})
+    monkeypatch.setitem(sys.modules, "efinance",
+        SimpleNamespace(stock=SimpleNamespace(get_base_info=get_base_info)))
+    row = fetch_efinance_security("600000.SH")
+    assert calls == ["600000"]
+    assert row == {"代码": "600000", "名称": "浦发银行", "行业": "银行"}
+
+
+def test_efinance_adapter_rejects_mismatched_code(monkeypatch):
+    import sys
+    from types import SimpleNamespace
+    from ashare_data.collection.security_master import fetch_efinance_security
+    monkeypatch.setitem(sys.modules, "efinance", SimpleNamespace(
+        stock=SimpleNamespace(get_base_info=lambda code: {
+            "股票代码": "000001", "股票名称": "平安银行"})))
+    with pytest.raises(ValueError, match="does not match"):
+        fetch_efinance_security("600000.SH")
+
+
+def test_efinance_record_normalizes_without_inventing_lifecycle_dates():
+    from ashare_data.collection.security_master import normalize_record
+    normalized = normalize_record(
+        {"security_code": "600000.SH", "代码": "600000", "名称": "浦发银行"},
+        source="efinance", columns={"code": "代码", "name": "名称"},
+        collected_at=NOW,
+    )
+    assert normalized["source"] == "efinance"
+    assert normalized["security_code"] == "600000.SH"
+    assert normalized["list_date"] is None
+    assert normalized["list_status"] == "unknown"
