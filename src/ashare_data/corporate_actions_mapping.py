@@ -397,6 +397,8 @@ def normalize_corporate_action_source_rows(
 
 def _existing_normalized_action_ids(catalog: Any, data_root: Path) -> set[str]:
     """Read existing normalized action IDs so repeated source pulls are idempotent."""
+    from pathlib import Path
+
     import pyarrow.parquet as pq
 
     existing: set[str] = set()
