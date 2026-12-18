@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 
 import pytest
 
-from ashare_data.health import analyze_data_health, write_health_report
+from ashare_data.health import analyze_data_health, audit_pit_records, write_health_report
 from ashare_data.metadata.catalog import MetadataCatalog
 from ashare_data.metadata.manifest import ManifestFile, build_manifest
 
@@ -125,3 +125,82 @@ def test_small_failure_sample_is_warning_not_false_source_failure(tmp_path):
         report = analyze_data_health(catalog, as_of=now)
     assert report["datasets"][0]["dimensions"]["reliability"]["status"] == "warning"
     assert report["sources"][0]["runtime_reliability"] == 0.0
+
+
+def test_explicit_coverage_benchmark_and_latest_observation_feed_completeness(tmp_path):
+    now = datetime(2026, 12, 19, tzinfo=timezone.utc)
+    with MetadataCatalog(tmp_path / "coverage.duckdb") as catalog:
+        catalog.register_source_registry({"sources": [
+            {"source_id": "tqcenter", "name": "TQ", "source_type": "desktop",
+             "status": "configured", "priority": 1, "domains": [], "notes": ""}
+        ]})
+        manifest = _manifest(layer="RAW")
+        catalog.register_manifest(manifest)
+        target = catalog.register_health_coverage_target(
+            dataset_name="stock_daily", scope_key="CN.A_SHARE.2025",
+            expected_count=1000, start_date=__import__("datetime").date(2025,1,1),
+            end_date=__import__("datetime").date(2025,12,31),
+        )
+        catalog.record_health_coverage(target_id=target, observed_count=970,
+                                        measured_at=now, evidence={"trading_days": 242})
+        report = analyze_data_health(catalog, as_of=now)
+    evidence = report["datasets"][0]["dimensions"]["completeness"]["evidence"][0]
+    assert evidence["coverage_targets"][0]["coverage_ratio"] == 0.97
+    assert report["datasets"][0]["dimensions"]["completeness"]["status"] == "warning"
+
+
+def test_independent_cross_source_comparison_and_membership_reconciliation(tmp_path):
+    now = datetime(2026, 12, 19, tzinfo=timezone.utc)
+    with MetadataCatalog(tmp_path / "compare.duckdb") as catalog:
+        catalog.register_source_registry({"sources": [
+            {"source_id": "tqcenter", "name": "TQ", "source_type": "desktop",
+             "status": "configured", "priority": 1, "domains": [], "notes": ""}
+        ]})
+        catalog.register_manifest(_manifest(layer="RAW"))
+        catalog.record_health_comparison(
+            dataset_name="stock_daily", comparison_type="price_bar",
+            left_source="akshare", right_source="baostock", sample_count=100,
+            mismatch_count=8, measured_at=now, evidence={"field": "close"},
+        )
+        catalog.record_health_comparison(
+            dataset_name="stock_daily", comparison_type="industry_membership",
+            left_source="akshare", right_source="tqcenter", sample_count=100,
+            mismatch_count=2, measured_at=now, evidence={"taxonomy": "sw"},
+        )
+        report = analyze_data_health(catalog, as_of=now)
+    dataset = report["datasets"][0]
+    assert dataset["dimensions"]["accuracy"]["status"] == "fail"
+    assert len(dataset["membership_reconciliation"]) == 1
+    assert dataset["membership_reconciliation"][0]["mismatch_count"] == 2
+
+
+def test_pit_audit_flags_future_information_snapshot_only_and_bad_intervals():
+    from datetime import date, timedelta
+
+    cutoff = datetime(2026, 12, 19, tzinfo=timezone.utc)
+    rows = [
+        {"record_id": "visible", "available_at": cutoff - timedelta(days=1),
+         "temporal_precision": "effective_interval", "valid_from": date(2026,1,1),
+         "valid_to": None},
+        {"record_id": "future", "available_at": cutoff + timedelta(days=1)},
+        {"record_id": "snapshot", "available_at": cutoff,
+         "temporal_precision": "snapshot_only"},
+        {"record_id": "bad-interval", "available_at": cutoff,
+         "temporal_precision": "effective_interval", "valid_from": date(2026,1,2),
+         "valid_to": date(2026,1,1)},
+        {"record_id": "missing"},
+    ]
+    result = audit_pit_records(rows, as_of_date=date(2026,12,1), knowledge_cutoff=cutoff)
+    assert result["eligible_count"] == 1
+    assert result["finding_counts"]["future_information"] == 1
+    assert result["finding_counts"]["snapshot_only_in_effective_query"] == 1
+    assert result["finding_counts"]["invalid_effective_interval"] == 1
+    assert result["finding_counts"]["missing_availability_timestamp"] == 1
+
+
+def test_pit_audit_rejects_naive_knowledge_cutoff():
+    from datetime import date
+
+    with pytest.raises(ValueError, match="timezone-aware"):
+        audit_pit_records([], as_of_date=date(2026,1,1),
+                          knowledge_cutoff=datetime(2026,1,1))
