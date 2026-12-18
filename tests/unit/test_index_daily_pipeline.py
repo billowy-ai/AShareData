@@ -103,3 +103,16 @@ def test_index_registry_selects_p0_by_default_and_all_priorities():
     assert len(p0) == 6
     assert len(all_entries) == 8
     assert all(item["priority"] == "P0" for item in p0)
+
+
+def test_tqcenter_index_pipeline_requires_explicit_volume_and_turnover_units():
+    import pytest
+    from types import SimpleNamespace
+    from scripts.collect_index_daily import _source_config
+    args = SimpleNamespace(
+        source="tqcenter", tqcenter_callable="fake:fetch",
+        tqcenter_columns='{"trade_date":"d","open":"o","high":"h","low":"l","close":"c","volume":"v","turnover":"a"}',
+        tqcenter_volume_unit=None, tqcenter_turnover_unit=None,
+    )
+    with pytest.raises(ValueError, match="explicit"):
+        _source_config(args)

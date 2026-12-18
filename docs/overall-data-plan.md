@@ -700,3 +700,5 @@ AShareData 是数据资产和生产层；AShare 通过稳定的 Python API 消�
 - 新接口成交量单位为手，成交额单位为元；适配器按 `lot` 与 `CNY` 规范化，并保留旧接口名回退兼容。
 - BaoStock 官方 API 文档确认 `query_history_k_data_plus` 支持指数代码的日线请求，指数不支持分钟线；成交量单位股、成交额单位人民币元，`adjustflag=3` 为不复权。
 - 已修正 AKShare 适配器及 fixture 测试，避免把旧接口名称和不存在的参数带入最新版本调用。
+
+- TQCenter 指数日线采集不再默认假定成交量/成交额单位；调用 CLI 必须显式指定 `--tqcenter-volume-unit` 和 `--tqcenter-turnover-unit`，按 Windows 客户端实际返回值配置。

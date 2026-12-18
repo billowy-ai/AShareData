@@ -110,6 +110,8 @@ def _source_config(args):
         }, "lot", "CNY"
     if not args.tqcenter_callable or not args.tqcenter_columns:
         raise ValueError("TQCenter requires --tqcenter-callable and --tqcenter-columns")
+    if not args.tqcenter_volume_unit or not args.tqcenter_turnover_unit:
+        raise ValueError("TQCenter requires explicit --tqcenter-volume-unit and --tqcenter-turnover-unit; do not assume units")
     columns = _parse_columns(args.tqcenter_columns)
     fetch_one = _load_callable(args.tqcenter_callable)
     return (
@@ -136,8 +138,8 @@ def main() -> None:
     parser.add_argument("--max-rows", type=int, default=None)
     parser.add_argument("--tqcenter-callable")
     parser.add_argument("--tqcenter-columns")
-    parser.add_argument("--tqcenter-volume-unit", choices=("share", "lot"), default="share")
-    parser.add_argument("--tqcenter-turnover-unit", choices=("CNY", "10k_CNY"), default="CNY")
+    parser.add_argument("--tqcenter-volume-unit", choices=("share", "lot"), help="Required for TQCenter because client/version unit semantics must be confirmed")
+    parser.add_argument("--tqcenter-turnover-unit", choices=("CNY", "10k_CNY"), help="Required for TQCenter because client/version unit semantics must be confirmed")
     args = parser.parse_args()
 
     index_registry = _load_index_registry(args.index_registry)
