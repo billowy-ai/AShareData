@@ -1,0 +1,35 @@
+from datetime import date,datetime,timezone
+from decimal import Decimal
+import pytest
+from ashare_data.security_events import normalize_security_events,risk_warning_state_as_of,security_events_known_as_of
+from ashare_data.financial import normalize_financial_facts,financial_facts_as_of
+NOW=datetime(2026,12,18,tzinfo=timezone.utc)
+def test_risk_events_preserve_announcement_and_effective_dates():
+ rows=normalize_security_events([{"security_code":"600000.SH","event_type":"risk_warning_applied","event_subtype":"ST","announcement_date":"2026-03-01","effective_date":"2026-03-05","revision_id":"r1"}],source="fixture",collected_at=NOW)
+ assert rows[0]["announcement_date"]==date(2026,3,1) and rows[0]["effective_date"]==date(2026,3,5)
+ assert risk_warning_state_as_of(rows,"600000.SH",date(2026,3,3)) is None
+ assert risk_warning_state_as_of(rows,"600000.SH",date(2026,3,6))=="ST"
+def test_risk_warning_change_and_removal_are_pit():
+ rows=normalize_security_events([
+ {"security_code":"600000.SH","event_type":"risk_warning_applied","event_subtype":"ST","announcement_date":"2026-01-01","effective_date":"2026-01-02","revision_id":"1"},
+ {"security_code":"600000.SH","event_type":"risk_warning_changed","event_subtype":"*ST","announcement_date":"2026-02-01","effective_date":"2026-02-02","revision_id":"2"},
+ {"security_code":"600000.SH","event_type":"risk_warning_removed","announcement_date":"2026-03-01","effective_date":"2026-03-02","revision_id":"3"}],source="fixture",collected_at=NOW)
+ assert risk_warning_state_as_of(rows,"600000.SH",date(2026,2,3))=="*ST"
+ assert risk_warning_state_as_of(rows,"600000.SH",date(2026,3,3))=="none"
+ assert len(security_events_known_as_of(rows,date(2026,1,15)))==1
+def test_security_event_requires_pit_announcement_and_revision():
+ with pytest.raises(ValueError,match="announcement_date"):
+  normalize_security_events([{"security_code":"600000.SH","event_type":"other","revision_id":"r"}],source="fixture",collected_at=NOW)
+def fact(revision,available,value):
+ return {"security_code":"600000.SH","report_period":"2025-12-31","statement_type":"income","metric_code":"net_profit","metric_value":value,"unit":"CNY","announcement_date":available.date().isoformat(),"available_at":available,"revision_id":revision}
+def test_financial_facts_keep_revisions_and_select_as_of():
+ r1=datetime(2026,3,1,tzinfo=timezone.utc);r2=datetime(2026,4,1,tzinfo=timezone.utc)
+ rows=normalize_financial_facts([fact("r1",r1,"100"),fact("r2",r2,"120")],source="fixture",collected_at=NOW,start_period=date(2025,1,1),end_period=date(2025,12,31))
+ assert len(rows)==2 and rows[0]["metric_value"]==Decimal("100")
+ assert financial_facts_as_of(rows,datetime(2026,3,15,tzinfo=timezone.utc))[0]["revision_id"]=="r1"
+ assert financial_facts_as_of(rows,datetime(2026,4,2,tzinfo=timezone.utc))[0]["metric_value"]==Decimal("120")
+def test_financial_fact_requires_available_timestamp_and_period_bound():
+ with pytest.raises(ValueError,match="available_at"):
+  normalize_financial_facts([{"security_code":"600000.SH","report_period":"2025-12-31","statement_type":"income","metric_code":"x","revision_id":"r1"}],source="fixture",collected_at=NOW,start_period=date(2025,1,1),end_period=date(2025,12,31))
+ with pytest.raises(ValueError,match="outside"):
+  normalize_financial_facts([fact("r1",NOW,"1")],source="fixture",collected_at=NOW,start_period=date(2024,1,1),end_period=date(2024,12,31))

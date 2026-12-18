@@ -226,6 +226,24 @@ datasets:
       source: {type: string, nullable: false}
       source_record_id: {type: string, nullable: true}
       collected_at: {type: timestamp_us_utc, nullable: false}
+  financial_facts:
+    layer: NORMALIZED
+    primary_key: [security_code, report_period, statement_type, metric_code, revision_id]
+    fields:
+      security_code: {type: string, nullable: false}
+      report_period: {type: date, nullable: false}
+      statement_type: {type: string, enum: [income, balance, cashflow], nullable: false}
+      metric_code: {type: string, nullable: false}
+      metric_value: {type: decimal, nullable: true}
+      unit: {type: string, nullable: false}
+      currency: {type: string, nullable: false}
+      announcement_date: {type: date, nullable: true}
+      available_at: {type: timestamp_us_utc, nullable: false}
+      revision_id: {type: string, nullable: false}
+      consolidation_scope: {type: string, nullable: true}
+      source: {type: string, nullable: false}
+      source_record_id: {type: string, nullable: true}
+      collected_at: {type: timestamp_us_utc, nullable: false}
   industry_members:
     layer: NORMALIZED
     primary_key: [classification_system, member_code, valid_from]

@@ -159,3 +159,12 @@ Implemented:
 - Added DERIVED `adjustment_factors` schema and tests for cash dividends, combined actions, revision requirements and adjustment anchors.
 
 Not yet complete: source-specific corporate-action adapters, action revision reconciliation, price-sample reconciliation against an independent source, full Parquet/Manifest publication, and formal validation against exchange corporate-action examples. Do not treat the factor module as production-validated until those checks pass.
+
+
+## D05 / D06 normalization foundations (2026-12-18)
+
+- Added `security_events.py`: risk-warning event normalization with distinct announcement/effective dates, revision IDs, PIT event visibility and ST/*ST state reconstruction. No daily status snapshot is interpreted as a historical event.
+- Added `financial.py`: long-form financial facts with report period, announcement date, timezone-aware `available_at`, revision identity and PIT as-of selection. Later restatements do not overwrite earlier versions.
+- Added the `financial_facts` schema and focused tests for event transitions, effective-time gating, revisions and PIT queries.
+
+Still open: provider-specific announcement/report adapters, official evidence reconciliation, source-field dictionaries, sample live checks, and Parquet/Manifest/DuckDB publication. No financial or risk-event source is marked validated based on these normalization tests.
