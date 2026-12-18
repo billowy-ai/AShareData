@@ -628,3 +628,9 @@ AShareData 是数据资产和生产层；AShare 通过稳定的 Python API 消�
 - `tests/unit/test_security_master.py` 和专项 workflow：仅离线测试，不调用外部数据源。Actions 结果待确认。
 - 边界：GitHub 只运行代码测试，不执行批量采集；TQCenter 不连接客户端。AKShare 仅在接口支持请求端限制时才允许少量样本验证；全量列表接口不在 CI 调用。
 - 待完成：核对真实来源字段、接入 CollectorEngine 和 Parquet/Manifest/质量校验、验证沪深北及退市样本。当前映射函数不代表真实接口已验证，也不代表全市场覆盖。
+
+### B1.2 离线链路扩展
+
+- 新增可注入单证券读取函数的有界 Collector（1–10 个代码），校验返回证券范围；未连接任何真实来源。
+- 新增标准化 Arrow、Schema/质量校验及 Parquet 发布辅助函数和离线测试。尚未实现标准化产物的 Manifest/血缘登记。
+- 专项工作流已配置；查询时尚无对应运行记录，测试结果待确认。真实 AKShare 单证券接口与 TQCenter Windows 返回字段仍待验证；不执行全量采集。B1.2 保持进行中。
