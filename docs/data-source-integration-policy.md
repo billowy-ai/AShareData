@@ -35,3 +35,8 @@
 ## 多数据源的存储语义：多源证据、单一业务事实
 
 不得按来源建立多份可供下游消费的 NORMALIZED 业务数据集。RAW 可按 source 分区保留每次来源观测；NORMALIZED 必须跨源归并为单一事实集。行情等适合单一权威源的数据域可只配置一个主来源；公司行为等需要交叉确认的数据域则以字段补全、冲突检测和可信度评估为目标。来源数量不能增加业务事件数量。任何冲突必须隔离并可追溯，不能简单 union 后重复写入，也不能把不同来源的同一数值求和。
+
+
+### Corporate-action publication contract
+
+All entry points, including the legacy single-source API, must route through the same reconciled publisher. Each provider batch is written to RAW under its source identity. A single canonical reconciliation then merges complementary values, quarantines conflicting/ambiguous events, and publishes at most one NORMALIZED snapshot with all source RAW manifests (and the previous snapshot) as lineage parents. The latest manifest is the current logical dataset; older manifests are immutable history. A source-specific call is a one-source reconciliation run, not permission to create a parallel source-specific NORMALIZED dataset.
