@@ -35,7 +35,8 @@ def _baostock_rows(result: Any, max_rows: int | None = None) -> list[dict[str, A
     return rows
 
 
-def fetch_baostock_dividend_year(code: str, year: int, *, year_type: str = "operate",\n                                max_rows: int | None = None) -> list[dict[str, Any]]:
+def fetch_baostock_dividend_year(code: str, year: int, *, year_type: str = "operate",
+                                max_rows: int | None = None) -> list[dict[str, Any]]:
     """Local annual collection only: BaoStock's dividend endpoint has year granularity."""
     base, exchange = _code_parts(code)
     if not isinstance(year, int) or not 1990 <= year <= 2100:
@@ -58,7 +59,8 @@ def fetch_baostock_dividend_year(code: str, year: int, *, year_type: str = "oper
         bs.logout()
 
 
-def fetch_akshare_dividend_detail(code: str, ex_date: date, *, indicator: str = "分红",\n                                 max_rows: int | None = None) -> list[dict[str, Any]]:
+def fetch_akshare_dividend_detail(code: str, ex_date: date, *, indicator: str = "分红",
+                                 max_rows: int | None = None) -> list[dict[str, Any]]:
     """AKShare detail query for one security and one already-known ex-date."""
     base, exchange = _code_parts(code)
     if type(ex_date) is not date:
