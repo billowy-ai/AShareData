@@ -220,3 +220,6 @@ TQCenter Type=1 的字段语义已有文档依据并映射到统一模型（参�
 
 
 TQCenter `get_divid_factors` 的 Type=1 行按接口字段说明映射：`Bonus`（每 10 股现金分红）除以 10；`ShareBonus`（每 10 股送转股）除以 10，写入 `share_bonus_ratio`，不擅自拆分为送股和转增；`Allotment`（每 10 股配股数）除以 10，`AllotPrice` 映射为 CNY/share。Type=11（扩缩股）和 Type=15（重新调整）先保留 RAW，不作为普通分红记录；待取得更详细规则后另行建模。TQCenter Type=1 已有映射，但实际 Windows 返回值仍需本机小样本核验。
+
+
+公司行为采集的幂等约定：RAW 的 raw_record_id 包含采集批次标识，同一来源记录在不同批次重复观察时保留为不同 RAW 观察；NORMALIZED 的 action_id 由业务标识和 revision_id/source_record_id 确定，同一修订再次采集时跨已有 Parquet Manifest 检查并跳过，源记录发生变化时以新 action_id 追加修订。RAW 保留历史采集轨迹，NORMALIZED 不重复堆叠同一修订。
