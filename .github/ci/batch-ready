@@ -1,8 +1,9 @@
-batch_id: 2026-12-19-d07.3-index-constituent-reconciliation
+batch_id: 2026-12-19-d1.6-industry-data-foundation
 branch: future
 scope:
-  - complete D07.3 cross-source constituent snapshot reconciliation
-  - add per-source/index/date coverage and constituent count/change analysis
-  - validate snapshot schema, quality rules, and normalized Parquet publication
-  - validate reconciliation CLI and semantic safeguards
-summary: "Run one consolidated CI batch after D07.3 implementation; no full-history or full-market data collection."
+  - add industry taxonomy and industry-index daily normalized schemas
+  - add AKShare bounded industry master and daily adapters
+  - add injected TQCenter adapter contracts with explicit units
+  - add local RAW-to-NORMALIZED industry publication CLI
+  - validate schemas, quality rules, date bounds, units and provider contracts
+summary: "One consolidated offline CI run; no live provider calls, no Windows TQCenter access, no full-market or full-history collection."
