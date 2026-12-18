@@ -65,6 +65,8 @@ def register_coverage_evidence(
 ) -> dict[str, int]:
     """Register measured coverage only when both denominator and numerator provenance are supplied."""
     benchmarks = {item["dataset_name"]: item for item in definitions["benchmarks"]}
+    from datetime import date
+
     target_ids: dict[tuple[str, str], str] = {}
     for target in payload.get("targets", []):
         dataset = target.get("dataset_name")
@@ -72,6 +74,9 @@ def register_coverage_evidence(
             raise ValueError(f"no coverage benchmark registered for dataset: {dataset}")
         benchmark = benchmarks[dataset]
         scope_key = build_coverage_scope_key(benchmark, target.get("scope", {}))
+        key = (dataset, scope_key)
+        if key in target_ids:
+            raise ValueError(f"duplicate coverage target: {dataset}/{scope_key}")
         evidence = target.get("denominator_evidence")
         if not isinstance(evidence, dict) or not all(
             isinstance(evidence.get(key), str) and evidence[key].strip()
@@ -79,9 +84,11 @@ def register_coverage_evidence(
         ):
             raise ValueError(f"{dataset}/{scope_key} requires denominator reference and method")
         measured_at = _timestamp(evidence.get("measured_at"), "denominator_evidence.measured_at")
+        start_date = date.fromisoformat(target["start_date"]) if target.get("start_date") else None
+        end_date = date.fromisoformat(target["end_date"]) if target.get("end_date") else None
         target_id = catalog.register_health_coverage_target(
             dataset_name=dataset, scope_key=scope_key, expected_count=target.get("expected_count"),
-            start_date=target.get("start_date"), end_date=target.get("end_date"),
+            start_date=start_date, end_date=end_date,
             description=target.get("description", ""),
             denominator_evidence={**evidence, "measured_at": measured_at.isoformat()},
         )
