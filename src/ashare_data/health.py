@@ -191,7 +191,7 @@ def analyze_data_health(
                 if int(s.get("measured_attempt_count") or 0) else "unknown"
             ),
             "last_success_at": _iso(s.get("last_success_at")),
-            "last_failure_at": _iso(s.get("last_failure_at')),
+            "last_failure_at": _iso(s.get("last_failure_at")),
         } for s in inventory["sources"]],
         "datasets": dataset_reports,
         "real_data_validation": {"ledger": "docs/real-data-validation-plan.md",
