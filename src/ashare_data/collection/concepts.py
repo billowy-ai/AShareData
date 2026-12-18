@@ -58,7 +58,7 @@ def normalize_concept_master(
         name = str(raw.get("concept_name") or "").strip()
         if not code or not name:
             raise ValueError("concept_code and concept_name are required")
-        key = (code, name)
+        key = code
         if key in seen:
             raise ValueError(f"duplicate concept: {key}")
         seen.add(key)
