@@ -112,6 +112,20 @@ class CorporateActionReconciliationPipeline:
     ) -> None:
         self.source_priority = dict(source_priority or {})
 
+    @staticmethod
+    def default_adapters(
+        *, baostock_year_type: str = "operate",
+        tq_get_divid_factors=None,
+    ) -> dict[str, CorporateActionSourceAdapter]:
+        """Construct supported adapters; TQCenter is included only when injected."""
+        adapters: dict[str, CorporateActionSourceAdapter] = {
+            "akshare": AKShareCorporateActionAdapter(),
+            "baostock": BaoStockCorporateActionAdapter(baostock_year_type),
+        }
+        if tq_get_divid_factors is not None:
+            adapters["tqcenter"] = TQCenterCorporateActionAdapter(tq_get_divid_factors)
+        return adapters
+
     def collect(
         self,
         adapters: Mapping[str, CorporateActionSourceAdapter],
