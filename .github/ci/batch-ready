@@ -1,12 +1,10 @@
-batch_id: 2026-12-19-d1.9-health-final-after-ci-fixes
+batch_id: 2026-12-19-d1.9-health-final-verified
 branch: future
 scope:
-  - fix coverage percentage threshold comparisons (99 and 95)
-  - conservative minimum-scope coverage aggregation
-  - cross-source price/index and industry/concept membership reconciliation
+  - coverage targets, observations, percentage thresholds and minimum-scope scoring
+  - independent cross-source accuracy evidence and membership reconciliation
   - unmatched membership scopes counted as discrepancies
-  - PIT availability, snapshot-only, invalid interval and overlap checks
-  - PIT evidence persistence and health blocking
-  - accuracy pass requires independent multi-source evidence with sufficient sample size
-  - report schema 1.1.0, CLI and tests
-summary: "Final D1.9 health implementation after correcting CI-discovered coverage threshold defect. Offline only; no Parquet full scans, live provider requests, full-market or full-history collection. RT-001 through RT-114 unchanged.";
+  - bounded PIT audit for future availability, snapshot-only, invalid and overlapping intervals
+  - persisted PIT findings included in dataset health status
+  - report schema 1.1.0, CLI, documentation and regression suite
+summary: "Final D1.9 health regression after CI-driven fixes. Offline-only, no Parquet full scans, no live providers, no full-market or full-history collection. RT-001 through RT-114 unchanged.";
