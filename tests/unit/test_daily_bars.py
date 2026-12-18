@@ -206,3 +206,36 @@ def test_daily_bars_normalization_publishes_parquet_manifest_and_duckdb(tmp_path
         assert target.exists() and manifest_path.exists()
         assert manifest.layer == "NORMALIZED" and manifest.row_count == 1
         assert catalog.list_manifests("stock_daily")[0]["manifest_id"] == manifest.manifest_id
+
+
+def test_raw_daily_bars_collector_preserves_source_fields_and_adds_scope_identity():
+    from ashare_data.collection.daily_bars import RawDailyBarsCollector
+
+    source_row = {
+        "日期": "2026-12-14", "开盘": "10", "最高": "11", "最低": "9",
+        "收盘": "10.5", "成交量": "12", "成交额": "12345",
+    }
+    collector = RawDailyBarsCollector(
+        "akshare", lambda *_: [dict(source_row], date_marker="untouched"),
+        date_column="日期",
+    )
+    rows = list(collector.collect(request("akshare")))
+    assert len(rows) == 1
+    assert rows[0]["security_code"] == "600000.SH"
+    assert rows[0]["trade_date"] == "2026-12-14"
+    assert rows[0]["日期"] == source_row["日期"]
+    assert rows[0]["成交量"] == "12"
+    assert rows[0]["date_marker"] == "untouched"
+
+
+def test_raw_daily_bars_collector_rejects_out_of_range_and_empty_responses():
+    from ashare_data.collection.daily_bars import RawDailyBarsCollector
+
+    collector = RawDailyBarsCollector(
+        "akshare", lambda *_: [{"日期": "2026-12-20"}], date_column="日期",
+    )
+    with pytest.raises(ValueError, match="invalid/out-of-range"):
+        list(collector.collect(request("akshare")))
+    empty = RawDailyBarsCollector("akshare", lambda *_: [], date_column="日期")
+    with pytest.raises(ValueError, match="no daily bars"):
+        list(empty.collect(request("akshare")))
