@@ -703,3 +703,54 @@ def test_three_source_daily_bars_raw_to_parquet_and_derived_lineage_e2e(tmp_path
         assert set(catalog.lineage(cli_result["derived_manifest_id"])) == set(
             normalized_manifests.values()
         )
+
+    # The adjustment-factor pipeline must consume the same unadjusted daily
+    # bars, and must reject ambiguous source closes rather than picking one.
+    from datetime import timezone
+    from ashare_data.corporate_actions_mapping import (
+        publish_corporate_action_adjustment_factors,
+        publish_reconciled_corporate_action_batch,
+    )
+    with MetadataCatalog(catalog_path) as catalog:
+        from ashare_data.metadata.source_registry import load_source_registry
+        catalog.register_source_registry(load_source_registry(root / "configs/sources/registry.yaml"))
+        corporate = publish_reconciled_corporate_action_batch(
+            {"akshare": [{
+                "security_code": "600000.SH",
+                "source_endpoint": "stock_dividend_cninfo",
+                "source_payload": {
+                    "实施方案公告日期": "2026-12-01",
+                    "除权日": "2026-12-15",
+                    "派息比例": 2.5,
+                },
+            }]},
+            collected_at=datetime(2026, 12, 18, tzinfo=timezone.utc),
+            start_date=date(2026, 1, 1), end_date=date(2026, 12, 31),
+            run_id="daily-e2e-corporate-action",
+            data_root=str(data_root), manifest_root=str(manifest_root),
+            catalog=catalog,
+            schema_registry_path=str(root / "configs/schemas/registry.yaml"),
+            quality_rules_path=str(root / "configs/quality/rules.yaml"),
+            code_version="test",
+        )
+        factors = publish_corporate_action_adjustment_factors(
+            None, collected_at=datetime(2026, 12, 18, tzinfo=timezone.utc),
+            run_id="daily-e2e-adjustment-factors",
+            data_root=str(data_root), manifest_root=str(manifest_root),
+            catalog=catalog,
+            schema_registry_path=str(root / "configs/schemas/registry.yaml"),
+            quality_rules_path=str(root / "configs/quality/rules.yaml"),
+            code_version="test",
+        )
+        assert factors["status"] == "adjustment_factors_published"
+        assert factors["parent_manifest_id"] == corporate["normalized_manifest"].manifest_id
+        factor_files = [
+            item for item in catalog.list_files(factors["manifest"].manifest_id)
+            if item["file_path"].endswith(".parquet")
+        ]
+        factor_rows = pq.read_table(data_root / factor_files[0]["file_path"]).to_pylist()
+        assert factor_rows[0]["previous_close"] == 10.5000000000
+        assert factor_rows[0]["theoretical_ex_price"] == 10.2500000000
+        assert catalog.lineage(factors["manifest"].manifest_id) == [
+            corporate["normalized_manifest"].manifest_id
+        ]

@@ -1161,3 +1161,26 @@ def test_conflicting_quarantined_action_does_not_change_published_adjustment_fac
         assert len(rows) == 1
         assert rows[0]["theoretical_ex_price"] == Decimal("9.9500000000")
         assert rows[0]["previous_close"] == Decimal("10.2000000000")
+
+
+
+def test_load_previous_closes_rejects_conflicting_source_prices(tmp_path):
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+    from ashare_data.corporate_actions_mapping import load_previous_closes_from_parquet
+
+    root = tmp_path / "normalized" / "market" / "stock_daily"
+    for source, close in (("baostock", 10.2), ("akshare", 10.3)):
+        folder = root / source
+        folder.mkdir(parents=True)
+        pq.write_table(pa.Table.from_pylist([{
+            "security_code": "600000.SH",
+            "trade_date": date(2026, 12, 14),
+            "close": close,
+        }]), folder / "daily.parquet")
+
+    with pytest.raises(ValueError, match="conflicting previous trading closes"):
+        load_previous_closes_from_parquet(tmp_path, [{
+            "security_code": "600000.SH",
+            "ex_date": date(2026, 12, 15),
+        }])

@@ -911,27 +911,54 @@ def load_previous_closes_from_parquet(
     connection = duckdb.connect(":memory:")
     try:
         connection.register("requested_actions", requested_table)
+        parquet_paths = [str(path) for path in files]
         rows = connection.execute(
             """
-            SELECT requested.security_code, requested.ex_date, prior.close
-            FROM requested_actions AS requested
-            LEFT JOIN LATERAL (
-                SELECT bars.close
-                FROM read_parquet(?, union_by_name = true) AS bars
-                WHERE bars.security_code = requested.security_code
-                  AND bars.trade_date < requested.ex_date
-                ORDER BY bars.trade_date DESC
-                LIMIT 1
-            ) AS prior ON TRUE
+            WITH prior_dates AS (
+                SELECT requested.security_code, requested.ex_date,
+                       MAX(bars.trade_date) AS prior_trade_date
+                FROM requested_actions AS requested
+                LEFT JOIN read_parquet(?, union_by_name = true) AS bars
+                  ON bars.security_code = requested.security_code
+                 AND bars.trade_date < requested.ex_date
+                GROUP BY requested.security_code, requested.ex_date
+            )
+            SELECT prior_dates.security_code, prior_dates.ex_date,
+                   prior_dates.prior_trade_date,
+                   COUNT(DISTINCT bars.close) AS distinct_close_count,
+                   MIN(bars.close) AS min_close,
+                   MAX(bars.close) AS max_close
+            FROM prior_dates
+            LEFT JOIN read_parquet(?, union_by_name = true) AS bars
+              ON bars.security_code = prior_dates.security_code
+             AND bars.trade_date = prior_dates.prior_trade_date
+            GROUP BY prior_dates.security_code, prior_dates.ex_date,
+                     prior_dates.prior_trade_date
             """,
-            [[str(path) for path in files]],
+            [parquet_paths, parquet_paths],
         ).fetchall()
     finally:
         connection.close()
-    missing = [(code, ex_date) for code, ex_date, close in rows if close is None]
+    missing = [
+        (code, ex_date) for code, ex_date, prior_date, close_count, min_close, max_close in rows
+        if prior_date is None or min_close is None
+    ]
     if missing:
         raise ValueError(f"previous trading close missing for corporate actions: {missing[:10]}")
-    return {(code, ex_date): Decimal(str(close)) for code, ex_date, close in rows}
+    conflicts = [
+        (code, ex_date, prior_date, str(min_close), str(max_close))
+        for code, ex_date, prior_date, close_count, min_close, max_close in rows
+        if close_count > 1
+    ]
+    if conflicts:
+        raise ValueError(
+            "conflicting previous trading closes across stock_daily Parquet sources: "
+            f"{conflicts[:10]}"
+        )
+    return {
+        (code, ex_date): Decimal(str(min_close))
+        for code, ex_date, prior_date, close_count, min_close, max_close in rows
+    }
 
 def publish_corporate_action_adjustment_factors(
     previous_closes: Mapping[tuple[str, date], Any] | None = None, *,

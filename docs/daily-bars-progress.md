@@ -1,56 +1,70 @@
 # 个股日线行情数据底座进度
 
-## 目标与约束
-- 正式数据集为未复权 `stock_daily`，价格单位 CNY/share、成交量单位 share、成交额单位 CNY。
+## 目标与边界
+
+- 正式行情数据集：未复权 `stock_daily`；价格单位 CNY/share、成交量单位 share、成交额单位 CNY。
 - 三个来源同步维护：BaoStock、AKShare、TQCenter。
-- RAW 保留供应商原始字段；NORMALIZED 统一字段与单位；Parquet、Manifest、DuckDB Catalog 记录存储和血缘。
-- GitHub Actions 只做 mock/fixture、CLI 检查和单只证券/短日期窗口真实接入 smoke；不做全市场或全历史采集。
-- TQCenter 通过注入 callable 做契约测试；Windows 客户端原生验证不是 CI/release gate。
+- RAW 保留供应商字段；NORMALIZED 统一字段和单位；Parquet 保存数据，Manifest 与 DuckDB Catalog 保存元数据及血缘。
+- 本地采集 CLI 不设单证券/短日期硬限制；`--max-rows` 是可选安全阀。
+- GitHub Actions 只执行 fixture、代码测试和有界真实接入 smoke；真实数据 smoke 限定一只证券、最多 10 个自然日，绝不全市场或全历史采集。
+- TQCenter 通过注入 callable 和 fixture 验证，不启动 Windows 桌面程序；Windows native smoke 不是 CI/release gate。
+- 日线统一保存未复权数据；复权由公司行为事件和派生因子单独计算，禁止将复权行情再次套用复权因子。
 
-## 已有能力
-- 三来源未复权日线适配器和 RAW collector。
-- BaoStock 明确使用 `adjustflag=3`；AKShare 使用历史日线接口并传入 `adjust=""`；TQCenter 支持列名及 share/lot、CNY/万元映射配置。
-- `scripts/collect_daily_bars.py` 支持本地完整范围采集，发布 RAW 和 NORMALIZED Parquet，并注册 Manifest/Catalog。
-- NORMALIZED schema 定义主键 `(security_code, trade_date)` 和统一单位。
+## 已实现
 
-## 本轮集中开发
-- [x] 数值质量边界：拒绝 NaN、正负 Infinity、布尔值伪装数值；校验 collected_at 必须为带时区 datetime。
-- [x] 新增 `reconcile_stock_daily_sources()`：按证券和交易日比较三源已标准化数据；数值通过 Decimal 语义比较，避免二进制浮点表示误差。
-- [x] 对账结果区分 `single_source`、`matched`、`mismatch`；冲突报告逐字段列出来源值，不自动选择赢家、不覆盖源数据。
-- [x] 新增 `scripts/reconcile_daily_bars.py`，可读取本地多个来源的 NORMALIZED Parquet 并生成 JSON 对账报告；发现 mismatch 时以非零状态退出。
-- [ ] 将对账函数接入统一本地采集编排，自动发现本次 run 的多个来源产物并将报告登记到 Manifest/Catalog 血缘。
-- [ ] 补齐三源相同样本的 RAW→NORMALIZED→Parquet→Manifest/Catalog 集成验收。
-- [ ] 增加重复运行幂等性、跨来源补充和冲突回归测试。
-- [ ] 使用有界真实数据分别验证 BaoStock、AKShare；TQCenter 继续用注入 fixture 验证接口契约。
-- [ ] 与公司行为/复权因子链路进行日线级一致性核对。
+- [x] BaoStock、AKShare、TQCenter 三源 RAW collector 和标准化 adapter。
+- [x] BaoStock 明确请求 `adjustflag=3`；AKShare 历史日线接口明确传入 `adjust=""`；TQCenter 支持列映射及 share/lot、CNY/10k_CNY 配置。
+- [x] 统一规范证券代码、交易日期、OHLC、成交量、成交额和未复权语义；拒绝非有限数值、布尔数值、越界日期、重复日期和无时区采集时间。
+- [x] 本地采集 CLI：RAW JSONL + RAW Manifest，再标准化并发布 NORMALIZED Parquet + Manifest，注册 DuckDB Catalog；NORMALIZED manifest parent 指向 RAW manifest。
+- [x] 跨源对账按 `(security_code, trade_date)` 严格校验键，Decimal 语义比较，输出 `matched / mismatch / single_source`；冲突保留逐字段差异，不静默选择赢家。
+- [x] 对账 CLI 读取多个来源的 NORMALIZED Parquet，输出 JSON 审计报告；可将报告登记为 DERIVED Manifest，并显式关联本次输入的 NORMALIZED parent manifests。
+- [x] DERIVED 报告 Manifest 使用 schema registry 实际版本，row_count 对应报告记录数；发现 mismatch 时 quality_status 标记为 failed，而不是错误地标记 passed。
+- [x] 三源同样本单位换算 fixture：BaoStock 股、AKShare 手、TQCenter 手与万元成交额归一后对齐；另测来源冲突识别。
+- [x] 三源 RAW → NORMALIZED → Parquet → Manifest/Catalog → 对账报告 → DERIVED lineage 的 E2E fixture。
+- [x] 复权因子既有独立发布测试；本轮补充日线多源 close 一致性检查，避免多个 Parquet 来源同日收盘价不一致时随机取值。
+- [x] 将有界日线真实数据 smoke 纳入 A1.7 workflow：BaoStock 与 AKShare 各自只查询 `600000.SH`，日期窗口不超过 10 个自然日；TQCenter 继续 fixture 契约验证。
 
-## 本地多源对账用法
-在分别完成各来源的 NORMALIZED 采集后，传入对应 Parquet 文件：
+## 仍需完成的验收
+
+- [ ] 本次新增三源 E2E、DERIVED 元数据、复权因子联动和冲突 close 检查，等待对应最新 CI 完成；未通过前不标记为 CI 验收通过。
+- [ ] 本次新增 BaoStock、AKShare 日线真实 smoke 等待 workflow 实际运行；只有 smoke 输出成功才记为真实接口接入通过。
+- [ ] 若有界真实 smoke 发现 provider 字段或单位与 fixture 契约不一致，修复 adapter 后重跑；不扩大采集范围。
+- [ ] Windows TQCenter 原生接口仅在用户本地环境可用时做可选人工验收，不阻塞代码和 fixture 的完成。
+
+## 关键使用方式
+
+单来源完整本地采集（示例）：
+
+```bash
+python scripts/collect_daily_bars.py \
+  --source baostock \
+  --security-codes 600000.SH \
+  --start-date 2010-01-01 \
+  --end-date 2026-12-18 \
+  --run-id stock-daily-baostock-600000
+```
+
+多源对账：
+
 ```bash
 python scripts/reconcile_daily_bars.py \
   --input baostock=data/normalized/market/stock_daily/baostock/<run-id>.parquet \
   --input akshare=data/normalized/market/stock_daily/akshare/<run-id>.parquet \
   --input tqcenter=data/normalized/market/stock_daily/tqcenter/<run-id>.parquet \
-  --output reports/daily-bars-reconciliation.json
+  --output data/derived/daily-bars-reconciliation.json
 ```
-当前 CLI 生成 JSON 差异报告；发现跨源差异时以非零状态退出。对账结果尚未作为 DERIVED 数据集登记到 Catalog，血缘登记仍是后续任务。
 
-## 当前代码提交
-- `fe46b4d`：数值非有限值与采集时间戳校验。
-- `c58a2c1`：对应边界测试。
-- `6223732`：新增三源日线对账函数。
-- `892f428`：新增对账匹配、冲突、单源、重复和非有限值测试。
-- `e4edbbb`：新增本地 Parquet 对账 CLI。
-- `ad9852c`：新增 Parquet 对账 CLI 集成测试。
-- `8a6fd0c`：将对账模块和 CLI 纳入 A1.7 workflow 的路径触发、编译和帮助检查。
+若发布 DERIVED Manifest，还需传入每个 NORMALIZED parent 的 manifest ID：
 
-截至本次记录，56 项核心测试在 Run [50295927325](https://github.com/billowy-ai/AShareData/actions/runs/50295927325) 通过；该运行覆盖数值边界和对账函数测试。新增 CLI 集成测试提交晚于该次运行，尚未取得对应 CI 结果，不计入已通过数量。
+```bash
+  --data-root data --manifest-root manifests --catalog-path catalog.duckdb \
+  --parent-manifest <baostock-normalized-manifest-id> \
+  --parent-manifest <akshare-normalized-manifest-id> \
+  --parent-manifest <tqcenter-normalized-manifest-id>
+```
 
-以上提交均在 `future`；测试是否通过以对应 GitHub Actions 结果为准。当前对账函数尚未接入本地采集 CLI，因此不能将“对账编排完成”或“真实三源对账通过”标记为完成。
+## 最新验证记录
 
-
-## 本轮迭代补强（2026-12-18）
-- [x] 对账主键校验收紧：要求标准交易所后缀证券代码和严格的 `datetime.date`，拒绝字符串日期及 `datetime`，避免混合键类型排序异常。
-- [ ] 本轮新增边界测试等待 GitHub Actions 验证。
-- [ ] 对账结果登记 DERIVED Manifest/Catalog 血缘仍未完成；本轮不将其误报为完成。
-- [ ] 三源同样本 RAW→NORMALIZED→Parquet 集成验收及复权因子联动仍待完成。
+- `8998547`：修复 reconciliation CLI 测试导入与 JSON 输出；Run [50297730856](https://github.com/billowy-ai/AShareData/actions/runs/50297730856) A1.7 成功，Run [50297730879](https://github.com/billowy-ai/AShareData/actions/runs/50297730879) Security Master 成功。
+- `d3d0bbb`：增加三源标准化与 RAW→Parquet→DERIVED lineage E2E；A1.7 Run [50298783223](https://github.com/billowy-ai/AShareData/actions/runs/50298783223) 的测试步骤成功；Security Master Run [50298783236](https://github.com/billowy-ai/AShareData/actions/runs/50298783236) 成功。该提交尚未包含本节后续新增的复权因子联动和真实日线 smoke 工作流。
+- 当前开发分支：`future`。不自动合并 `main`。
