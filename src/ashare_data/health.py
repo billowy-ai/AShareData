@@ -386,7 +386,7 @@ def compare_membership_snapshots(
         "unmatched_scope_count": len(unmatched),
         "union_member_count": total_union, "symmetric_difference_count": total_diff,
         "mismatch_rate": round(total_diff / total_union, 6) if total_union else None,
-        "status": "unknown" if not common else "measured",
+        "status": "unknown" if not left and not right else "measured",
         "scopes": per_scope,
     }
 
