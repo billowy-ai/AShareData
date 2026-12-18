@@ -236,3 +236,10 @@ def test_efinance_record_normalizes_without_inventing_lifecycle_dates():
     assert normalized["security_code"] == "600000.SH"
     assert normalized["list_date"] is None
     assert normalized["list_status"] == "unknown"
+
+
+def test_efinance_source_is_registered_with_supported_status():
+    from ashare_data.metadata.source_registry import load_source_registry, source_by_id
+    registry = load_source_registry(ROOT / "configs/sources/registry.yaml")
+    assert source_by_id(registry, "efinance")["status"] == "configured"
+    assert source_by_id(registry, "baostock")["status"] == "validated"
