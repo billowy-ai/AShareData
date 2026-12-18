@@ -48,6 +48,31 @@ class CorporateActionReconciliationPipeline:
     ) -> None:
         self.source_priority = dict(source_priority or {})
 
+    def collect(
+        self,
+        adapters: Mapping[str, CorporateActionSourceAdapter],
+        security_codes: Sequence[str], *,
+        start_date: date, end_date: date, run_id: str,
+    ) -> CorporateActionBatch:
+        """Collect from every configured adapter into one reconciliation batch."""
+        if not security_codes:
+            raise ValueError("security_codes cannot be empty")
+        if start_date > end_date:
+            raise ValueError("start_date cannot be later than end_date")
+        records: dict[str, list[Mapping[str, Any]]] = {}
+        for source in sorted(adapters):
+            adapter = adapters[source]
+            if adapter.source_id != source:
+                raise ValueError(
+                    f"adapter key {source!r} does not match source_id {adapter.source_id!r}"
+                )
+            rows = adapter.collect(
+                security_codes, start_date=start_date, end_date=end_date,
+                run_id=f"{run_id}-{source}",
+            )
+            records[source] = list(rows)
+        return CorporateActionBatch(records)
+
     def normalize(
         self, batch: CorporateActionBatch, *,
         collected_at: datetime, start_date: date, end_date: date,
