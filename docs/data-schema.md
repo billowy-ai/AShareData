@@ -194,6 +194,8 @@ event_type 初始枚举：risk_warning_applied、risk_warning_changed、risk_war
 
 #### 公司行为来源映射规则（D04）
 
+RAW 数据集 `corporate_actions_raw` 以 raw_record_id 为主键，保存 security_code、source、source_endpoint、source_payload_json 和 collected_at。每条来源记录先进入 RAW，再经过 source-specific mapping 生成 NORMALIZED `corporate_actions`；两层均通过 schema registry、Arrow 表契约和 quality validator 后才能发布。
+
 | 来源 | 源字段 | 标准字段 | 转换 |
 |---|---|---|---|
 | AKShare CNINFO | 派息比例 | cash_dividend_per_share | 源值为每 10 股金额，除以 10，单位 CNY/share |
