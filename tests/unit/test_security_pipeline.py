@@ -70,3 +70,58 @@ def test_publish_registers_manifest_quality_and_file_hashes(tmp_path):
         assert all(item.sha256 for item in saved.files)
         assert catalog.list_manifests("security_master")[0]["manifest_id"] == manifest.manifest_id
 
+
+
+
+def test_akshare_live_adapter_is_single_symbol_and_lazy(monkeypatch):
+    import sys
+    from types import SimpleNamespace
+    from ashare_data.collection.security_master import fetch_akshare_security
+
+    calls = []
+    class Frame:
+        empty = False
+        def iterrows(self):
+            return iter(enumerate([
+                {"item": "股票代码", "value": "600000"},
+                {"item": "股票简称", "value": "浦发银行"},
+                {"item": "上市时间", "value": "19991110"},
+                {"item": "行业", "value": "银行"},
+            ]))
+
+    def fetch(*, symbol):
+        calls.append(symbol)
+        return Frame()
+
+    monkeypatch.setitem(sys.modules, "akshare", SimpleNamespace(stock_individual_info_em=fetch))
+    row = fetch_akshare_security("600000.SH")
+    assert calls == ["600000"]
+    assert row["代码"] == "600000"
+    assert row["名称"] == "浦发银行"
+    assert row["上市时间"] == "19991110"
+    assert row["行业"] == "银行"
+
+
+def test_akshare_live_adapter_rejects_mismatched_symbol(monkeypatch):
+    import sys
+    from types import SimpleNamespace
+    from ashare_data.collection.security_master import fetch_akshare_security
+
+    class Frame:
+        empty = False
+        def iterrows(self):
+            return iter(enumerate([
+                {"item": "股票代码", "value": "000001"},
+                {"item": "股票简称", "value": "平安银行"},
+            ]))
+
+    monkeypatch.setitem(sys.modules, "akshare",
+                        SimpleNamespace(stock_individual_info_em=lambda **kwargs: Frame()))
+    with pytest.raises(ValueError, match="does not match"):
+        fetch_akshare_security("600000.SH")
+
+
+def test_akshare_live_adapter_requires_explicit_exchange():
+    from ashare_data.collection.security_master import fetch_akshare_security
+    with pytest.raises(ValueError, match="exchange"):
+        fetch_akshare_security("600000")
