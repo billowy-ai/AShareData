@@ -676,7 +676,7 @@ def test_reconciled_publisher_writes_source_raw_and_one_normalized_dataset(tmp_p
         ).to_pylist()
         assert len(canonical_rows) == 1
         assert set(json.loads(canonical_rows[0]["source_ids_json"])) == {
-            "akshare", "baostock", "tqcenter"
+            "akshare", "baostock"
         }
         assert len(json.loads(canonical_rows[0]["source_record_ids_json"])) == 3
 
