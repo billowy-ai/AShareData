@@ -1,12 +1,11 @@
-batch_id: 2026-12-19-d2.5-health-evidence-complete
+batch_id: 2026-12-19-d2.5-health-evidence-schema-order-fix
 branch: future
 scope:
-  - RT-001 through RT-114 ledger import, strict state parsing and no automatic promotion
-  - source and dataset collection reliability, retry counts and bounded per-run evidence
-  - collection attempt schema migrations and JSON-safe health report serialization
-  - explicit per-domain coverage benchmark templates with no guessed denominators
-  - denominator and observation provenance persistence and coverage over-count rejection
-  - bounded real-data evidence package import linked to RT IDs
-  - idempotent evidence imports, credential-key rejection and immutable ledger statuses
-  - Data Health report schema 1.2.0 and reproducibility/unknown-state regression tests
-summary: "D2.1-D2.5 implementation batch. Offline compile and full pytest only; no live providers, no Parquet scans, no full-market or full-history collection. Real-data RT statuses remain unchanged."
+  - D2.1 RT ledger parsing and report integration
+  - D2.2 collection retry and per-run evidence
+  - D2.3 evidence-backed coverage benchmark templates and importer
+  - D2.4 bounded RT evidence package import and idempotency
+  - D2.5 report schema 1.2.0 and reproducibility checks
+  - fix Catalog initialization order for coverage provenance migration
+  - regression coverage for fresh and legacy DuckDB schemas
+summary: "Final D2.1-D2.5 offline regression after correcting migration ordering. No live providers, no Parquet scans, no full-market or full-history collection. RT statuses unchanged."
