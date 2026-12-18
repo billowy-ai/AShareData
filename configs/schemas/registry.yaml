@@ -177,6 +177,7 @@ datasets:
       transfer_share_ratio: {type: decimal, unit: fraction, nullable: true}
       rights_issue_ratio: {type: decimal, unit: fraction, nullable: true}
       rights_issue_price: {type: decimal, unit: "CNY/share", nullable: true}
+      currency: {type: string, nullable: true}
       revision_id: {type: string, nullable: false}
       source: {type: string, nullable: false}
       source_record_id: {type: string, nullable: true}
