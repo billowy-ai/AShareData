@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 
 import pytest
 
-from ashare_data.health import analyze_data_health, audit_pit_records, write_health_report
+from ashare_data.health import (analyze_data_health, audit_pit_records, compare_membership_snapshots,\n                                record_membership_snapshot_comparison, write_health_report)
 from ashare_data.metadata.catalog import MetadataCatalog
 from ashare_data.metadata.manifest import ManifestFile, build_manifest
 
@@ -237,3 +237,46 @@ def test_single_source_quality_pass_does_not_claim_independent_accuracy(tmp_path
     accuracy = report["datasets"][0]["dimensions"]["accuracy"]
     assert accuracy["status"] == "unknown"
     assert accuracy["score"] is None
+
+
+def test_industry_and_concept_membership_snapshot_reconciliation():
+    left = [
+        {"taxonomy": "SW", "taxonomy_version": "2021", "industry_code": "801010",
+         "snapshot_date": __import__("datetime").date(2026,12,18), "member_code": "000001.SZ"},
+        {"taxonomy": "SW", "taxonomy_version": "2021", "industry_code": "801010",
+         "snapshot_date": __import__("datetime").date(2026,12,18), "member_code": "000002.SZ"},
+    ]
+    right = [dict(left[0]), {
+        "taxonomy": "SW", "taxonomy_version": "2021", "industry_code": "801010",
+        "snapshot_date": __import__("datetime").date(2026,12,18), "member_code": "000003.SZ",
+    }]
+    result = compare_membership_snapshots(
+        left, right, left_source="akshare", right_source="tqcenter",
+        category_field="industry_code",
+    )
+    assert result["compared_scope_count"] == 1
+    assert result["symmetric_difference_count"] == 2
+    assert result["mismatch_rate"] == 0.666667
+
+
+def test_membership_comparison_persists_as_health_accuracy_evidence(tmp_path):
+    from datetime import date
+
+    now = datetime(2026,12,19,tzinfo=timezone.utc)
+    left = [{"taxonomy":"EASTMONEY","taxonomy_version":"current","concept_code":"C1",
+             "snapshot_date":date(2026,12,18),"member_code":"000001.SZ"}]
+    right = [dict(left[0])]
+    with MetadataCatalog(tmp_path / "membership.duckdb") as catalog:
+        catalog.register_source_registry({"sources":[
+            {"source_id":"tqcenter","name":"TQ","source_type":"desktop","status":"configured",
+             "priority":1,"domains":[],"notes":""}
+        ]})
+        catalog.register_manifest(_manifest(layer="RAW"))
+        record_membership_snapshot_comparison(
+            catalog,dataset_name="stock_daily",left_rows=left,right_rows=right,
+            left_source="akshare",right_source="tqcenter",category_field="concept_code",
+            measured_at=now,
+        )
+        report=analyze_data_health(catalog,as_of=now)
+    assert report["datasets"][0]["membership_reconciliation"][0]["comparison_type"] == "concept_membership"
+    assert report["datasets"][0]["dimensions"]["accuracy"]["status"] == "pass"
