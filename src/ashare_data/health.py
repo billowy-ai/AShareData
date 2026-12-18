@@ -48,6 +48,12 @@ def analyze_data_health(
         raise ValueError("as_of must be timezone-aware")
     now = now.astimezone(timezone.utc)
     inventory = catalog.health_inventory(reliability_window_days=reliability_window_days)
+    evidence_inventory = (catalog.health_evidence_inventory()
+                         if hasattr(catalog, "health_evidence_inventory") else {})
+    coverage_targets = evidence_inventory.get("health_coverage_targets", [])
+    coverage_observations = evidence_inventory.get("health_coverage_observations", [])
+    comparisons = evidence_inventory.get("health_comparison_results", [])
+    pit_findings = evidence_inventory.get("health_pit_findings", [])
     source_by_id = {item["source_id"]: item for item in inventory["sources"]}
     dataset_reports = []
 
@@ -62,27 +68,81 @@ def analyze_data_health(
             })
             continue
 
+        dataset_name = item["dataset_name"]
         row_count = item.get("row_count")
         file_count = item.get("file_count")
         registered_files = item.get("registered_file_count")
-        complete = (row_count is not None and row_count > 0 and file_count is not None
-                    and file_count > 0 and registered_files == file_count)
+        file_complete = (row_count is not None and row_count > 0 and file_count is not None
+                         and file_count > 0 and registered_files == file_count)
+        coverage_for_dataset = [target for target in coverage_targets if target["dataset_name"] == dataset_name]
+        coverage_evidence, coverage_scores = [], []
+        for target in coverage_for_dataset:
+            observations = [obs for obs in coverage_observations
+                            if obs["target_id"] == target["target_id"] and obs["measured_at"] <= now]
+            if not observations:
+                coverage_evidence.append({"scope_key": target["scope_key"], "expected_count": target["expected_count"],
+                                          "status": "unknown", "reason": "no coverage observation"})
+                continue
+            observation = max(observations, key=lambda obs: obs["measured_at"])
+            ratio = min(observation["observed_count"] / target["expected_count"], 1.0)
+            coverage_scores.append(ratio * 100)
+            coverage_evidence.append({
+                "scope_key": target["scope_key"], "expected_count": target["expected_count"],
+                "observed_count": observation["observed_count"], "coverage_ratio": round(ratio, 4),
+                "measured_at": _iso(observation["measured_at"]),
+                "evidence": json.loads(observation["evidence_json"]),
+            })
+        coverage_score = sum(coverage_scores) / len(coverage_scores) if coverage_scores else None
+        coverage_status = ("pass" if coverage_score >= 0.99 else
+                           "warning" if coverage_score >= 0.95 else "fail") if coverage_score is not None else "unknown"
         dims["completeness"] = {
-            "status": "pass" if complete else "fail",
-            "score": 100.0 if complete else 0.0,
+            "status": "fail" if not file_complete else coverage_status if coverage_score is not None else "pass",
+            "score": min(100.0 if file_complete else 0.0, coverage_score)
+                     if coverage_score is not None else (100.0 if file_complete else 0.0),
             "evidence": [{"row_count": row_count, "manifest_file_count": file_count,
                           "registered_file_count": registered_files,
-                          "file_registration_complete": registered_files == file_count}],
+                          "file_registration_complete": registered_files == file_count,
+                          "coverage_targets": coverage_evidence,
+                          "coverage_basis": "explicit registered denominators only"}],
         }
         quality = item.get("quality_status")
-        if quality in {"passed", "failed"}:
+        comparisons_for_dataset = [entry for entry in comparisons
+                                   if entry["dataset_name"] == dataset_name and entry["measured_at"] <= now]
+        latest_comparisons = {}
+        for entry in comparisons_for_dataset:
+            key = (entry["comparison_type"], entry["left_source"], entry["right_source"])
+            if key not in latest_comparisons or entry["measured_at"] > latest_comparisons[key]["measured_at"]:
+                latest_comparisons[key] = entry
+        comparison_evidence, comparison_scores = [], []
+        for entry in latest_comparisons.values():
+            rate = entry["mismatch_count"] / entry["sample_count"]
+            comparison_scores.append(max(0.0, 100.0 * (1.0 - rate)))
+            comparison_evidence.append({
+                "comparison_type": entry["comparison_type"], "left_source": entry["left_source"],
+                "right_source": entry["right_source"], "sample_count": entry["sample_count"],
+                "mismatch_count": entry["mismatch_count"], "mismatch_rate": round(rate, 4),
+                "measured_at": _iso(entry["measured_at"]),
+                "evidence": json.loads(entry["evidence_json"]),
+            })
+        if comparison_scores:
+            rates = [entry["mismatch_count"] / entry["sample_count"] for entry in latest_comparisons.values()]
+            small_sample = any(entry["sample_count"] < 10 for entry in latest_comparisons.values())
+            max_rate = max(rates)
+            accuracy_status = ("warning" if small_sample else "fail" if max_rate > 0.05
+                               else "warning" if max_rate > 0.01 else "pass")
+            dims["accuracy"] = {"status": accuracy_status,
+                                "score": round(sum(comparison_scores) / len(comparison_scores), 2),
+                                "evidence": comparison_evidence}
+        elif quality in {"passed", "failed"}:
             dims["accuracy"] = {
                 "status": "pass" if quality == "passed" else "fail",
                 "score": 100.0 if quality == "passed" else 0.0,
-                "evidence": [{"manifest_quality_status": quality}],
+                "evidence": [{"manifest_quality_status": quality,
+                              "note": "quality report only; no independent cross-source comparison"}],
             }
         else:
-            dims["accuracy"]["evidence"].append({"manifest_quality_status": quality or "missing"})
+            dims["accuracy"]["evidence"].append({"manifest_quality_status": quality or "missing",
+                                                 "reason": "no independent comparison evidence"})
 
         max_date = item.get("max_date")
         if max_date is not None:
@@ -158,12 +218,34 @@ def analyze_data_health(
                   "warning" if "warning" in statuses else
                   "pass" if assessed and all(s == "pass" for s in statuses) else
                   "partial" if assessed else "not_assessed")
+        dataset_pit_findings = [finding for finding in pit_findings
+                                if finding["dataset_name"] == dataset_name and finding["checked_at"] <= now]
+        latest_pit = {}
+        for finding in dataset_pit_findings:
+            key = finding["finding_type"]
+            if key not in latest_pit or finding["checked_at"] > latest_pit[key]["checked_at"]:
+                latest_pit[key] = finding
+        pit_risk = {
+            "status": ("fail" if any(f["severity"] in {"error", "critical"} and f["finding_count"] > 0
+                                     for f in latest_pit.values()) else
+                       "warning" if any(f["severity"] == "warning" and f["finding_count"] > 0
+                                        for f in latest_pit.values()) else
+                       "pass" if latest_pit and all(f["finding_count"] == 0 for f in latest_pit.values())
+                       else "unknown"),
+            "findings": [{"finding_type": f["finding_type"], "severity": f["severity"],
+                          "finding_count": f["finding_count"], "checked_at": _iso(f["checked_at"]),
+                          "evidence": json.loads(f["evidence_json"])} for f in latest_pit.values()],
+            "note": "PIT status requires explicit audit evidence; missing evidence remains unknown.",
+        }
+        membership_comparisons = [entry for entry in comparison_evidence
+                                  if entry["comparison_type"] in {"industry_membership", "concept_membership"}]
         dataset_reports.append({
             "dataset_name": item["dataset_name"], "layer": item["layer"],
             "status": status, "score": round(score, 2) if score is not None else None,
             "assessed_dimensions": len(assessed), "dimensions": dims,
             "manifest_id": manifest_id, "dataset_version": item.get("latest_version"),
             "source_id": source_id, "row_count": row_count,
+            "pit_risk": pit_risk, "membership_reconciliation": membership_comparisons,
             "data_range": {"min_date": _iso(item.get("min_date")), "max_date": _iso(max_date)},
         })
 
@@ -194,6 +276,16 @@ def analyze_data_health(
             "a simple mean across unlike datasets would be misleading."
         ),
         "critical_findings": critical_findings,
+        "pit_risk_summary": {
+            "dataset_count_with_findings": sum(1 for item in dataset_reports
+                                               if item.get("pit_risk", {}).get("status") in {"warning", "fail"}),
+            "unknown_dataset_count": sum(1 for item in dataset_reports
+                                         if item.get("pit_risk", {}).get("status") == "unknown"),
+        },
+        "membership_reconciliation": [
+            {"dataset_name": item["dataset_name"], **comparison}
+            for item in dataset_reports for comparison in item.get("membership_reconciliation", [])
+        ],
         "coverage": {"dataset_count": total, "assessed_dataset_count": len(assessed_datasets),
                      "assessed_ratio": round(len(assessed_datasets) / total, 4) if total else 0.0,
                      "assessed_dimension_count": assessed_dimension_count,
@@ -205,7 +297,7 @@ def analyze_data_health(
         "limitations": [
             "Metadata-only analysis; Parquet payloads are not scanned.",
             "A configured or validated source registry flag is not a measured runtime success rate.",
-            "PIT leakage and RT-001..RT-114 real-data acceptance require dedicated evidence and are not inferred here.",
+            "PIT risk is assessed only from explicit recorded audit findings; missing audit evidence remains unknown.",
             "Unknown dimensions are excluded from scores and remain visible as unknown.",
         ],
         "sources": [{
