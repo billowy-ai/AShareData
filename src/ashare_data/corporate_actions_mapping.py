@@ -349,16 +349,7 @@ def reconcile_corporate_action_facts(
     for row in records:
         ex_date = optional_date(row.get("ex_date"))
         if ex_date is not None:
-            # Do not collapse distinct economic actions merely because they
-            # share an ex-date. The normalized action class is part of the
-            # provisional event key; cross-source rows of the same class can
-            # still complement one another below.
-            key = (
-                str(row.get("security_code") or ""),
-                "ex_date",
-                ex_date,
-                str(row.get("action_type") or "unknown"),
-            )
+            key = (str(row.get("security_code") or ""), "ex_date", ex_date)
         else:
             announcement = optional_date(
                 row.get("implementation_announcement_date")
