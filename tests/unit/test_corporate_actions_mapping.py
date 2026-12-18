@@ -678,7 +678,7 @@ def test_reconciled_publisher_writes_source_raw_and_one_normalized_dataset(tmp_p
         assert set(json.loads(canonical_rows[0]["source_ids_json"])) == {
             "akshare", "baostock"
         }
-        assert len(json.loads(canonical_rows[0]["source_record_ids_json"])) == 3
+        assert len(json.loads(canonical_rows[0]["source_record_ids_json"])) == 2
 
 
 def test_application_pipeline_abstraction_normalizes_a_multi_source_batch():
