@@ -920,3 +920,15 @@ See [industry data guide](industry-data.md). This is a code foundation milestone
 - 行业/概念成员对账增加仅单侧存在的 scope 差异统计。
 - PIT 审计补充同一证券/分类范围有效区间重叠检查。
 - 准确性只有独立来源样本量达到最低门槛且差异率满足阈值时才可 pass。
+
+
+### D1.9 覆盖率、多源准确性、成员对账与 PIT 风险最终验收（2026-12-19）
+
+- 最终集中回归 [Run #19](https://github.com/billowy-ai/AShareData/actions/runs/50354151969)：**339 passed，0 failed，3 warnings**。
+- Python 3.12 `compileall src scripts` 通过。
+- 覆盖率使用显式分母和观测；多 scope 采用最低覆盖率，不用平均数掩盖短板。
+- 准确性必须有独立来源比较；单来源 quality pass 不会伪装成独立准确性通过。
+- 行业/概念成分快照对账按 taxonomy、taxonomy_version、分类代码和 snapshot_date 严格匹配；单侧缺失 scope 计入差异。
+- PIT 检查覆盖 available_at 缺失/晚于 knowledge cutoff、snapshot-only 混入、有效期无效及区间重叠；审计结果可持久化并参与数据集健康状态。
+- 真实数据 Smoke skipped；未访问 AKShare/BaoStock 实时接口，未启动 TQCenter Windows 客户端，未执行全市场或全历史采集。
+- D1.9 离线功能实现与回归完成。RT-001–RT-114 真实数据验收状态保持原值，不能以本次离线 CI 通过代替真实数据验收。
