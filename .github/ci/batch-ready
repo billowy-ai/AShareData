@@ -1,10 +1,8 @@
-batch_id: 2026-12-19-d3.4-corporate-action-smoke
+batch_id: 2026-12-19-d3.4-corporate-action-smoke-compatibility-fix
 branch: future
 scope:
-  - RT-051 BaoStock dividend smoke: one security, one year, year_type, hard max_rows
-  - RT-052 AKShare dividend detail smoke: one security, one known ex-date, one indicator, hard max_rows
-  - avoid AKShare full dividend-history endpoint and all-security traversal
-  - preserve provider-native RAW and D2 evidence; leave normalized/L2-L4 not-tested
-  - adapter tests for BaoStock early row-limit stop and AKShare response cap
-  - runner tests for annual and ex-date scope semantics
-summary: "D3.4 offline validation batch. Live corporate-action Smoke is manual-only and not run by CI."
+  - D3.4 RT-051 BaoStock annual dividend and RT-052 AKShare known-ex-date smoke
+  - enforce max_rows at provider read for BaoStock and response cap for AKShare
+  - preserve legacy injected collector fetcher compatibility when max_rows is unset
+  - unit tests for provider limits, runner scope and RAW-only evidence
+summary: "D3.4 compatibility fix and offline regression retry. Live Smoke remains skipped."
