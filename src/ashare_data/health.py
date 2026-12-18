@@ -332,10 +332,22 @@ def analyze_data_health(
                                 for attempt in inventory.get("collection_attempts", [])],
         "real_data_validation": ({**validation_ledger,
                                   "status": "ledger_imported_not_independently_verified",
-                                  "note": "RT statuses are copied from the authoritative ledger; health analysis and CI never upgrade them."
+                                  "evidence_count": len(catalog.real_data_validation_evidence())
+                                  if hasattr(catalog, "real_data_validation_evidence") else 0,
+                                  "evidence_records": [{
+                                      **entry, "tested_at": _iso(entry["tested_at"]),
+                                      "scope": json.loads(entry["scope_json"]),
+                                      "levels": json.loads(entry["levels_json"]),
+                                      "evidence": json.loads(entry["evidence_json"]),
+                                      "issues": json.loads(entry["issues_json"]),
+                                  } for entry in (catalog.real_data_validation_evidence()
+                                                  if hasattr(catalog, "real_data_validation_evidence") else [])],
+                                  "note": "RT statuses are copied from the authoritative ledger; evidence links do not upgrade them automatically."
                                   } if validation_ledger is not None else {
                                       "ledger": "docs/real-data-validation-plan.md",
                                       "status": "not_loaded",
+                                      "evidence_count": len(catalog.real_data_validation_evidence())
+                                      if hasattr(catalog, "real_data_validation_evidence") else 0,
                                       "note": "No RT item is upgraded by this report."
                                   }),
     }
