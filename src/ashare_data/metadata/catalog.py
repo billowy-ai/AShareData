@@ -158,9 +158,9 @@ class MetadataCatalog:
         rows = self._connection.execute("""
             SELECT manifest_id, dataset_name, dataset_version, source_id, collected_at,
                    run_id, schema_registry_version, code_version, row_count, file_count,
-                   min_date, max_date, quality_status, manifest_path
+                   min_date, max_date, quality_status, manifest_path, created_at
             FROM manifests WHERE dataset_name = ?
-            ORDER BY collected_at DESC, manifest_id
+            ORDER BY created_at DESC, manifest_id DESC
         """, [dataset_name]).fetchall()
         columns = [item[0] for item in self._connection.description]
         return [dict(zip(columns, row)) for row in rows]
