@@ -98,10 +98,26 @@ def analyze_data_health(
                               "schema_registry_version": item.get("schema_registry_version")}],
             }
             source_status = source_by_id[source_id].get("status")
-            dims["reliability"]["evidence"].append({
-                "source_registry_status": source_status,
-                "reason": "registry status is not runtime evidence; no source run history or measured success rate in catalog",
-            })
+            measured = int(source_by_id[source_id].get("measured_attempt_count") or 0)
+            successes = int(source_by_id[source_id].get("success_count") or 0)
+            failures = int(source_by_id[source_id].get("failure_count") or 0)
+            if measured:
+                success_rate = successes / measured
+                sample_sufficient = measured >= 5
+                reliability_status = "fail" if success_rate < 0.95 else (
+                    "pass" if sample_sufficient and success_rate >= 0.99 else "warning")
+                dims["reliability"] = {
+                    "status": reliability_status, "score": round(success_rate * 100, 2),
+                    "evidence": [{"measured_attempt_count": measured, "success_count": successes,
+                                  "failure_count": failures, "success_rate": round(success_rate, 4),
+                                  "minimum_samples_for_pass": 5, "window_days": 30,
+                                  "source_registry_status": source_status}],
+                }
+            else:
+                dims["reliability"]["evidence"].append({
+                    "source_registry_status": source_status,
+                    "reason": "no measured collection attempts in the rolling window",
+                })
         elif source_id is None:
             dims["consistency"]["evidence"].append({"source_id": None, "reason": "source not recorded"})
             dims["reliability"]["evidence"].append({"reason": "source not recorded"})
@@ -163,8 +179,20 @@ def analyze_data_health(
             "PIT leakage and RT-001..RT-114 real-data acceptance require dedicated evidence and are not inferred here.",
             "Unknown dimensions are excluded from scores and remain visible as unknown.",
         ],
-        "sources": [{"source_id": s["source_id"], "registry_status": s["status"],
-                     "runtime_reliability": "unknown"} for s in inventory["sources"]],
+        "sources": [{
+            "source_id": s["source_id"], "registry_status": s["status"],
+            "measured_attempt_count": int(s.get("measured_attempt_count") or 0),
+            "success_count": int(s.get("success_count") or 0),
+            "failure_count": int(s.get("failure_count") or 0),
+            "reused_count": int(s.get("reused_count") or 0),
+            "runtime_reliability": (
+                round(int(s.get("success_count") or 0) /
+                      int(s.get("measured_attempt_count") or 1), 4)
+                if int(s.get("measured_attempt_count") or 0) else "unknown"
+            ),
+            "last_success_at": _iso(s.get("last_success_at")),
+            "last_failure_at": _iso(s.get("last_failure_at')),
+        } for s in inventory["sources"]],
         "datasets": dataset_reports,
         "real_data_validation": {"ledger": "docs/real-data-validation-plan.md",
                                  "status": "not_assessed_by_metadata_catalog",
