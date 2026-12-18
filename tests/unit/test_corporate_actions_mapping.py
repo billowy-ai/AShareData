@@ -11,6 +11,7 @@ from ashare_data.quality.validator import QualityValidator
 from ashare_data.corporate_actions_mapping import (
     normalize_corporate_action_source_rows,
     prepare_corporate_actions_raw_rows,
+    compare_corporate_action_sources,
     publish_corporate_action_batch,
     map_akshare_cninfo_dividend_row,
     map_akshare_cninfo_dividend_rows,
@@ -268,3 +269,55 @@ def test_batch_publisher_keeps_unverified_tqcenter_in_raw_only(tmp_path):
         assert result["raw_manifest"].layer == "RAW"
         assert result["normalized_manifest"] is None
         assert result["raw_manifest_path"].exists()
+
+
+
+def _source_action(source, cash, *, source_record_id):
+    return {
+        "security_code": "600000.SH",
+        "source": source,
+        "source_record_id": source_record_id,
+        "announcement_date": date(2025, 6, 1),
+        "record_date": date(2025, 6, 9),
+        "ex_date": date(2025, 6, 10),
+        "pay_date": date(2025, 6, 10),
+        "cash_dividend_per_share": Decimal(str(cash)),
+        "bonus_share_ratio": Decimal("0.12"),
+        "transfer_share_ratio": Decimal("0.3"),
+        "rights_issue_ratio": None,
+        "rights_issue_price": None,
+    }
+
+
+def test_cross_source_comparison_reports_match_and_conflict_without_merging():
+    matched = compare_corporate_action_sources([
+        _source_action("akshare", "0.25", source_record_id="ak-1"),
+        _source_action("baostock", "0.25", source_record_id="bs-1"),
+    ])
+    assert matched["counts"]["matched"] == 1
+    assert matched["events"][0]["status"] == "matched"
+
+    conflict = compare_corporate_action_sources([
+        _source_action("akshare", "0.25", source_record_id="ak-1"),
+        _source_action("baostock", "0.26", source_record_id="bs-1"),
+    ])
+    assert conflict["counts"]["conflict"] == 1
+    assert conflict["events"][0]["conflicts"][0]["field"] == "cash_dividend_per_share"
+
+
+def test_cross_source_comparison_flags_partial_and_ambiguous_records():
+    left = _source_action("akshare", "0.25", source_record_id="ak-1")
+    right = _source_action("baostock", "0.25", source_record_id="bs-1")
+    right["bonus_share_ratio"] = None
+    partial = compare_corporate_action_sources([left, right])
+    assert partial["counts"]["partial_match"] == 1
+
+    ambiguous = compare_corporate_action_sources([
+        left, right, {**right, "source_record_id": "bs-2"}
+    ])
+    assert ambiguous["counts"]["ambiguous_multiple_rows"] == 1
+
+    undated = compare_corporate_action_sources([
+        {**left, "ex_date": None}, right
+    ])
+    assert undated["unmatched_no_ex_date"] == 1
