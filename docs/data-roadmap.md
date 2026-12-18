@@ -859,14 +859,14 @@ See [industry data guide](industry-data.md). This is a code foundation milestone
 - 新增 `MetadataCatalog.health_inventory()`，只读取来源、最新 Manifest、文件登记数量和父 Manifest 数量；不扫描 Parquet 文件。
 - 新增 `scripts/analyze_data_health.py`，输出机器可读 JSON 报告，支持 freshness 阈值和维度权重覆盖。
 - 每个维度保留状态、分数与证据；未知维度不进入分数。报告同时输出可评估数据集数/比例，避免只看聚合分数。
-- 来源 registry 的 configured/validated 不是运行成功率；没有运行事件历史时来源可靠性保持 unknown。
+- 来源 registry 的 configured/validated 不是运行成功率；新增 CollectionEngine 采集尝试历史，按滚动窗口计算真实来源成功/失败率，幂等复用不计入分母，样本不足时保持 warning/unknown。
 - 未登记质量结果、数据日期、来源或 lineage 的情况不会被伪装为 pass；未来数据日期产生 warning。
 - PIT 风险和 RT-001–RT-114 真实数据验收状态不由元数据评分推断，不会被自动升级。
-- 当前仍需补充：采集运行事件/成功率、数据域历史覆盖基准、独立多源准确性证据、PIT 专项检查器，以及行业/概念成分专项对账检查器。
+- 当前仍需补充：数据域历史覆盖基准、独立多源准确性证据、PIT 专项检查器，以及行业/概念成分专项对账检查器；首版不计算跨数据集简单平均总分。
 - 本阶段只做离线代码和 fixture 测试，不运行真实数据 Smoke。
 
 
-### D1.9.2 采集运行历史与来源可靠性（离线实现，待批次 CI）
+### D1.9.2 采集运行历史与来源可靠性（离线实现完成）
 
 - DuckDB Catalog 新增 `collection_attempts`，记录 CollectionEngine 管理的每次采集尝试：来源、数据集、run_id、开始/结束时间、耗时、状态、行数、Manifest、异常类型和截断后的错误摘要。
 - CollectionEngine 在成功和异常退出时自动记录尝试；元数据写入失败只记录日志，不覆盖原始采集结果或异常。
@@ -874,4 +874,5 @@ See [industry data guide](industry-data.md). This is a code foundation milestone
 - 来源可靠性按可配置滚动窗口统计成功/失败；样本少于 5 次最多为 warning，成功率低于 95% 为 fail，至少 5 次且成功率不低于 99% 才为 pass。
 - 健康度完整性增加 Manifest 声明文件数与 Catalog 实际登记文件数对账；报告增加维度覆盖率。
 - 运行历史仅覆盖通过 CollectionEngine 执行的任务；未接入 CollectionEngine 的专用 CLI/外部运行仍不会被虚构为有历史记录。
+- 集中回归 CI [Run #12](https://github.com/billowy-ai/AShareData/actions/runs/50351386686) 通过：Python 3.12 compileall 成功，完整测试 **327 passed、0 failed、3 warnings**；真实 Smoke skipped。
 - 本阶段不触发真实数据请求；RT-001–RT-114 状态不变。
