@@ -63,7 +63,11 @@ def test_explicit_effective_membership_and_pit_cutoff():
     assert normalized[0]["temporal_precision"] == "effective_interval"
     query = dict(classification_system="sw", classification_version="2021",
                  industry_code="801010", as_of_date=date(2024, 6, 1))
-    assert query_industry_members_as_of(normalized, **query) == []
+    assert len(query_industry_members_as_of(normalized, **query)) == 1
+    assert query_industry_members_as_of(
+        normalized, **query,
+        knowledge_cutoff=datetime(2024, 6, 1, tzinfo=timezone.utc),
+    ) == []
     assert len(query_industry_members_as_of(
         normalized, **query, knowledge_cutoff=STAMP)) == 1
     assert query_industry_members_as_of(
