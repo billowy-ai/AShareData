@@ -1,5 +1,4 @@
 from datetime import date, datetime, timezone
-from decimal import Decimal
 from pathlib import Path
 
 from ashare_data.dataset_pipeline import build_dataset_table
@@ -30,9 +29,9 @@ def test_industry_datasets_pass_registered_schema_and_quality_rules():
             "classification_system": "eastmoney_industry",
             "classification_version": "provider_current",
             "industry_code": "BK0475", "trade_date": date(2026, 12, 2),
-            "open": Decimal("10"), "high": Decimal("11"), "low": Decimal("9"),
-            "close": Decimal("10.5"), "volume": Decimal("1200"),
-            "turnover": Decimal("345000"), "source": "akshare",
+            "open": 10.0, "high": 11.0, "low": 9.0,
+            "close": 10.5, "volume": 1200,
+            "turnover": 345000.0, "source": "akshare",
             "collected_at": collected,
         }],
         dataset_name="industry_daily",
