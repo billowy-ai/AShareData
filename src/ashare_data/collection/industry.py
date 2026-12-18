@@ -159,12 +159,16 @@ class IndustryMasterCollector(BaseCollector):
     def collect(self, request):
         if request.source_id != self.source_id or request.dataset_name != self.dataset_name:
             raise ValueError("request does not match industry-master collector")
-        rows = normalize_industry_master(
-            self.fetch_all(), classification_system=self.classification_system,
-            classification_version=self.classification_version, source=self.source_id,
-            columns=self.columns, max_rows=request.parameters.get("max_rows", 5000),
-        )
-        return rows
+        rows = self.fetch_all()
+        if not rows:
+            raise ValueError(f"{self.source_id} returned an empty industry master")
+        max_rows = request.parameters.get("max_rows", 5000)
+        if max_rows < 1 or len(rows) > max_rows:
+            raise ValueError(f"industry master exceeds max_rows={max_rows}")
+        for row in rows:
+            if not isinstance(row, Mapping):
+                raise TypeError("provider industry-master rows must be mappings")
+            yield dict(row)
 
 
 class IndustryDailyCollector(BaseCollector):
@@ -187,19 +191,32 @@ class IndustryDailyCollector(BaseCollector):
     def collect(self, request):
         if request.source_id != self.source_id or request.dataset_name != self.dataset_name:
             raise ValueError("request does not match industry-daily collector")
-        if not request.security_codes or request.start_date is None or request.end_date is None:
-            raise ValueError("industry-daily collection requires industry codes and date bounds")
-        output = []
-        for code in request.security_codes:
-            raw = self.fetch_one(code, request.start_date, request.end_date)
-            output.extend(normalize_industry_daily(
-                raw, classification_system=self.classification_system,
-                classification_version=self.classification_version, industry_code=code,
-                source=self.source_id, start_date=request.start_date, end_date=request.end_date,
-                columns=self.columns, volume_unit=self.volume_unit,
-                turnover_unit=self.turnover_unit, max_rows=request.parameters.get("max_rows", 10000),
-            ))
-        return output
+        codes = request.parameters.get("industry_codes")
+        if not isinstance(codes, (list, tuple)) or not codes:
+            raise ValueError("industry-daily collection requires parameters.industry_codes")
+        if request.start_date is None or request.end_date is None:
+            raise ValueError("industry-daily collection requires date bounds")
+        output_count = 0
+        max_rows = request.parameters.get("max_rows", 10000)
+        for raw_code in codes:
+            code = _industry_code(raw_code)
+            raw_rows = self.fetch_one(code, request.start_date, request.end_date)
+            if not raw_rows:
+                raise ValueError(f"{self.source_id} returned no industry bars for {code}")
+            seen = set()
+            for raw in raw_rows:
+                if not isinstance(raw, Mapping):
+                    raise TypeError("provider industry-daily rows must be mappings")
+                day = optional_date(raw.get(self.columns.get("trade_date", "trade_date")))
+                if day is None or not request.start_date <= day <= request.end_date:
+                    raise ValueError(f"{self.source_id} returned an out-of-range date for {code}")
+                if day in seen:
+                    raise ValueError(f"{self.source_id} returned duplicate date {day} for {code}")
+                seen.add(day)
+                output_count += 1
+                if output_count > max_rows:
+                    raise ValueError(f"industry daily sample exceeds max_rows={max_rows}")
+                yield {**dict(raw), "industry_code": code, "trade_date": day.isoformat()}
 
 
 def fetch_akshare_industry_master():
