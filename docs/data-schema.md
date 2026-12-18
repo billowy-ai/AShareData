@@ -136,7 +136,7 @@ PIT 必须同时考虑业务有效时间和信息可用时间。财务、公告�
 
 ### 7.6 corporate_actions
 
-主键 action_id；无稳定来源 ID 时生成确定性 ID 并保留 source_record_id。字段：action_id、security_code、action_type、announcement_date、plan_announcement_date、implementation_announcement_date、record_date、ex_date、pay_date、share_credit_date、bonus_share_listing_date、cash_dividend_per_share、bonus_share_ratio、transfer_share_ratio、rights_issue_ratio、rights_issue_price、currency、revision_id、source、source_record_id、collected_at。股权比例字段（如持股比例）使用 fraction；送股、转增、配股比例使用 share/share（每股对应新增股份数，可大于 1），不按百分数处理；现金分红和配股价格为 CNY/share。无对应业务含义或尚未披露的字段为 null，不填 0；尚无除权日的预案仍可保留在 NORMALIZED，但不得参与复权因子计算。公告修订追加版本。
+主键 action_id；无稳定来源 ID 时生成确定性 ID 并保留 source_record_id。字段：action_id、security_code、action_type、announcement_date、plan_announcement_date、implementation_announcement_date、record_date、ex_date、pay_date、share_credit_date、bonus_share_listing_date、cash_dividend_per_share、bonus_share_ratio、transfer_share_ratio、rights_issue_ratio、rights_issue_price、currency、revision_id、source、source_record_id、collected_at。股权比例字段（如持股比例）使用 fraction；送股、转增、配股及来源未区分送转时的合计送转比例分别使用 share/share（每股对应新增股份数，可大于 1），不按百分数处理；现金分红和配股价格为 CNY/share。无对应业务含义或尚未披露的字段为 null，不填 0；尚无除权日的预案仍可保留在 NORMALIZED，但不得参与复权因子计算。公告修订追加版本。
 
 ### 7.7 security_events
 
@@ -213,3 +213,6 @@ TQCenter 当前适配结果仅保留供应商原始除权因子行。因尚未�
 
 
 公司行为复权计算必须使用单一来源或先经过明确的跨源事件对账。当前 `calculate_adjustment_factors()` 在同一证券、同一除权日检测到多个来源时默认拒绝计算；调用方可显式指定 source 选用单一来源。此保护用于防止 AKShare 与 BaoStock 同一分红事件被相加两次。跨源一致性报告与自动事件合并尚未完成，不能把来源记录简单 union 后直接计算复权。
+
+
+TQCenter `get_divid_factors` 的 Type=1 行按接口字段说明映射：`Bonus`（每 10 股现金分红）除以 10；`ShareBonus`（每 10 股送转股）除以 10，写入 `share_bonus_ratio`，不擅自拆分为送股和转增；`Allotment`（每 10 股配股数）除以 10，`AllotPrice` 映射为 CNY/share。Type=11（扩缩股）和 Type=15（重新调整）先保留 RAW，不作为普通分红记录；待取得更详细规则后另行建模。TQCenter Type=1 已有映射，但实际 Windows 返回值仍需本机小样本核验。
