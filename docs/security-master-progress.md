@@ -380,7 +380,7 @@ Status distinction: adapter implementation and mocked tests are present. Real li
 - 新增 `collect_and_publish_corporate_actions()`，直接调用 AKShare/BaoStock/TQCenter collector，并把源记录送入统一发布器。AKShare 获取单证券历史，BaoStock 按请求年份逐年调用，TQCenter 通过 Windows 客户端注入函数并按日期区间获取。
 - 该入口不设置 CI 样本级证券数或行数限制；本地由调用方分批传入 security_codes，CI 仍只使用小样本测试。
 - Run [50235952232](https://github.com/billowy-ai/AShareData/actions/runs/50235952232) 通过：**76 passed in 4.46s**，验证三类 collector 的调度、BaoStock 年度 fan-out、TQCenter 注入以及统一发布调用。
-- 随后修正完整历史/年度接口的日期窗口语义：AKShare RAW 保留接口返回的完整历史；BaoStock RAW 保留所查询年度数据；NORMALIZED 仅纳入调用方指定 start_date/end_date 内的有效 ex_date，缺失 ex_date 的预案仍保留。该改动的专项 CI Run [50236105827](https://github.com/billowy-ai/AShareData/actions/runs/50236105827) 已创建，当前仍处于 pending，尚未计入通过测试数。
+- 随后修正完整历史/年度接口的日期窗口语义：AKShare RAW 保留接口返回的完整历史；BaoStock RAW 保留所查询年度数据；NORMALIZED 仅纳入调用方指定 start_date/end_date 内的有效 ex_date，缺失 ex_date 的预案仍保留。该改动的专项 CI Run [50236105827](https://github.com/billowy-ai/AShareData/actions/runs/50236105827) 后续成功：77 passed in 4.60s。
 
 
 ### 公司行为单一事实库原则（2026-12-18）
@@ -392,7 +392,7 @@ Status distinction: adapter implementation and mocked tests are present. Real li
 
 ### 2026-12-18 multi-source single-fact pipeline refactor
 
-Added `corporate_actions_pipeline.py` as the application-service abstraction (`CorporateActionBatch`, `CorporateActionSourceAdapter`, `CorporateActionReconciliationPipeline`). The shared publisher writes source-scoped RAW evidence and one source-neutral NORMALIZED snapshot. Event identity is stable across provider enrichment; revisions update the same event in the latest snapshot while old manifests remain lineage history. Adjustment-factor publication reads only the latest canonical snapshot and records that snapshot as its Manifest parent. The focused corporate-action workflow passed 90 tests in Run 50242968668, including automatic previous-trading-close lookup from stock_daily Parquet and local CLI syntax/help validation.
+Added `corporate_actions_pipeline.py` as the application-service abstraction (`CorporateActionBatch`, `CorporateActionSourceAdapter`, `CorporateActionReconciliationPipeline`). The shared publisher writes source-scoped RAW evidence and one source-neutral NORMALIZED snapshot. Event identity is stable across provider enrichment; revisions update the same event in the latest snapshot while old manifests remain lineage history. Adjustment-factor publication reads only the latest canonical snapshot and records that snapshot as its Manifest parent. The focused corporate-action workflow passed 93 tests in Run 50244300013, including automatic previous-trading-close lookup from stock_daily Parquet, multi-source event identity checks, aggregate/split share reconciliation, source-record lineage union, and local CLI syntax/help validation.
 
 ### 公司行为统一生产入口与冲突隔离（2026-12-18）
 
@@ -418,3 +418,9 @@ Added `corporate_actions_pipeline.py` as the application-service abstraction (`C
 - 多源同日归并增加 insufficient_overlap 门禁：除权日相同之外，还必须有至少一个共同日期标识或共同经济分量；TQCenter 合计送转与其他源送股+转增按合计值比较。无法交叉确认的记录进入隔离集，不自动合并。
 - TQCenter ShareBonus（合计送转）与 AKShare/BaoStock 拆分送股、转增字段完成跨源语义对齐：对账比较总比例，一致时只保留拆分表示，避免将聚合比例再次叠加；action_type 由合并后的 canonical 经济字段重新计算，不使用来源各自的分类标签直接判冲突。
 - 公司行为映射版本升至 1.1.0：canonical snapshot 增量补源时同时合并 source_ids_json 与 source_record_ids_json；来源佐证变化会触发新快照，但不改变事实 revision_id。复权仍只消费一条 canonical fact。
+
+### 最新专项回归（2026-12-18）
+
+- Run [50244300013](https://github.com/billowy-ai/AShareData/actions/runs/50244300013) 成功：93 passed in 4.68s。
+- 复核并修复 Decimal 不同 scale（如 0.25 与 0.2500000000）被误判为来源冲突的问题；跨源数值按 Decimal 数值比较，日期按规范化日期比较。
+- 增量来源补充会合并 source_ids_json 和 source_record_ids_json，且仅当来源血缘或 canonical 事实变化时发布新快照；revision_id 仍只代表业务事实内容。
