@@ -7,7 +7,7 @@ from collections.abc import Callable, Mapping
 from datetime import datetime, timezone
 
 from ..security_master import (
-    map_akshare_rows, map_baostock_record, map_tqcenter_record, security_code,
+    map_akshare_rows, map_baostock_record, map_efinance_record, map_tqcenter_record, security_code,
 )
 from .protocol import BaseCollector
 
@@ -16,7 +16,7 @@ class SecurityMasterCollector(BaseCollector):
     dataset_name = "security_master"
 
     def __init__(self, source_id: str, fetch_one: Callable, columns: Mapping[str, str]):
-        if source_id not in {"akshare", "baostock", "tqcenter"}:
+        if source_id not in {"akshare", "baostock", "efinance", "tqcenter"}:
             raise ValueError("unsupported source")
         if "code" not in columns:
             raise ValueError("code column mapping required")
@@ -50,6 +50,9 @@ def normalize_record(record, *, source, columns, collected_at=None, status="unkn
                                 collected_at=now, status=status)[0]
     if source == "baostock":
         return map_baostock_record(record, exchange=exchange, columns=columns,
+                                   collected_at=now)
+    if source == "efinance":
+        return map_efinance_record(record, exchange=exchange, columns=columns,
                                    collected_at=now)
     if source == "tqcenter":
         return map_tqcenter_record(record, exchange=exchange, columns=columns,
@@ -153,3 +156,37 @@ def fetch_baostock_security(code: str):
         }
     finally:
         bs.logout()
+
+
+def fetch_efinance_security(code: str):
+    """Fetch basic information for exactly one code through efinance."""
+    canonical = code.strip().upper()
+    if "." not in canonical:
+        raise ValueError("security code must include exchange suffix")
+    base, exchange = canonical.rsplit(".", 1)
+    canonical = security_code(base, exchange)
+    try:
+        import efinance as ef
+    except ImportError as exc:
+        raise RuntimeError("efinance is required for live security-master collection") from exc
+    try:
+        info = ef.stock.get_base_info(base)
+    except Exception as exc:
+        raise RuntimeError(
+            f"efinance upstream request failed for {canonical}: "
+            f"{type(exc).__name__}: {exc}"
+        ) from exc
+    if info is None or getattr(info, "empty", False):
+        raise ValueError(f"efinance returned no security details for {canonical}")
+    if hasattr(info, "to_dict"):
+        info = info.to_dict()
+    if not isinstance(info, Mapping):
+        raise TypeError("efinance get_base_info must return a Series-like mapping")
+    source_code = info.get("股票代码")
+    if source_code is None or security_code(source_code, exchange) != canonical:
+        raise ValueError(f"efinance response does not match requested security {canonical}")
+    name = info.get("股票名称")
+    if name is None or not str(name).strip():
+        raise ValueError(f"efinance response has no security name for {canonical}")
+    return {"代码": str(source_code).strip(), "名称": str(name).strip(),
+            "行业": info.get("所处行业")}
