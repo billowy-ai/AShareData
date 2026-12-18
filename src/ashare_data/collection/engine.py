@@ -87,6 +87,33 @@ class CollectionEngine:
         self.catalog.register_source_registry(self.sources)
 
     def run(self, request: CollectionRequest) -> CollectionResult:
+        started_at = datetime.now(timezone.utc)
+        try:
+            result = self._run(request)
+        except Exception as exc:
+            finished_at = datetime.now(timezone.utc)
+            try:
+                self.catalog.record_collection_attempt(
+                    source_id=request.source_id, dataset_name=request.dataset_name,
+                    run_id=request.run_id, started_at=started_at, finished_at=finished_at,
+                    status="failed", error_type=type(exc).__name__, error_message=str(exc),
+                )
+            except Exception:
+                logger.exception("collection_attempt_record_failed")
+            raise
+        finished_at = datetime.now(timezone.utc)
+        try:
+            self.catalog.record_collection_attempt(
+                source_id=request.source_id, dataset_name=request.dataset_name,
+                run_id=request.run_id, started_at=started_at, finished_at=finished_at,
+                status="reused" if result.reused else "success",
+                row_count=result.row_count, manifest_id=result.manifest_id,
+            )
+        except Exception:
+            logger.exception("collection_attempt_record_failed")
+        return result
+
+    def _run(self, request: CollectionRequest) -> CollectionResult:
         logger.info(
             "collection_started",
             extra={"source_id": request.source_id, "dataset_name": request.dataset_name, "run_id": request.run_id},
