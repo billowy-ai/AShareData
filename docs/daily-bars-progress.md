@@ -22,12 +22,13 @@
 - [x] 三源同样本单位换算 fixture：BaoStock 股、AKShare 手、TQCenter 手与万元成交额归一后对齐；另测来源冲突识别。
 - [x] 三源 RAW → NORMALIZED → Parquet → Manifest/Catalog → 对账报告 → DERIVED lineage 的 E2E fixture。
 - [x] 复权因子既有独立发布测试；本轮补充日线多源 close 一致性检查，避免多个 Parquet 来源同日收盘价不一致时随机取值。
-- [x] 将有界日线真实数据 smoke 纳入 A1.7 workflow：BaoStock 与 AKShare 各自只查询 `600000.SH`，日期窗口不超过 10 个自然日；TQCenter 继续 fixture 契约验证。
+- [x] 将有界日线真实数据 smoke 纳入 A1.7 workflow：自动 CI 只查询 BaoStock 的 `600000.SH`，日期窗口不超过 10 个自然日；AKShare 通过手动 workflow 单独触发，避免 Eastmoney Push2 对共享 runner IP 限流；限流状态显式报告 deferred，不自动重试；TQCenter 继续 fixture 契约验证。
 
 ## 仍需完成的验收
 
 - [ ] 本次新增三源 E2E、DERIVED 元数据、复权因子联动和冲突 close 检查，等待对应最新 CI 完成；未通过前不标记为 CI 验收通过。
-- [ ] 本次新增 BaoStock、AKShare 日线真实 smoke 等待 workflow 实际运行；只有 smoke 输出成功才记为真实接口接入通过。
+- [x] BaoStock 有界日线真实 smoke 已成功返回 8 行并通过质量校验（Run 50299131481 的首次执行记录）。
+- [ ] AKShare 日线真实 smoke 首次运行触发 Eastmoney Push2 限流，连接被服务端断开；未完成真实接口验证。已改为手动 workflow 触发并在限流时不自动重试，等待冷却后再单独验证。
 - [ ] 若有界真实 smoke 发现 provider 字段或单位与 fixture 契约不一致，修复 adapter 后重跑；不扩大采集范围。
 - [ ] Windows TQCenter 原生接口仅在用户本地环境可用时做可选人工验收，不阻塞代码和 fixture 的完成。
 
@@ -66,5 +67,6 @@ python scripts/reconcile_daily_bars.py \
 ## 最新验证记录
 
 - `8998547`：修复 reconciliation CLI 测试导入与 JSON 输出；Run [50297730856](https://github.com/billowy-ai/AShareData/actions/runs/50297730856) A1.7 成功，Run [50297730879](https://github.com/billowy-ai/AShareData/actions/runs/50297730879) Security Master 成功。
-- `d3d0bbb`：增加三源标准化与 RAW→Parquet→DERIVED lineage E2E；A1.7 Run [50298783223](https://github.com/billowy-ai/AShareData/actions/runs/50298783223) 的测试步骤成功；Security Master Run [50298783236](https://github.com/billowy-ai/AShareData/actions/runs/50298783236) 成功。该提交尚未包含本节后续新增的复权因子联动和真实日线 smoke 工作流。
+- `d3d0bbb`：三源标准化与 RAW→Parquet→DERIVED lineage E2E；A1.7 Run [50298783223](https://github.com/billowy-ai/AShareData/actions/runs/50298783223) 成功，Security Master Run [50298783236](https://github.com/billowy-ai/AShareData/actions/runs/50298783236) 成功。
+- `be9d73e`：新增日线与公司行为复权因子联动、跨源前收盘价冲突保护和有界真实 smoke。Corporate action Run [50299131671](https://github.com/billowy-ai/AShareData/actions/runs/50299131671) 通过（97 项测试）；A1.7 Run [50299131481](https://github.com/billowy-ai/AShareData/actions/runs/50299131481) 因 AKShare Push2 限流失败，BaoStock smoke 已成功 8 行；后续提交将 AKShare 改为手动 smoke，且限流不重试。
 - 当前开发分支：`future`。不自动合并 `main`。

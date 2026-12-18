@@ -34,7 +34,23 @@ def main() -> None:
         start_date=start,end_date=end,security_codes=(code,),
         parameters={"adjustment":"none","max_securities":1,"max_calendar_days":10})
     collector=baostock_collector() if args.source=="baostock" else akshare_collector()
-    rows=collector.collect(request)
+    try:
+        rows=collector.collect(request)
+    except RuntimeError as exc:
+        # Eastmoney Push2 may temporarily rate-limit shared CI runner IPs.
+        # Do not retry: repeated calls can extend the provider's cooldown.
+        if args.source == "akshare" and "Push2RateLimitError" in str(exc):
+            print(json.dumps({
+                "source": args.source,
+                "security_code": code,
+                "requested_start_date": start.isoformat(),
+                "requested_end_date": end.isoformat(),
+                "status": "deferred_rate_limited",
+                "live_validation": "not_completed",
+                "reason": "Eastmoney Push2 rate limit; no automatic retry performed",
+            }, ensure_ascii=False, indent=2))
+            return
+        raise
     validator=QualityValidator(ROOT/"configs/schemas/registry.yaml",ROOT/"configs/quality/rules.yaml")
     table,report=build_dataset_table(rows,dataset_name="stock_daily",
         registry_path=ROOT/"configs/schemas/registry.yaml",validator=validator,

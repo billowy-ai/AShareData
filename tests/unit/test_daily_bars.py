@@ -754,3 +754,35 @@ def test_three_source_daily_bars_raw_to_parquet_and_derived_lineage_e2e(tmp_path
         assert catalog.lineage(factors["manifest"].manifest_id) == [
             corporate["normalized_manifest"].manifest_id
         ]
+
+
+def test_akshare_daily_smoke_reports_rate_limit_without_retry(tmp_path, monkeypatch, capsys):
+    import importlib.util
+    import json
+    from pathlib import Path
+    from types import SimpleNamespace
+
+    root = Path(__file__).resolve().parents[2]
+    script_path = root / "scripts/smoke_daily_bars.py"
+    spec = importlib.util.spec_from_file_location("smoke_daily_bars_rate_limit", script_path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+
+    calls = []
+    def limited_collector():
+        def collect(request):
+            calls.append(request)
+            raise RuntimeError("Push2RateLimitError: temporary provider rate limit")
+        return SimpleNamespace(collect=collect)
+
+    monkeypatch.setattr(module, "akshare_collector", limited_collector)
+    monkeypatch.setattr(sys, "argv", [
+        "smoke_daily_bars.py", "--source", "akshare",
+        "--security-code", "600000.SH",
+        "--start-date", "2026-12-10", "--end-date", "2026-12-18",
+    ])
+    module.main()
+    result = json.loads(capsys.readouterr().out)
+    assert len(calls) == 1
+    assert result["status"] == "deferred_rate_limited"
+    assert result["live_validation"] == "not_completed"
