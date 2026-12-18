@@ -1,6 +1,6 @@
 # AShareData 数据 Schema 与数据字典规范
 
-- 版本：1.0.0\n- 状态：已完成（Registry YAML 解析、结构校验、Arrow 映射与表契约测试通过）
+- 版本：1.3.0\n- 状态：已完成（Registry YAML 解析、结构校验、Arrow 映射与表契约测试通过）
 - 适用范围：AShareData 全部 RAW / NORMALIZED / DERIVED 数据集
 - 原则：明确业务语义、时间语义、单位、主键和来源；不因数据源字段相似而假设语义相同。
 
@@ -251,3 +251,5 @@ NORMALIZED `corporate_actions` is published as a complete current snapshot, not 
 - 隔离数据包含 conflict_id、run_id、证券代码（可空）、action_id（可空）、冲突状态、来源列表和完整冲突详情 JSON。
 - 每批隔离记录通过 Manifest 关联产生该批 RAW 观察的父 Manifest；隔离记录不是下游复权输入。
 - 首次正式入库从空 Catalog 和空 NORMALIZED 快照开始。之前测试运行产生的临时数据不迁移、不导入。
+
+本次 1.3.0 版本新增公司行为冲突隔离数据集 corporate_actions_quarantine；其数据只用于质量审计和人工复核，不进入复权计算。
