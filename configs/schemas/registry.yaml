@@ -161,6 +161,16 @@ datasets:
       turnover: {type: decimal_or_float64, nullable: true}
       source: {type: string, nullable: false}
       collected_at: {type: timestamp_us_utc, nullable: false}
+  corporate_actions_raw:
+    layer: RAW
+    primary_key: [raw_record_id]
+    fields:
+      raw_record_id: {type: string, nullable: false}
+      security_code: {type: string, nullable: false}
+      source: {type: string, nullable: false}
+      source_endpoint: {type: string, nullable: true}
+      source_payload_json: {type: string, nullable: false}
+      collected_at: {type: timestamp_us_utc, nullable: false}
   corporate_actions:
     layer: NORMALIZED
     primary_key: [action_id]
