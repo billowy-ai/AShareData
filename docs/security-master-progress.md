@@ -349,3 +349,18 @@ Status distinction: adapter implementation and mocked tests are present. Real li
 - 复权计算增加跨源防重保护：同一证券/除权日混入多个来源时默认拒绝计算，可显式指定单一 source；新增 `compare_corporate_action_sources()` 输出 matched、partial_match、conflict、ambiguous 等对账状态，不自动合并冲突记录。
 - 专项 CI Run [50235076740](https://github.com/billowy-ai/AShareData/actions/runs/50235076740) 在 `future` 分支通过：**71 passed in 2.53s**。覆盖公司行为映射/复权、RAW 与 NORMALIZED 发布、Manifest/Catalog、schema 1.2.0、quality、storage layout、CNINFO 审计和 TQCenter 类型处理。
 - 真实数据边界仍需明确：AKShare 600000.SH 已有 26 条历史接口返回，但旧 smoke 未执行新映射审计；BaoStock 真实小样本尚未复核；TQCenter Type=1 规则已有文档依据但尚未在 Windows 本机执行新 smoke。CI 全部是 mock/结构测试，不做全市场采集。
+
+
+## D04 三源映射与统一发布专项回归（2026-12-18）
+
+- 三个数据源现有可验证范围：
+  - AKShare CNINFO：历史分红行映射现金、送股、转增及日期字段。
+  - BaoStock：年度分红记录按每股字段映射，不做二次缩放。
+  - TQCenter：Type=1 映射现金、合计送转、配股比例和配股价；Type=11/15 保留 RAW。
+- TQCenter Type=1 不区分送股与转增时，新增 `share_bonus_ratio`，统一复权公式使用 `bonus_share_ratio + transfer_share_ratio + share_bonus_ratio`，避免丢失来源语义。
+- `compare_corporate_action_sources()` 已实现来源对账摘要：matched、partial_match、conflict、ambiguous_multiple_rows、insufficient_overlap；不自动挑选赢家、不合并冲突值。
+- `calculate_adjustment_factors()` 默认拒绝同一证券/除权日混用多个来源，防止相同事件被 AKShare 与 BaoStock 重复计入；显式指定 source 可按单一来源计算。
+- `scripts/smoke_corporate_actions.py` 现可在有界 AKShare/BaoStock 真实样本上执行标准化映射，输出少量规范字段；报告时间按标签审计，1970 年日期会被标记。
+- `scripts/smoke_tqcenter_corporate_actions.py` 为 Windows 本机有界验证入口，尚未在用户 Windows/TQCenter 环境执行。
+- 最新专项 CI Run [50235261731](https://github.com/billowy-ai/AShareData/actions/runs/50235261731) 成功：**73 passed in 3.63s**；涵盖公司行为、数据集发布、schema registry 1.2.0、质量规则、存储布局、TQCenter Type 处理和来源对账。
+- CI 触发策略已调整：公司行为/数据集发布测试由专项 workflow 负责，security-master workflow 不再因公司行为文件和 dataset pipeline 改动重复触发；专项 workflow 纳入通用 dataset pipeline 测试。
