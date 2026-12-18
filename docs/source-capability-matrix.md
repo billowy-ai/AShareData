@@ -151,6 +151,8 @@ BaoStock 的已有数据可用于交叉核验，但不能把返回行数当成�
 
 ## Concept-board source capability (D1.8)
 
+The source registry now exposes a separate `concepts` domain for AKShare and TQCenter. BaoStock is not registered as a concept provider.
+
 | Provider | Candidate interface | Safe current interpretation | Historical boundary |
 |---|---|---|---|
 | AKShare | `stock_board_concept_name_em()` | Current Eastmoney concept list | No historical taxonomy/effective-date claim |
