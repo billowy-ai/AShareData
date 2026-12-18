@@ -16,6 +16,15 @@ from ashare_data.quality.validator import QualityValidator
 
 ROOT=Path(__file__).resolve().parents[1]
 
+
+def _write_step_summary(markdown: str) -> None:
+    """Expose smoke outcomes in the GitHub Actions job summary when available."""
+    summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+    if summary_path:
+        with Path(summary_path).open("a", encoding="utf-8") as stream:
+            stream.write(markdown.rstrip() + "\n")
+
+
 def main() -> None:
     parser=argparse.ArgumentParser(description="Fetch a CI smoke sample (one security, at most 10 calendar days).")
     parser.add_argument("--source",choices=("baostock","akshare"),default="baostock")
@@ -40,7 +49,7 @@ def main() -> None:
         # Eastmoney Push2 may temporarily rate-limit shared CI runner IPs.
         # Do not retry: repeated calls can extend the provider's cooldown.
         if args.source == "akshare" and "Push2RateLimitError" in str(exc):
-            print(json.dumps({
+            deferred = {
                 "source": args.source,
                 "security_code": code,
                 "requested_start_date": start.isoformat(),
@@ -48,7 +57,15 @@ def main() -> None:
                 "status": "deferred_rate_limited",
                 "live_validation": "not_completed",
                 "reason": "Eastmoney Push2 rate limit; no automatic retry performed",
-            }, ensure_ascii=False, indent=2))
+            }
+            print(json.dumps(deferred, ensure_ascii=False, indent=2))
+            _write_step_summary(
+                "## Daily-bars live smoke: deferred\n\n"
+                f"- Source: `{args.source}`\n"
+                f"- Security: `{code}`\n"
+                "- Result: Eastmoney Push2 rate limit; no retry was attempted.\n"
+                "- Interpretation: live validation is **not completed**; this is not a data-pass result."
+            )
             return
         raise
     validator=QualityValidator(ROOT/"configs/schemas/registry.yaml",ROOT/"configs/quality/rules.yaml")
@@ -77,6 +94,12 @@ def main() -> None:
         "manifest_id":manifest.manifest_id,"catalog_registered":True,
         "scope":"one security; <=10 calendar days",
         "storage":"temporary runner directory; not committed"},ensure_ascii=False,indent=2))
+    _write_step_summary(
+        "## Daily-bars live smoke: " + ("passed" if report.passed else "quality check failed") + "\n\n"
+        f"- Source: `{args.source}`\n- Security: `{code}`\n"
+        f"- Rows: {table.num_rows}\n- Quality passed: `{report.passed}`\n"
+        "- Scope: one security, at most 10 calendar days."
+    )
     if not report.passed: raise SystemExit("Quality validation failed")
 
 if __name__=="__main__": main()
