@@ -8,8 +8,8 @@ from __future__ import annotations
 import argparse
 import json
 import re
-from datetime import date
-from typing import Any
+from datetime import date, datetime
+from decimal import Decimal, InvalidOperation
 
 from ashare_data.collection.corporate_actions import (
     fetch_akshare_dividend_history,
@@ -18,6 +18,76 @@ from ashare_data.collection.corporate_actions import (
 
 
 _CODE = re.compile(r"^\d{6}\.(SH|SZ|BJ)$")
+
+
+_DATE_FIELDS = ("实施方案公告日期", "报告时间", "股权登记日", "除权日", "派息日", "股份到账日")
+_RATIO_FIELDS = ("派息比例", "送股比例", "转增比例")
+
+
+def _is_blank(value: object) -> bool:
+    return value is None or str(value).strip() in {"", "--", "-", "nan", "NaN", "None"}
+
+
+def _valid_source_date(value: object) -> bool:
+    text = str(value).strip()
+    if _is_blank(value):
+        return True
+    for fmt in ("%Y-%m-%d", "%Y/%m/%d", "%Y-%m-%d %H:%M:%S", "%Y/%m/%d %H:%M:%S"):
+        try:
+            datetime.strptime(text, fmt)
+            return True
+        except ValueError:
+            pass
+    return False
+
+
+def _valid_ratio(value: object) -> bool:
+    if _is_blank(value):
+        return True
+    text = str(value).strip().replace(",", "").replace("%", "")
+    try:
+        number = Decimal(text)
+    except (InvalidOperation, ValueError):
+        return False
+    return number.is_finite() and number >= 0
+
+
+def audit_cninfo_dividend_rows(rows: list[dict[str, object]]) -> dict[str, object]:
+    """Audit source-native CNINFO rows without guessing units or rewriting values."""
+    payloads = [row.get("source_payload") or {} for row in rows]
+    present_fields = sorted({key for payload in payloads for key in payload})
+    date_checks = {
+        field: {
+            "present": sum(field in payload for payload in payloads),
+            "non_empty": sum(field in payload and not _is_blank(payload.get(field)) for payload in payloads),
+            "invalid": sum(field in payload and not _valid_source_date(payload.get(field)) for payload in payloads),
+        }
+        for field in _DATE_FIELDS
+    }
+    ratio_checks = {
+        field: {
+            "present": sum(field in payload for payload in payloads),
+            "non_empty": sum(field in payload and not _is_blank(payload.get(field)) for payload in payloads),
+            "invalid": sum(field in payload and not _valid_ratio(payload.get(field)) for payload in payloads),
+        }
+        for field in _RATIO_FIELDS
+    }
+    serialized = [json.dumps(payload, ensure_ascii=False, sort_keys=True, default=str) for payload in payloads]
+    duplicate_count = len(serialized) - len(set(serialized))
+    invalid_count = sum(item["invalid"] for item in date_checks.values()) + sum(
+        item["invalid"] for item in ratio_checks.values()
+    )
+    return {
+        "rows": len(rows),
+        "unique_source_rows": len(set(serialized)),
+        "duplicate_source_rows": duplicate_count,
+        "source_fields": present_fields,
+        "date_field_checks": date_checks,
+        "ratio_field_checks": ratio_checks,
+        "invalid_non_empty_values": invalid_count,
+        "quality_status": "pass" if invalid_count == 0 and duplicate_count == 0 else "fail",
+        "unit_interpretation": "not_performed_source_values_preserved",
+    }
 
 
 def parse_args() -> argparse.Namespace:
@@ -47,6 +117,7 @@ def main() -> int:
         endpoint = "query_dividend_data"
     # Do not print source payloads: report only bounded request metadata and shape.
     fields = sorted({key for row in rows for key in row})
+    audit = audit_cninfo_dividend_rows(rows) if args.source == "akshare" else None
     payload_fields = sorted({
         key
         for row in rows
@@ -64,8 +135,9 @@ def main() -> int:
         "source_payload_fields": payload_fields,
         "data_written": False,
         "scope": "one security only",
+        "data_quality_audit": audit,
     }, ensure_ascii=False, indent=2))
-    return 0
+    return 0 if audit is None or audit["quality_status"] == "pass" else 2
 
 
 if __name__ == "__main__":
