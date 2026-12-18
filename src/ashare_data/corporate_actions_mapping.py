@@ -815,6 +815,15 @@ def publish_corporate_action_adjustment_factors(
         effective_rows, previous_closes=previous_closes,
         calculation_version=calculation_version,
     )
+    # The registry stores DECIMAL(38, 10); quantize derived values explicitly
+    # rather than letting Arrow reject or silently truncate higher precision.
+    factor_quantum = Decimal("0.0000000001")
+    factors = [{
+        **row,
+        "previous_close": Decimal(str(row["previous_close"])).quantize(factor_quantum),
+        "theoretical_ex_price": Decimal(str(row["theoretical_ex_price"])).quantize(factor_quantum),
+        "adjustment_factor": Decimal(str(row["adjustment_factor"])).quantize(factor_quantum),
+    } for row in factors]
     if not factors:
         return {"status": "no_factors", "factor_count": 0,
                 "parent_manifest_id": parent_manifest_id, "manifest": None}
