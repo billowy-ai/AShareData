@@ -239,6 +239,10 @@ def analyze_data_health(
         }
         membership_comparisons = [entry for entry in comparison_evidence
                                   if entry["comparison_type"] in {"industry_membership", "concept_membership"}]
+        if pit_risk["status"] == "fail":
+            status = "fail"
+        elif pit_risk["status"] == "warning" and status not in {"fail"}:
+            status = "warning"
         dataset_reports.append({
             "dataset_name": item["dataset_name"], "layer": item["layer"],
             "status": status, "score": round(score, 2) if score is not None else None,
@@ -275,7 +279,11 @@ def analyze_data_health(
             "Dataset criticality and domain-specific coverage denominators are not configured; "
             "a simple mean across unlike datasets would be misleading."
         ),
-        "critical_findings": critical_findings,
+        "critical_findings": critical_findings + [
+            {"dataset_name": item["dataset_name"], "dimension": "pit_risk",
+             "status": item["pit_risk"]["status"], "evidence": item["pit_risk"]["findings"]}
+            for item in dataset_reports if item.get("pit_risk", {}).get("status") in {"warning", "fail"}
+        ],
         "pit_risk_summary": {
             "dataset_count_with_findings": sum(1 for item in dataset_reports
                                                if item.get("pit_risk", {}).get("status") in {"warning", "fail"}),
