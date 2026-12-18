@@ -312,6 +312,7 @@ def analyze_data_health(
             "success_count": int(s.get("success_count") or 0),
             "failure_count": int(s.get("failure_count") or 0),
             "reused_count": int(s.get("reused_count") or 0),
+            "retry_count": int(s.get("retry_count") or 0),
             "runtime_reliability": (
                 round(int(s.get("success_count") or 0) /
                       int(s.get("measured_attempt_count") or 1), 4)
@@ -321,6 +322,7 @@ def analyze_data_health(
             "last_failure_at": _iso(s.get("last_failure_at")),
         } for s in inventory["sources"]],
         "datasets": dataset_reports,
+        "collection_runs": inventory.get("dataset_runs", []),
         "real_data_validation": ({**validation_ledger,
                                   "status": "ledger_imported_not_independently_verified",
                                   "note": "RT statuses are copied from the authoritative ledger; health analysis and CI never upgrade them."
