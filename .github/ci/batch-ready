@@ -1,13 +1,12 @@
-batch_id: 2026-12-19-d2.2-collection-evidence-and-rt-ledger
+batch_id: 2026-12-19-d2.5-health-evidence-complete
 branch: future
 scope:
-  - RT-001 through RT-114 authoritative ledger parser and health report integration
-  - conservative mapping of offline-only progress to real-data not-tested
-  - duplicate and unknown ledger state rejection
-  - collection attempt retry_count schema migration and validation
-  - CollectionEngine success/failure retry count persistence
-  - source-level and dataset-level collection health aggregates
-  - bounded per-run evidence with run_id, Manifest, row count, duration and data-date boundaries
-  - safe health report serialization without raw error messages
-  - parser, migration, engine retry and health report regression tests
-summary: "D2.1-D2.2 implementation batch. Offline-only CI; no live providers, no Parquet scans, no full-market or full-history collection. RT statuses remain unchanged."
+  - RT-001 through RT-114 ledger import, strict state parsing and no automatic promotion
+  - source and dataset collection reliability, retry counts and bounded per-run evidence
+  - collection attempt schema migrations and JSON-safe health report serialization
+  - explicit per-domain coverage benchmark templates with no guessed denominators
+  - denominator and observation provenance persistence and coverage over-count rejection
+  - bounded real-data evidence package import linked to RT IDs
+  - idempotent evidence imports, credential-key rejection and immutable ledger statuses
+  - Data Health report schema 1.2.0 and reproducibility/unknown-state regression tests
+summary: "D2.1-D2.5 implementation batch. Offline compile and full pytest only; no live providers, no Parquet scans, no full-market or full-history collection. Real-data RT statuses remain unchanged."
