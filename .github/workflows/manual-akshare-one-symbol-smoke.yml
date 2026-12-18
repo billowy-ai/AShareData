@@ -1,6 +1,18 @@
 name: Manual AKShare one-symbol smoke test
 
 on:
+  push:
+    branches: [future]
+    paths:
+      - ".github/workflows/manual-akshare-one-symbol-smoke.yml"
+      - "scripts/smoke_akshare_security_master.py"
+      - "src/ashare_data/collection/security_master.py"
+      - "src/ashare_data/security_master.py"
+      - "src/ashare_data/security_pipeline.py"
+      - "configs/schemas/registry.yaml"
+      - "configs/quality/rules.yaml"
+      - "configs/sources/registry.yaml"
+      - "requirements.txt"
   workflow_dispatch:
     inputs:
       security_code:
@@ -13,11 +25,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: akshare-one-symbol-smoke-${{ inputs.security_code }}
+  group: akshare-one-symbol-smoke-${{ github.ref }}-${{ inputs.security_code || '600000.SH' }}
   cancel-in-progress: false
 
 jobs:
   smoke:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[run-akshare-one-symbol-smoke]')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -32,5 +45,5 @@ jobs:
       - name: Fetch one symbol and validate the full pipeline
         env:
           PYTHONPATH: src
-          SECURITY_CODE: ${{ inputs.security_code }}
+          SECURITY_CODE: ${{ inputs.security_code || '600000.SH' }}
         run: python scripts/smoke_akshare_security_master.py --security-code "$SECURITY_CODE"
