@@ -748,3 +748,16 @@ def test_pipeline_collects_all_registered_source_adapters_into_one_batch():
     assert batch.sources == ("akshare", "baostock")
     assert batch.observation_count == 2
     assert batch.records_by_source["akshare"][0]["source_run_id"] == "all-sources-akshare"
+
+
+def test_pipeline_default_adapters_include_akshare_baostock_and_optional_tqcenter():
+    from ashare_data.corporate_actions_pipeline import (
+        CorporateActionReconciliationPipeline, TQCenterCorporateActionAdapter,
+    )
+    adapters = CorporateActionReconciliationPipeline.default_adapters()
+    assert set(adapters) == {"akshare", "baostock"}
+    with_tq = CorporateActionReconciliationPipeline.default_adapters(
+        tq_get_divid_factors=lambda *_args: [],
+    )
+    assert set(with_tq) == {"akshare", "baostock", "tqcenter"}
+    assert isinstance(with_tq["tqcenter"], TQCenterCorporateActionAdapter)
