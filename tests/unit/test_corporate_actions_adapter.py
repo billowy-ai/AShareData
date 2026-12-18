@@ -148,7 +148,9 @@ def test_akshare_detail_collector_fans_out_multiple_securities(monkeypatch):
 
 
 def test_cninfo_live_row_audit_checks_dates_ratios_and_duplicates():
-    from scripts.smoke_corporate_actions import audit_cninfo_dividend_rows
+    from pathlib import Path
+    from runpy import run_path
+    audit_cninfo_dividend_rows = run_path(str(Path(__file__).resolve().parents[2] / "scripts" / "smoke_corporate_actions.py"))["audit_cninfo_dividend_rows"]
 
     rows = [
         {"source_payload": {
@@ -178,7 +180,9 @@ def test_cninfo_live_row_audit_checks_dates_ratios_and_duplicates():
 
 
 def test_cninfo_live_row_audit_flags_invalid_nonempty_values_and_duplicates():
-    from scripts.smoke_corporate_actions import audit_cninfo_dividend_rows
+    from pathlib import Path
+    from runpy import run_path
+    audit_cninfo_dividend_rows = run_path(str(Path(__file__).resolve().parents[2] / "scripts" / "smoke_corporate_actions.py"))["audit_cninfo_dividend_rows"]
 
     payload = {"source_payload": {"除权日": "not-a-date", "派息比例": "unknown"}}
     audit = audit_cninfo_dividend_rows([payload, payload])
