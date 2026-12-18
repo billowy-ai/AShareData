@@ -317,20 +317,51 @@ datasets:
       announcement_date: {type: date, nullable: true}
       source: {type: string, nullable: false}
       source_record_id: {type: string, nullable: true}
+  industry_member_snapshots:
+    layer: NORMALIZED
+    primary_key: [classification_system, classification_version, industry_code, member_code, snapshot_date, source]
+    fields:
+      classification_system: {type: string, nullable: false}
+      classification_version: {type: string, nullable: false}
+      industry_code: {type: string, nullable: false}
+      member_code: {type: string, nullable: false}
+      snapshot_date: {type: date, nullable: false}
+      source_update_date: {type: date, nullable: true}
+      source: {type: string, nullable: false}
+      source_record_id: {type: string, nullable: true}
+      available_at: {type: timestamp_us_utc, nullable: false}
+      collected_at: {type: timestamp_us_utc, nullable: false}
   industry_members:
     layer: NORMALIZED
-    primary_key: [classification_system, member_code, valid_from]
+    primary_key: [classification_system, classification_version, industry_code, member_code, valid_from, source]
     interval: "[valid_from, valid_to)"
     fields:
       classification_system: {type: string, nullable: false}
-      classification_version: {type: string, nullable: true}
+      classification_version: {type: string, nullable: false}
       industry_code: {type: string, nullable: false}
       member_code: {type: string, nullable: false}
       valid_from: {type: date, nullable: false}
       valid_to: {type: date, nullable: true}
-      announcement_date: {type: date, nullable: true}
       source: {type: string, nullable: false}
-      source_record_id: {type: string, nullable: true}
+      available_at: {type: timestamp_us_utc, nullable: false}
+      collected_at: {type: timestamp_us_utc, nullable: false}
+      temporal_precision: {type: string, enum: [effective_interval], nullable: false}
+      source_record_ids_json: {type: string, nullable: true}
+  industry_membership_observations:
+    layer: DERIVED
+    primary_key: [classification_system, classification_version, industry_code, member_code, observed_from, source]
+    fields:
+      classification_system: {type: string, nullable: false}
+      classification_version: {type: string, nullable: false}
+      industry_code: {type: string, nullable: false}
+      member_code: {type: string, nullable: false}
+      source: {type: string, nullable: false}
+      observed_from: {type: date, nullable: false}
+      observed_to: {type: date, nullable: true}
+      temporal_precision: {type: string, enum: [snapshot_only], nullable: false}
+      available_at: {type: timestamp_us_utc, nullable: true}
+      collected_at: {type: timestamp_us_utc, nullable: true}
+      source_record_ids_json: {type: string, nullable: true}
   shareholder_events:
     layer: NORMALIZED
     primary_key: [event_id]
