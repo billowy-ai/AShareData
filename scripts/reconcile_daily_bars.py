@@ -62,7 +62,7 @@ def main():
         if not path.is_file(): raise SystemExit(f"input Parquet does not exist: {path}")
         source_rows[source]=pq.read_table(path).to_pylist()
     report=reconcile_stock_daily_sources(source_rows)
-    counts={status:sum(r["comparison_status"]==status for r in report) for status in ("matched","mismatch","single_source")}
+    counts={status:sum(r["comparison_status"]==status for r in report) for status in ("matched","mismatch","coverage_gap","single_source")}
     output=Path(args.output); output.parent.mkdir(parents=True,exist_ok=True)
     output.write_text(json.dumps({"counts":counts,"row_count":len(report),"rows":report},ensure_ascii=False,indent=2,default=str)+"\n",encoding="utf-8")
     manifest_id=None
@@ -75,6 +75,7 @@ def main():
             parent_manifest_ids=args.parent_manifest,run_id=args.run_id,code_version=args.code_version)
     print(json.dumps({"input_sources":[s for s,_ in inputs],"row_count":len(report),"counts":counts,
         "output":str(output.resolve()),"derived_manifest_id":manifest_id},ensure_ascii=False,indent=2))
-    if counts["mismatch"]: raise SystemExit("daily-bars source reconciliation found conflicts; inspect the report")
+    if counts["mismatch"] or counts["coverage_gap"]:
+        raise SystemExit("daily-bars source reconciliation found conflicts or coverage gaps; inspect the report")
 
 if __name__=="__main__": main()

@@ -93,3 +93,11 @@ python scripts/reconcile_daily_bars.py \
 
 - 提交 `70473e5` 的 A1.7 Run [50303964746](https://github.com/billowy-ai/AShareData/actions/runs/50303964746) 已通过：65 项采集/日历/日线/dataset 测试通过；BaoStock 有界真实日线 smoke 返回 8 行，质量校验通过，Parquet/Manifest/DuckDB 注册成功；BaoStock 与 AKShare 新浪交易日历样本核对通过（7 个自然日，5 个开市日，无冲突）。
 - 新增 AKShare Push2 限流 deferred 行为测试通过；真实 AKShare 日线没有在该自动工作流中请求，仍保持手动验证。
+
+
+## 跨源覆盖缺口识别
+
+- 对账现在区分“只提供一个来源的单源模式”与“本次请求了多个来源、但某个证券/交易日缺少部分来源观测”的情况。
+- 多源请求中缺失观测会标记为 `coverage_gap` 并列出 `missing_source_ids`；若同时存在数值冲突，主状态仍为 `mismatch`，但缺失来源仍会保留。
+- 对账 DERIVED Manifest 将 `mismatch` 或 `coverage_gap` 标记为质量失败；CLI 在发现任一情况时以非零状态退出，防止覆盖不完整的对账结果被误认为通过。
+- 新增 fixture 测试覆盖多源缺失、真正单源模式，以及“值冲突与来源缺失同时发生”的情形。

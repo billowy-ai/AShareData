@@ -62,9 +62,11 @@ def reconcile_stock_daily_sources(
                 raise ValueError(f"duplicate daily bar for {source_id}: {code} {day}")
             grouped[key][source_id] = row
 
+    requested_source_ids = sorted(source_rows)
     report: list[dict[str, Any]] = []
     for (code, day), observations in sorted(grouped.items(), key=lambda item: (item[0][0], item[0][1])):
         source_ids = sorted(observations)
+        missing_source_ids = sorted(set(requested_source_ids) - set(source_ids))
         differences = []
         for field in _COMPARE_FIELDS:
             values = {
@@ -79,12 +81,22 @@ def reconcile_stock_daily_sources(
                         for source_id, value in values.items()
                     },
                 })
-        status = "single_source" if len(source_ids) == 1 else ("mismatch" if differences else "matched")
-        report.append({
+        if len(requested_source_ids) == 1:
+            status = "single_source"
+        elif differences:
+            status = "mismatch"
+        elif missing_source_ids:
+            status = "coverage_gap"
+        else:
+            status = "matched"
+        observation = {
             "security_code": code,
             "trade_date": day,
             "source_ids": source_ids,
             "comparison_status": status,
             "field_differences": differences,
-        })
+        }
+        if missing_source_ids:
+            observation["missing_source_ids"] = missing_source_ids
+        report.append(observation)
     return report
