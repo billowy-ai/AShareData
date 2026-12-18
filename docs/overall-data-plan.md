@@ -768,3 +768,17 @@ python scripts/collect_index_daily.py --source akshare \
 **CI 说明：** 初版指数 RAW→Parquet 流水线 run [50308888153](https://github.com/billowy-ai/AShareData/actions/runs/50308888153) 通过；初版指数多源对账 run [50309200360](https://github.com/billowy-ai/AShareData/actions/runs/50309200360) 通过。之后新增 smoke、主数据发布、幂等和最新来源适配的工作流运行出现 job 无 runner 分配（`runner_id=0`、无执行 steps），属于 GitHub Actions runner 启动问题，不能据此判断代码测试失败，也不能宣称后续改动已通过 CI。
 
 本阶段没有执行全市场或全历史数据下载，也没有把 fixture 结果当成真实来源验收。
+
+
+### D07.1 指数成分快照首轮实现（2026-12-18）
+
+- **任务状态**：快照规范化与来源适配首轮完成；RAW/Parquet/Manifest/Catalog 发布流水线尚未接入。
+- 新增 `src/ashare_data/collection/index_constituents.py`，提供统一快照规范化器、来源 Collector 和三类来源适配入口。
+- 数据集 `index_constituent_snapshots` 已登记 Schema Registry 1.6.0：主键为 `(index_code, snapshot_date, security_code, source)`；字段包含请求快照日期、来源实际更新日期、成分代码/名称、权重、权重单位、来源和采集时间。
+- 日期语义严格分离：BaoStock 的 `updateDate` 写入 `source_update_date`；TQCenter 若未提供经核实的实际更新日期则为空；AKShare 当前快照接口没有历史日期参数，不能将查询日期写成历史生效日期。
+- BaoStock 适配器只允许官方支持的沪深300、上证50、中证500历史快照；其他指数明确报不支持，不回退伪造历史数据。
+- AKShare 适配器定位为当前快照补充；TQCenter 使用注入 callable，Linux fixture 可以验证数据契约，无需 Windows 客户端。
+- 权重数值保留来源原始口径，`weight_unit=provider_native`，在确认各来源权重是否百分数/比例前不擅自换算。
+- 单元测试覆盖代码映射、更新日期语义、空/重复快照拒绝、权重校验、BaoStock 支持范围和 TQCenter fixture。
+- **Windows 暂不可用的处理**：没有执行或宣称 TQCenter 真实验证；原生客户端连接与真实字段/单位核验继续挂起，不阻断离线开发。
+- **下一步**：接入统一 CollectionEngine RAW 归档，再实现 NORMALIZED Parquet + Manifest + DuckDB 发布；随后增加快照跨源对账和历史成分覆盖率报告。不要从快照直接生成有效区间，除非来源更新日期语义已验证。
