@@ -514,6 +514,52 @@ def normalize_corporate_action_source_rows(
 
 
 
+
+def normalize_reconciled_corporate_action_sources(
+    source_records: Mapping[str, list[Mapping[str, Any]]],
+    *,
+    collected_at: datetime,
+    start_date: date,
+    end_date: date,
+    source_priority: Mapping[str, int] | None = None,
+) -> dict[str, Any]:
+    """Map all supplied providers, reconcile overlaps, and normalize one fact set.
+
+    This is the shared pre-publication boundary: callers must pass all available
+    source batches together. Conflicting or ambiguous events are returned
+    separately and never leak into the canonical output.
+    """
+    from .corporate_actions import normalize_corporate_actions
+
+    observations: list[dict[str, Any]] = []
+    raw_observation_count = 0
+    for source in sorted(source_records):
+        records = source_records[source]
+        raw_observation_count += len(records)
+        mapped = normalize_corporate_action_source_rows(
+            source, records, collected_at=collected_at,
+            start_date=start_date, end_date=end_date,
+        )
+        observations.extend(mapped)
+    reconciled = reconcile_corporate_action_facts(
+        observations, source_priority=source_priority
+    )
+    canonical = normalize_corporate_actions(
+        reconciled["canonical_records"],
+        source="reconciled",
+        collected_at=collected_at,
+        start_date=start_date,
+        end_date=end_date,
+    ) if reconciled["canonical_records"] else []
+    return {
+        **reconciled,
+        "canonical_records": canonical,
+        "raw_observation_count": raw_observation_count,
+        "mapped_observation_count": len(observations),
+        "source_count": len(source_records),
+    }
+
+
 def _existing_normalized_action_ids(catalog: Any, data_root: Path) -> set[str]:
     """Read existing normalized action IDs so repeated source pulls are idempotent."""
     from pathlib import Path
