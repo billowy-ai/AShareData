@@ -69,3 +69,12 @@ CLI 可通过 `--pit-audit-json` 和 `--pit-dataset` 导入一份受控 JSON 审
 - 两边必须使用相同 taxonomy、taxonomy_version、分类代码和 snapshot_date；不同范围不混合比较。
 - `record_membership_snapshot_comparison(catalog, ...)` 将有界对账结果写入健康度证据库。仅一侧出现的范围会按完整差异计入，不会被忽略。
 - 样本量不足 10 时准确性结果保持 warning；需扩大受控样本后才能判定 pass/fail。
+
+
+## D1.9.3 最终离线验收
+
+- 最终批次 CI：[Run #19](https://github.com/billowy-ai/AShareData/actions/runs/50354151969) 成功，**339 passed、0 failed、3 warnings**。
+- 通过 Python 3.12 compileall。
+- Live Smoke 按约定跳过；本轮没有真实数据采集，也没有 TQCenter Windows 验证。
+- 报告 Schema：`1.1.0`。
+- RT-001–RT-114 状态未更改。真实数据覆盖和业务一致性仍需后续有界实测。
