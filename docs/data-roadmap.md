@@ -898,3 +898,9 @@ See [industry data guide](industry-data.md). This is a code foundation milestone
 - CLI 支持输入有界 PIT JSON 样本，不扫描全量 Parquet，不请求真实数据源。
 - 离线测试覆盖覆盖率阈值、多源差异、成员对账分类、PIT 风险和未知状态。
 - RT-001–RT-114 不因离线审计工具或 fixture 自动升级。
+
+
+### D1.9.3 准确性证据边界修正
+
+- 单来源质量规则通过不再直接把准确性标记为 pass；准确性 pass 必须有独立来源对照证据。
+- 健康报告 Schema 版本升级为 1.1.0，以容纳覆盖率、多源比较、PIT 风险和成员对账字段。
