@@ -201,7 +201,7 @@ def test_collection_attempt_history_measures_success_and_excludes_reuse(tmp_path
     assert stats["akshare"]["reused_count"] == 1
     assert stats["akshare"]["retry_count"] == 0
     dataset_stats = catalog.dataset_run_health()
-    assert dataset_stats[0]["dataset_name"] == "raw_stock_daily"
+    assert dataset_stats[0]["dataset_name"] == "stock_daily"
     assert dataset_stats[0]["measured_attempt_count"] == 1
     assert dataset_stats[0]["reused_count"] == 1
     catalog.close()
