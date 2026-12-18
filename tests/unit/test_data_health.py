@@ -264,8 +264,9 @@ def test_membership_comparison_persists_as_health_accuracy_evidence(tmp_path):
 
     now = datetime(2026,12,19,tzinfo=timezone.utc)
     left = [{"taxonomy":"EASTMONEY","taxonomy_version":"current","concept_code":"C1",
-             "snapshot_date":date(2026,12,18),"member_code":"000001.SZ"}]
-    right = [dict(left[0])]
+             "snapshot_date":date(2026,12,18),"member_code":f"{index:06d}.SZ"}
+            for index in range(1,11)]
+    right = [dict(row) for row in left]
     with MetadataCatalog(tmp_path / "membership.duckdb") as catalog:
         catalog.register_source_registry({"sources":[
             {"source_id":"tqcenter","name":"TQ","source_type":"desktop","status":"configured",
