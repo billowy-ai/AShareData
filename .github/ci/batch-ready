@@ -1,11 +1,11 @@
-batch_id: 2026-12-19-d2.5-health-evidence-schema-order-fix
+batch_id: 2026-12-19-d3.1-bounded-smoke-runner
 branch: future
 scope:
-  - D2.1 RT ledger parsing and report integration
-  - D2.2 collection retry and per-run evidence
-  - D2.3 evidence-backed coverage benchmark templates and importer
-  - D2.4 bounded RT evidence package import and idempotency
-  - D2.5 report schema 1.2.0 and reproducibility checks
-  - fix Catalog initialization order for coverage provenance migration
-  - regression coverage for fresh and legacy DuckDB schemas
-summary: "Final D2.1-D2.5 offline regression after correcting migration ordering. No live providers, no Parquet scans, no full-market or full-history collection. RT statuses unchanged."
+  - manual-only bounded RT smoke runner for calendar RT-007/008 and daily bars RT-017/018
+  - one provider request, one security for daily bars, maximum 10 calendar days and 100 rows
+  - provider-native RAW and normalized sample persistence
+  - evidence package compatible with D2 RT evidence importer
+  - L1-only status by default; L2-L4 remain not-tested absent independent references
+  - failure evidence persisted without raw exception messages or automatic retries
+  - unit tests for bounded scope, evidence import interoperability and daily-bar normalization
+summary: "D3.1 offline validation batch. Live Smoke is not executed by CI; no full-market or full-history collection."
