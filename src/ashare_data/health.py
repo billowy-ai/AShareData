@@ -322,7 +322,9 @@ def analyze_data_health(
             "last_failure_at": _iso(s.get("last_failure_at")),
         } for s in inventory["sources"]],
         "datasets": dataset_reports,
-        "collection_runs": inventory.get("dataset_runs", []),
+        "collection_runs": [{**run, **{key: _iso(run.get(key)) for key in
+                             ("last_attempt_at", "last_success_at", "last_failure_at")}}
+                           for run in inventory.get("dataset_runs", [])],
         "real_data_validation": ({**validation_ledger,
                                   "status": "ledger_imported_not_independently_verified",
                                   "note": "RT statuses are copied from the authoritative ledger; health analysis and CI never upgrade them."
