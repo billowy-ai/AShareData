@@ -1,0 +1,110 @@
+from datetime import date, datetime, timezone
+from decimal import Decimal
+
+import pytest
+
+from ashare_data.corporate_actions import calculate_adjustment_factors, normalize_corporate_actions
+from ashare_data.corporate_actions_mapping import (
+    map_akshare_cninfo_dividend_row,
+    map_akshare_cninfo_dividend_rows,
+    map_baostock_dividend_row,
+    map_baostock_dividend_rows,
+)
+
+NOW = datetime(2026, 12, 18, tzinfo=timezone.utc)
+
+
+def test_akshare_cninfo_per_ten_values_are_scaled_to_per_share():
+    row = map_akshare_cninfo_dividend_row("600000.SH", {
+        "实施方案公告日期": "2025-06-01",
+        "股权登记日": "2025-06-09",
+        "除权日": "2025-06-10",
+        "派息日": "2025-06-10",
+        "派息比例": 2.5,
+        "送股比例": 1.2,
+        "转增比例": 3,
+    })
+    assert row["cash_dividend_per_share"] == Decimal("0.25")
+    assert row["bonus_share_ratio"] == Decimal("0.12")
+    assert row["transfer_share_ratio"] == Decimal("0.3")
+    assert row["action_type"] == "combined"
+    assert row["announcement_date"] == date(2025, 6, 1)
+    assert row["ex_date"] == date(2025, 6, 10)
+    assert row["currency"] == "CNY"
+    assert row["source_record_id"].startswith("akshare-cninfo:")
+
+
+def test_baostock_per_share_values_are_not_scaled_again():
+    row = map_baostock_dividend_row("600000.SH", {
+        "dividPlanDate": "2025-06-01",
+        "dividRegistDate": "2025-06-09",
+        "dividOperateDate": "2025-06-10",
+        "dividPayDate": "2025-06-10",
+        "dividCashPsBeforeTax": "0.25",
+        "dividStocksPs": "0.12",
+        "dividReserveToStockPs": "0.30",
+    })
+    assert row["cash_dividend_per_share"] == Decimal("0.25")
+    assert row["bonus_share_ratio"] == Decimal("0.12")
+    assert row["transfer_share_ratio"] == Decimal("0.30")
+    assert row["action_type"] == "combined"
+    assert row["ex_date"] == date(2025, 6, 10)
+
+
+def test_mapping_envelopes_preserve_source_record_identity():
+    ak_rows = map_akshare_cninfo_dividend_rows([{
+        "security_code": "600000.SH",
+        "source_payload": {"派息比例": 1, "除权日": "2025-06-10"},
+    }])
+    bs_rows = map_baostock_dividend_rows([{
+        "security_code": "600000.SH",
+        "dividOperateDate": "2025-06-10",
+        "dividCashPsBeforeTax": "0.1",
+    }])
+    assert ak_rows[0]["source_record_id"]
+    assert bs_rows[0]["source_record_id"]
+    assert ak_rows[0]["cash_dividend_per_share"] == Decimal("0.1")
+    assert bs_rows[0]["cash_dividend_per_share"] == Decimal("0.1")
+
+
+def test_missing_source_values_remain_null_not_zero():
+    row = map_akshare_cninfo_dividend_row("600000.SH", {
+        "实施方案公告日期": "2025-06-01",
+        "分红类型": "年度分红",
+    })
+    assert row["cash_dividend_per_share"] is None
+    assert row["bonus_share_ratio"] is None
+    assert row["transfer_share_ratio"] is None
+    assert row["ex_date"] is None
+    assert row["action_type"] == "unknown"
+
+
+def test_announcement_without_ex_date_is_normalized_but_not_used_for_factors():
+    mapped = map_akshare_cninfo_dividend_row("600000.SH", {
+        "实施方案公告日期": "2025-06-01",
+        "派息比例": "1.0",
+    })
+    rows = normalize_corporate_actions(
+        [mapped], source="akshare", collected_at=NOW,
+        start_date=date(2025, 1, 1), end_date=date(2025, 12, 31),
+    )
+    assert rows[0]["ex_date"] is None
+    assert rows[0]["cash_dividend_per_share"] == Decimal("0.1")
+    assert rows[0]["currency"] == "CNY"
+    with pytest.raises(ValueError, match="without ex_date"):
+        calculate_adjustment_factors(rows, previous_closes={})
+
+
+def test_malformed_or_negative_provider_ratios_are_rejected():
+    with pytest.raises(ValueError, match="numeric"):
+        map_akshare_cninfo_dividend_row("600000.SH", {"派息比例": "N/A"})
+    with pytest.raises(ValueError, match="non-negative"):
+        map_baostock_dividend_row("600000.SH", {"dividStocksPs": "-0.1"})
+
+
+def test_source_revision_fingerprint_is_deterministic_and_changes_with_payload():
+    a = map_akshare_cninfo_dividend_row("600000.SH", {"派息比例": 1, "除权日": "2025-06-10"})
+    b = map_akshare_cninfo_dividend_row("600000.SH", {"除权日": "2025-06-10", "派息比例": 1})
+    c = map_akshare_cninfo_dividend_row("600000.SH", {"派息比例": 2, "除权日": "2025-06-10"})
+    assert a["revision_id"] == b["revision_id"]
+    assert a["revision_id"] != c["revision_id"]
