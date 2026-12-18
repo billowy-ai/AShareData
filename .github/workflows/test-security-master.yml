@@ -1,23 +1,6 @@
 name: Test security master and data contracts
 
 on:
-  push:
-    branches: [future]
-    paths:
-      - 'src/ashare_data/security_master.py'
-      - 'src/ashare_data/security_pipeline.py'
-      - 'src/ashare_data/collection/security_master.py'
-      - 'tests/unit/test_security_master.py'
-      - 'tests/unit/test_security_pipeline.py'
-      - 'src/ashare_data/security_lifecycle.py'
-      - 'tests/unit/test_security_lifecycle.py'
-      - 'src/ashare_data/security_events.py'
-      - 'src/ashare_data/financial.py'
-      - 'tests/unit/test_security_events_financial.py'
-      - 'src/ashare_data/membership.py'
-      - 'src/ashare_data/shareholders.py'
-      - 'tests/unit/test_membership_shareholders.py'
-      - '.github/workflows/test-security-master.yml'
   workflow_dispatch:
 
 permissions:

@@ -1,20 +1,6 @@
 name: A1.2-A1.3 schema and layout tests
 
 on:
-  push:
-    branches:
-      - future
-    paths:
-      - ".github/workflows/test-schema-layout.yml"
-      - "configs/schemas/registry.yaml"
-      - "configs/storage-layout.yaml"
-      - "src/ashare_data/schema/**"
-      - "src/ashare_data/storage/layout.py"
-      - "src/ashare_data/storage/__init__.py"
-      - "tests/unit/test_schema_registry.py"
-      - "tests/unit/test_storage_layout.py"
-      - "requirements.txt"
-      - "requirements-dev.txt"
   workflow_dispatch:
 
 permissions:

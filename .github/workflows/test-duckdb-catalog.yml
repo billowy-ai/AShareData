@@ -1,16 +1,6 @@
 name: A1.5 DuckDB catalog tests
 
 on:
-  push:
-    branches:
-      - future
-    paths:
-      - ".github/workflows/test-duckdb-catalog.yml"
-      - "src/ashare_data/storage/duckdb.py"
-      - "src/ashare_data/storage/__init__.py"
-      - "tests/unit/test_duckdb_catalog.py"
-      - "requirements.txt"
-      - "requirements-dev.txt"
   workflow_dispatch:
 
 permissions:

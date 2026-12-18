@@ -1,19 +1,6 @@
 name: A1.8 data quality validator tests
 
 on:
-  push:
-    branches:
-      - future
-    paths:
-      - ".github/workflows/test-quality-validator.yml"
-      - "src/ashare_data/quality/**"
-      - "src/ashare_data/schema/**"
-      - "tests/unit/test_quality_validator.py"
-      - "configs/quality/rules.yaml"
-      - "configs/schemas/registry.yaml"
-      - "configs/storage-layout.yaml"
-      - "requirements.txt"
-      - "requirements-dev.txt"
   workflow_dispatch:
 
 permissions:

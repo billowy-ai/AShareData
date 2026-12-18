@@ -1,18 +1,6 @@
 name: A1.6 metadata registry and lineage tests
 
 on:
-  push:
-    branches:
-      - future
-    paths:
-      - ".github/workflows/test-metadata-catalog.yml"
-      - "configs/sources/registry.yaml"
-      - "src/ashare_data/metadata/**"
-      - "tests/unit/test_metadata_registry.py"
-      - "tests/unit/test_dataset_manifest.py"
-      - "tests/unit/test_metadata_catalog.py"
-      - "requirements.txt"
-      - "requirements-dev.txt"
   workflow_dispatch:
 
 permissions:

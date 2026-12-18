@@ -2,12 +2,6 @@ name: A1.7 collection framework and market-data tests
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - future
-    paths:
-      - ".github/ci/run-collection-tests"
-
 permissions:
   contents: read
 

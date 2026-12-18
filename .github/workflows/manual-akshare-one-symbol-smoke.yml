@@ -1,18 +1,6 @@
 name: One-symbol live security-master integration test
 
 on:
-  push:
-    branches: [future]
-    paths:
-      - ".github/workflows/manual-akshare-one-symbol-smoke.yml"
-      - "scripts/smoke_akshare_security_master.py"
-      - "src/ashare_data/collection/security_master.py"
-      - "src/ashare_data/security_master.py"
-      - "src/ashare_data/security_pipeline.py"
-      - "configs/schemas/registry.yaml"
-      - "configs/quality/rules.yaml"
-      - "configs/sources/registry.yaml"
-      - "requirements.txt"
   workflow_dispatch:
     inputs:
       source:
