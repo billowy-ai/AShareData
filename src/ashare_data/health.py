@@ -79,11 +79,13 @@ def analyze_data_health(
         max_date = item.get("max_date")
         if max_date is not None:
             age_days = (now.date() - (max_date if isinstance(max_date, date) else date.fromisoformat(str(max_date)))).days
-            fresh = age_days <= freshness_days
+            future_dated = age_days < 0
+            fresh = 0 <= age_days <= freshness_days
             dims["timeliness"] = {
-                "status": "pass" if fresh else "warning",
-                "score": 100.0 if fresh else max(0.0, 100.0 * (1 - age_days / max(freshness_days * 2, 1))),
-                "evidence": [{"max_data_date": _iso(max_date), "age_days": age_days, "threshold_days": freshness_days}],
+                "status": "warning" if future_dated or not fresh else "pass",
+                "score": 0.0 if future_dated else (100.0 if fresh else max(0.0, 100.0 * (1 - age_days / max(freshness_days * 2, 1)))),
+                "evidence": [{"max_data_date": _iso(max_date), "age_days": age_days,
+                              "threshold_days": freshness_days, "future_dated": future_dated}],
             }
         else:
             dims["timeliness"]["evidence"].append({"max_data_date": None, "reason": "manifest has no data-date boundary"})
@@ -96,13 +98,10 @@ def analyze_data_health(
                               "schema_registry_version": item.get("schema_registry_version")}],
             }
             source_status = source_by_id[source_id].get("status")
-            if source_status == "validated":
-                dims["reliability"] = {"status": "pass", "score": 100.0,
-                    "evidence": [{"source_registry_status": source_status,
-                                  "note": "registry validation status is not a runtime success rate"}]}
-            else:
-                dims["reliability"]["evidence"].append({"source_registry_status": source_status,
-                    "reason": "no source run history or measured success rate in catalog"})
+            dims["reliability"]["evidence"].append({
+                "source_registry_status": source_status,
+                "reason": "registry status is not runtime evidence; no source run history or measured success rate in catalog",
+            })
         elif source_id is None:
             dims["consistency"]["evidence"].append({"source_id": None, "reason": "source not recorded"})
             dims["reliability"]["evidence"].append({"reason": "source not recorded"})
