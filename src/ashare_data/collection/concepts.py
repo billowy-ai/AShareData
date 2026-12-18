@@ -301,30 +301,34 @@ class ConceptMemberSnapshotCollector(BaseCollector):
     def collect(self, request):
         params = request.parameters
         codes = params.get("concept_codes")
-        if not isinstance(codes, list) or not codes or len(codes) > 20:
-            raise ValueError("concept_codes must contain 1..20 selected concepts")
+        if not isinstance(codes, list) or not codes or len(codes) > 20 or len(codes) != len(set(codes)):
+            raise ValueError("concept_codes must contain 1..20 unique selected concepts")
         snapshot_date = params.get("snapshot_date")
         if type(snapshot_date) is not date:
             raise TypeError("snapshot_date must be datetime.date")
         max_rows = int(params.get("max_rows", 10_000))
         if max_rows < 1:
             raise ValueError("max_rows must be positive")
-        taxonomy, version = params.get("taxonomy"), params.get("taxonomy_version")
         names = params.get("concept_name_by_code", {})
-        collected = datetime.now(timezone.utc)
         total = 0
         for concept_code in codes:
-            name = names.get(concept_code, concept_code)
-            raw = list(self.fetch_one(name))
-            normalized = normalize_concept_member_snapshot(
-                [{ "member_code": row.get(self.member_code_column),
-                   "source_record_id": row.get("source_record_id"),
-                   "source_update_date": row.get("source_update_date") } for row in raw],
-                taxonomy=taxonomy, taxonomy_version=version,
-                concept_code=concept_code, snapshot_date=snapshot_date,
-                source=self.source_id, collected_at=collected, max_rows=max_rows-total,
-            )
-            total += len(normalized)
-            if total > max_rows:
+            if total >= max_rows:
                 raise ValueError(f"concept snapshot batch exceeds max_rows={max_rows}")
-            yield from normalized
+            name = names.get(concept_code, concept_code)
+            seen = set()
+            for raw in self.fetch_one(name):
+                member_raw = raw.get(self.member_code_column) if isinstance(raw, Mapping) else None
+                member = _code(member_raw)
+                if member in seen:
+                    raise ValueError(f"duplicate concept member: {concept_code}/{member}")
+                seen.add(member)
+                total += 1
+                if total > max_rows:
+                    raise ValueError(f"concept snapshot batch exceeds max_rows={max_rows}")
+                yield {
+                    "concept_code": concept_code,
+                    "concept_name": name,
+                    "member_code": member_raw,
+                    "source_record_id": raw.get("source_record_id"),
+                    "source_update_date": raw.get("source_update_date"),
+                }
