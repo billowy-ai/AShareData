@@ -26,7 +26,12 @@ def _payload():
                   "date_to": "2026-12-18", "max_rows": 20},
         "levels": {"L1": "passed", "L2": "partial", "L3": "not_tested", "L4": "not_tested"},
         "evidence": {"raw": "data/raw/akshare/sample.jsonl", "report": "reports/RT-018.json",
-                     "manifest_id": "manifest-1", "run_id": "run-1"},
+                     "manifest_id": "manifest-1", "run_id": "run-1",
+                     "independent_references": [{
+                         "source": "exchange", "reference": "official sample",
+                         "method": "compare raw field values",
+                         "checked_at": "2026-12-19T10:00:00+08:00", "sample_count": 1,
+                     }]},
         "issues": ["historical coverage not checked"],
         "notes": "bounded single-security sample",
     }]}
@@ -74,3 +79,55 @@ def test_health_report_exposes_evidence_without_promoting_ledger_status(tmp_path
     assert section["evidence_count"] == 1
     assert section["evidence_records"][0]["test_id"] == "RT-018"
     assert ledger["items"][0]["status"] == "not_tested"
+
+
+
+def test_l3_and_l4_claims_require_coverage_and_business_evidence(tmp_path):
+    from copy import deepcopy
+
+    payload = _payload()
+    record = payload["evidence_records"][0]
+    record["levels"] = {"L1": "passed", "L2": "not_tested", "L3": "passed", "L4": "passed"}
+    record["evidence"]["coverage"] = {
+        "expected_count": 10, "observed_count": 10,
+        "denominator_reference": "official-universe",
+        "numerator_reference": "normalized-manifest",
+        "measured_at": "2026-12-19T10:00:00+08:00",
+    }
+    record["evidence"]["business_checks"] = [{
+        "check_id": "event-date-order", "result": "passed",
+        "reference": "official-announcement-sample", "ruleset_version": "1.0.0",
+    }]
+    with MetadataCatalog(tmp_path / "l3-l4-valid.duckdb") as catalog:
+        assert register_validation_evidence(catalog, payload, _ledger())["registered_evidence_count"] == 1
+
+    for key, message in (("coverage", "L3 result requires coverage"),
+                         ("business_checks", "L4 result requires business_checks")):
+        invalid = deepcopy(payload)
+        invalid["evidence_records"][0]["evidence"].pop(key)
+        with MetadataCatalog(tmp_path / f"missing-{key}.duckdb") as catalog:
+            with pytest.raises(ValueError, match=message):
+                register_validation_evidence(catalog, invalid, _ledger())
+
+
+def test_l2_claim_requires_independent_reference(tmp_path):
+    payload = _payload()
+    payload["evidence_records"][0]["evidence"].pop("independent_references")
+    with MetadataCatalog(tmp_path / "l2-no-reference.duckdb") as catalog:
+        with pytest.raises(ValueError, match="L2 result requires independent_references"):
+            register_validation_evidence(catalog, payload, _ledger())
+
+
+def test_l3_coverage_rejects_observation_above_denominator(tmp_path):
+    payload = _payload()
+    record = payload["evidence_records"][0]
+    record["levels"] = {"L1": "passed", "L2": "not_tested", "L3": "passed"}
+    record["evidence"]["coverage"] = {
+        "expected_count": 10, "observed_count": 11,
+        "denominator_reference": "official-universe",
+        "numerator_reference": "normalized-manifest",
+        "measured_at": "2026-12-19T10:00:00+08:00",
+    }
+    with MetadataCatalog(tmp_path / "l3-overcount.duckdb") as catalog:
+        with pytest.raises(ValueError, match="coverage counts are invalid"):
+            register_validation_evidence(catalog, payload, _ledger())
