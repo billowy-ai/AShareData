@@ -115,3 +115,8 @@ def test_baostock_exchange_prefix_is_normalized():
         source_update_date_field="updateDate",
     )
     assert rows[0]["security_code"] == "600000.SH"
+
+
+def test_akshare_current_snapshot_rejects_historical_query_date():
+    with pytest.raises(ValueError, match="current-snapshot-only"):
+        fetch_akshare_current_index_constituents("000300.SH", date(2020, 1, 2))
