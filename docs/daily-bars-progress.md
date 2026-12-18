@@ -79,3 +79,11 @@ python scripts/reconcile_daily_bars.py \
 - 日历与日线行情测试统一由 A1.7 workflow 负责。
 - 公司行为映射、公司行为复权因子及相关 pipeline 测试由 Corporate Actions workflow 负责。
 - Security Master workflow 只保留证券主数据、生命周期、事件/财报和股东/持仓测试，不再重复执行日线、日历、公司行为和 dataset pipeline 测试。
+
+
+## AKShare Push2 限流处理补充
+
+- 手动日线 smoke 遇到 AKShare 明确标识的 `Push2RateLimitError` 时，输出 `deferred_rate_limited` 和 `live_validation=not_completed`，不自动重试。
+- GitHub Actions Job Summary 明确标记为 deferred，避免绿色工作流被误读为真实行情验证通过；普通成功路径也会记录来源、证券、行数和质量结果。
+- 新增 `tests/unit/test_daily_bars_smoke.py`，验证限流只触发一次采集调用、输出 deferred 状态并写入 Job Summary。
+- A1.7 自动工作流只执行 BaoStock 日线真实 smoke；AKShare 日线仅保留手动触发入口。AKShare 真实日线接口当前仍未完成验证，不影响离线 adapter/fixture 测试。
