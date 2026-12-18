@@ -1,7 +1,7 @@
-"""Local full-scope daily-bars collection and NORMALIZED publication.
+"""Local full-scope daily-bars collection with RAW and NORMALIZED publication.
 
-Unlike the CI smoke script, this command has no one-symbol or 10-day test cap.
-Callers should batch securities and date ranges according to provider limits.
+This is a local production entry point, not a CI smoke. It has no one-symbol
+or 10-day cap; callers should batch requests according to provider limits.
 """
 from __future__ import annotations
 
@@ -9,19 +9,26 @@ import argparse
 import importlib
 import json
 import os
-from datetime import date
+from collections import defaultdict
+from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Mapping
 
+from ashare_data.calendar import optional_date
 from ashare_data.collection.daily_bars import (
     akshare_collector,
     baostock_collector,
-    tqcenter_collector,
+    fetch_akshare_daily_bars,
+    fetch_baostock_daily_bars,
+    raw_akshare_collector,
+    raw_baostock_collector,
+    raw_tqcenter_collector,
 )
-from ashare_data.collection.protocol import CollectionRequest
+from ashare_data.collection.engine import CollectionEngine
+from ashare_data.collection.protocol import CollectionRequest, CollectorRegistry
 from ashare_data.dataset_pipeline import build_dataset_table, publish_dataset
+from ashare_data.market_data import normalize_stock_daily
 from ashare_data.metadata import MetadataCatalog
-from ashare_data.metadata.source_registry import load_source_registry
 from ashare_data.quality.validator import QualityValidator
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -53,26 +60,38 @@ def _parse_columns(value: str) -> Mapping[str, str]:
     return parsed
 
 
-def _build_collector(args):
+def _source_config(args):
     if args.source == "baostock":
-        return baostock_collector()
+        return (
+            raw_baostock_collector(),
+            {"trade_date": "date", "open": "open", "high": "high", "low": "low",
+             "close": "close", "volume": "volume", "turnover": "amount"},
+            "share", "CNY",
+        )
     if args.source == "akshare":
-        return akshare_collector()
+        return (
+            raw_akshare_collector(),
+            {"trade_date": "日期", "open": "开盘", "high": "最高", "low": "最低",
+             "close": "收盘", "volume": "成交量", "turnover": "成交额"},
+            "lot", "CNY",
+        )
     if not args.tqcenter_callable:
         raise ValueError("TQCenter requires --tqcenter-callable module.path:attribute")
     if not args.tqcenter_columns:
         raise ValueError("TQCenter requires --tqcenter-columns JSON mapping")
-    return tqcenter_collector(
-        _load_callable(args.tqcenter_callable),
-        columns=_parse_columns(args.tqcenter_columns),
-        volume_unit=args.tqcenter_volume_unit,
-        turnover_unit=args.tqcenter_turnover_unit,
+    columns = _parse_columns(args.tqcenter_columns)
+    fetch_one = _load_callable(args.tqcenter_callable)
+    return (
+        raw_tqcenter_collector(fetch_one, date_column=columns["trade_date"]),
+        columns,
+        args.tqcenter_volume_unit,
+        args.tqcenter_turnover_unit,
     )
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Collect unadjusted daily bars locally and publish Parquet/Manifest/DuckDB."
+        description="Collect unadjusted daily bars locally; publish RAW and NORMALIZED Parquet."
     )
     parser.add_argument("--source", choices=("baostock", "akshare", "tqcenter"), required=True)
     parser.add_argument("--security-codes", required=True, help="Comma-separated CODE.SH/CODE.SZ/CODE.BJ")
@@ -84,7 +103,7 @@ def main() -> None:
     parser.add_argument("--run-id", required=True)
     parser.add_argument("--code-version", default=os.environ.get("GITHUB_SHA", "local"))
     parser.add_argument("--max-rows", type=int, default=None,
-                        help="Optional operator safety cap; omitted for full local collection")
+                        help="Optional normalized-row safety cap; omitted for full local collection")
     parser.add_argument("--tqcenter-callable")
     parser.add_argument("--tqcenter-columns",
                         help='JSON map, e.g. {"trade_date":"date","open":"open",...}')
@@ -110,29 +129,67 @@ def main() -> None:
         security_codes=codes,
         parameters={"adjustment": "none", "collection_mode": "local"},
     )
-    collector = _build_collector(args)
-    rows = collector.collect(request)
-    validator = QualityValidator(
-        ROOT / "configs/schemas/registry.yaml",
-        ROOT / "configs/quality/rules.yaml",
-    )
-    table, report = build_dataset_table(
-        rows,
-        dataset_name="stock_daily",
-        registry_path=ROOT / "configs/schemas/registry.yaml",
-        validator=validator,
-        run_id=args.run_id,
-        max_rows=args.max_rows,
-        expected_start_date=start,
-        expected_end_date=end,
-    )
+    collector, columns, volume_unit, turnover_unit = _source_config(args)
+    registry = CollectorRegistry()
+    registry.register(collector)
 
     data_root = Path(args.data_root).resolve()
     manifest_root = Path(args.manifest_root).resolve()
     catalog_path = Path(args.catalog_path).resolve()
-    relative_path = Path("normalized/market/stock_daily") / args.source / f"{args.run_id}.parquet"
+    raw_root = data_root / "raw"
+    collected_at = datetime.now(timezone.utc)
+
     with MetadataCatalog(catalog_path) as catalog:
-        catalog.register_source_registry(load_source_registry(ROOT / "configs/sources/registry.yaml"))
+        engine = CollectionEngine(
+            registry_path=ROOT / "configs/sources/registry.yaml",
+            raw_root=raw_root,
+            manifest_root=manifest_root,
+            catalog=catalog,
+            collectors=registry,
+            code_version=args.code_version,
+        )
+        raw_result = engine.run(request)
+
+        raw_by_code: dict[str, list[dict[str, Any]]] = defaultdict(list)
+        with raw_result.raw_file.open("r", encoding="utf-8") as stream:
+            for line in stream:
+                if line.strip():
+                    record = json.loads(line)
+                    raw_by_code[record["security_code"]].append(record)
+
+        normalized = []
+        for code in codes:
+            source_rows = raw_by_code.get(code, [])
+            if not source_rows:
+                raise ValueError(f"RAW collection has no rows for requested security {code}")
+            normalized.extend(normalize_stock_daily(
+                source_rows,
+                security=code,
+                source=args.source,
+                collected_at=collected_at,
+                start_date=start,
+                end_date=end,
+                columns=columns,
+                volume_unit=volume_unit,
+                turnover_unit=turnover_unit,
+                adjustment="none",
+            ))
+
+        validator = QualityValidator(
+            ROOT / "configs/schemas/registry.yaml",
+            ROOT / "configs/quality/rules.yaml",
+        )
+        table, report = build_dataset_table(
+            normalized,
+            dataset_name="stock_daily",
+            registry_path=ROOT / "configs/schemas/registry.yaml",
+            validator=validator,
+            run_id=args.run_id,
+            max_rows=args.max_rows,
+            expected_start_date=start,
+            expected_end_date=end,
+        )
+        relative_path = Path("normalized/market/stock_daily") / args.source / f"{args.run_id}.parquet"
         manifest, manifest_path = publish_dataset(
             table,
             dataset_name="stock_daily",
@@ -146,13 +203,15 @@ def main() -> None:
             schema_registry_path=ROOT / "configs/schemas/registry.yaml",
             code_version=args.code_version,
             quality_report=report,
-            min_date=min(row["trade_date"] for row in rows),
-            max_date=max(row["trade_date"] for row in rows),
+            parent_manifest_ids=(raw_result.manifest_id,),
+            min_date=min(row["trade_date"] for row in normalized),
+            max_date=max(row["trade_date"] for row in normalized),
             parameters={
                 **dict(request.parameters),
                 "security_codes": list(codes),
                 "requested_start_date": start.isoformat(),
                 "requested_end_date": end.isoformat(),
+                "raw_manifest_id": raw_result.manifest_id,
                 "max_rows": args.max_rows,
             },
         )
@@ -163,14 +222,15 @@ def main() -> None:
     print(json.dumps({
         "source": args.source,
         "security_count": len(codes),
-        "row_count": table.num_rows,
-        "min_date": min(row["trade_date"] for row in rows).isoformat(),
-        "max_date": max(row["trade_date"] for row in rows).isoformat(),
+        "raw_row_count": raw_result.row_count,
+        "normalized_row_count": table.num_rows,
+        "min_date": min(row["trade_date"] for row in normalized).isoformat(),
+        "max_date": max(row["trade_date"] for row in normalized).isoformat(),
         "adjustment": "none",
         "quality_passed": report.passed,
-        "parquet_path": str(data_root / relative_path),
-        "manifest_path": str(manifest_path),
-        "manifest_id": manifest.manifest_id,
+        "raw_manifest_id": raw_result.manifest_id,
+        "normalized_manifest_id": manifest.manifest_id,
+        "normalized_manifest_path": str(manifest_path),
         "catalog_path": str(catalog_path),
     }, ensure_ascii=False, indent=2))
     if not report.passed:
