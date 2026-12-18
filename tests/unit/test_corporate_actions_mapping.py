@@ -839,3 +839,11 @@ def test_pipeline_collect_and_publish_empty_batch_does_not_create_manifests():
     assert result["normalized_manifest"] is None
     assert result["source_observation_count"] == 0
 
+def test_reconciliation_keeps_same_security_ex_date_ambiguous_instead_of_merging():
+    first = _source_action("akshare", "0.25", source_record_id="ak-1")
+    second = _source_action("akshare", "0.30", source_record_id="ak-2")
+    result = reconcile_corporate_action_facts([first, second])
+    assert result["canonical_records"] == []
+    assert len(result["conflicts"]) == 1
+    assert result["conflicts"][0]["status"] == "ambiguous_same_source"
+
