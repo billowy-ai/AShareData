@@ -831,3 +831,14 @@ See [industry data guide](industry-data.md). This is a code foundation milestone
 - 快照差异只标记 `snapshot_only`，不推断调入/调出业务生效日；PIT 仅返回来源明确的有效区间。
 - AKShare 候选接口为 `stock_board_concept_name_em` 和 `stock_board_concept_cons_em`，当前只按当前列表/当前成分快照处理；TQCenter 使用有界注入式适配器，Windows 原生验证待完成；不声称 BaoStock 提供概念历史。
 - 当前已加入离线单元测试；完整 RAW → Parquet / Manifest / DuckDB 发布入口及真实数据验证仍在开发中。
+
+
+### D1.8 离线实现进展
+
+- Schema Registry 升级至 1.8.0，新增四个概念数据集；quality rules 升级至 1.4.0。
+- 新增 `ashare_data.collection.concepts`，覆盖概念主数据、成分快照、来源证据有效区间、snapshot-only 观测区间和 PIT knowledge cutoff。
+- 新增 AKShare Eastmoney 当前概念列表/成分接口适配函数；概念成分仅请求指定概念。AKShare CLI 强制 snapshot_date 为 Asia/Shanghai 当日。
+- 新增 TQCenter 注入式采集入口，显式字段映射；不在 Linux CI 启动原生客户端。
+- 新增 `scripts/collect_concept_members.py`，完整接入 RAW JSONL → NORMALIZED Parquet → Manifest → DuckDB Catalog。
+- 新增概念归一化、快照差异、有效区间、PIT、AKShare 参数契约和 Arrow Schema 测试。
+- 离线 CI 尚待本批次集中验收；RT-087–RT-090 真实数据状态均未通过。
