@@ -75,3 +75,33 @@ def test_collector_rejects_empty_source_response():
     collector = IndexConstituentSnapshotCollector("tqcenter", lambda code, day: [])
     with pytest.raises(ValueError, match="empty"):
         collector.collect_one("000300.SH", DAY)
+
+
+
+def test_collector_implements_raw_collection_request_contract():
+    from ashare_data.collection.protocol import CollectionRequest
+    collector = IndexConstituentSnapshotCollector(
+        "tqcenter", lambda code, day: [{"member": "600000", "label": "浦发银行"}],
+    )
+    request = CollectionRequest(
+        source_id="tqcenter", dataset_name="index_constituent_snapshots",
+        run_id="fixture-20261218", start_date=DAY, end_date=DAY,
+        security_codes=("000300.SH",), parameters={"snapshot_date": DAY.isoformat()},
+    )
+    raw = list(collector.collect(request))
+    assert raw == [{
+        "member": "600000", "label": "浦发银行",
+        "index_code": "000300.SH", "snapshot_date": DAY.isoformat(),
+    }]
+
+
+def test_collector_rejects_snapshot_date_outside_request_bounds():
+    from ashare_data.collection.protocol import CollectionRequest
+    collector = IndexConstituentSnapshotCollector("tqcenter", lambda code, day: [{"code": "600000"}])
+    request = CollectionRequest(
+        source_id="tqcenter", dataset_name="index_constituent_snapshots",
+        run_id="fixture-bad-date", start_date=date(2026, 12, 17), end_date=DAY,
+        security_codes=("000300.SH",), parameters={"snapshot_date": DAY.isoformat()},
+    )
+    with pytest.raises(ValueError, match="date bounds"):
+        list(collector.collect(request))
