@@ -718,3 +718,14 @@ Added integration tests that publish a small trade-calendar sample into temporar
 - BaoStock 响应不包含 exchange 字段，因此适配器不伪造 SH/SZ/BJ 归属，也不直接写入当前按交易所分区的 `trade_calendar` schema。后续需结合交易所官方日历或明确的市场级 schema 决定标准化映射。
 - 新增 mock API 契约测试，覆盖请求参数、来源字段保留、边界异常和登出。
 - 当前仅完成适配器与离线 mock 测试；真实日历接口尚未执行。没有进行全历史或全市场采集。
+
+## 三数据源同步接入：交易日历适配（2026-12-18）
+
+本阶段 BaoStock、AKShare、TQCenter 同步提供同一数据域的适配器与契约测试：
+
+- BaoStock：调用有界 `query_trade_dates(start_date, end_date)`，保留公共日历的开市/休市标志；该接口无交易所字段，不推断 SH/SZ/BJ。
+- AKShare：不调用无日期参数、一次返回多年数据的 `tool_trade_date_hist_sina`。改用有明确日期范围的 `index_zh_a_hist`，仅将返回的指数交易日标记为已观察到的开市日；未返回日期保持未知，不能反推为休市日。指数代码显式可配置，默认上证综指 `000001`。
+- TQCenter：通过注入式 `get_trading_dates` 适配器接入，限定文档当前支持的 SH 市场；CI 不启动 Windows 客户端。
+- 三个适配器统一限制最多 10 个自然日，拒绝 datetime、越界、重复日期和错误数据源请求。
+- 当前三源均具备适配器代码与 mock 契约测试；真实网络验证仅可能用于 BaoStock/AKShare 的小样本，TQCenter 需 Windows 环境验证。
+- 数据语义仍不同：BaoStock 提供开/闭标志，AKShare/TQCenter 仅提供观察到的交易日。未完成统一语义映射前，不将三者强行合并为等价的交易所日历。

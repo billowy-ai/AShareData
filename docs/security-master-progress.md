@@ -246,3 +246,13 @@ Status distinction: adapter implementation and mocked tests are present. Real li
 - The provider response has no exchange identifier. The adapter deliberately does not manufacture SH/SZ/BJ labels or publish directly into the exchange-keyed `trade_calendar` schema. A market-level schema or independently evidenced exchange mapping is still required.
 - Added mocked API-contract tests for exact request parameters, source-field preservation, out-of-range rejection and logout.
 - Status: adapter and offline mocked tests implemented; live calendar endpoint remains unverified. No full-history collection was run.
+
+## Synchronized three-provider calendar adapters (2026-12-18)
+
+- Implemented BaoStock, AKShare and TQCenter adapters together for `trade_calendar_raw`, with a common bounded collector contract and mock API tests.
+- BaoStock uses its date-bounded `query_trade_dates` endpoint and preserves explicit open/closed flags. Its response has no exchange field; none is fabricated.
+- AKShare deliberately avoids `tool_trade_date_hist_sina`, which has no date parameters and returns multi-decade history. It uses date-bounded `index_zh_a_hist` for an explicitly configured index (default `000001`) and marks only returned dates as observed trading days. Missing dates remain unknown, not closed.
+- TQCenter uses an injected `get_trading_dates` callable, currently restricted to the documented SH market. GitHub Actions never launches the Windows desktop client.
+- All three enforce a maximum ten-calendar-day range and validate date types, returned scope and duplicate dates.
+- Adapter and mocked contract coverage exists for all three providers. BaoStock/AKShare live samples remain unverified; TQCenter requires Windows-side validation.
+- Provider semantics are not interchangeable yet: BaoStock returns open/closed flags, while AKShare and TQCenter return trading dates only. Do not merge these as equivalent exchange calendars without additional evidence.
