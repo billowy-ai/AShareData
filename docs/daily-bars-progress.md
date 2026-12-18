@@ -24,11 +24,26 @@
 - [ ] 使用有界真实数据分别验证 BaoStock、AKShare；TQCenter 继续用注入 fixture 验证接口契约。
 - [ ] 与公司行为/复权因子链路进行日线级一致性核对。
 
+## 本地多源对账用法
+在分别完成各来源的 NORMALIZED 采集后，传入对应 Parquet 文件：
+```bash
+python scripts/reconcile_daily_bars.py \
+  --input baostock=data/normalized/market/stock_daily/baostock/<run-id>.parquet \
+  --input akshare=data/normalized/market/stock_daily/akshare/<run-id>.parquet \
+  --input tqcenter=data/normalized/market/stock_daily/tqcenter/<run-id>.parquet \
+  --output reports/daily-bars-reconciliation.json
+```
+当前 CLI 生成 JSON 差异报告；发现跨源差异时以非零状态退出。对账结果尚未作为 DERIVED 数据集登记到 Catalog，血缘登记仍是后续任务。
+
 ## 当前代码提交
 - `fe46b4d`：数值非有限值与采集时间戳校验。
 - `c58a2c1`：对应边界测试。
 - `6223732`：新增三源日线对账函数。
 - `892f428`：新增对账匹配、冲突、单源、重复和非有限值测试。
 - `e4edbbb`：新增本地 Parquet 对账 CLI。
+- `ad9852c`：新增 Parquet 对账 CLI 集成测试。
+- `8a6fd0c`：将对账模块和 CLI 纳入 A1.7 workflow 的路径触发、编译和帮助检查。
+
+截至本次记录，56 项核心测试在 Run [50295927325](https://github.com/billowy-ai/AShareData/actions/runs/50295927325) 通过；该运行覆盖数值边界和对账函数测试。新增 CLI 集成测试提交晚于该次运行，尚未取得对应 CI 结果，不计入已通过数量。
 
 以上提交均在 `future`；测试是否通过以对应 GitHub Actions 结果为准。当前对账函数尚未接入本地采集 CLI，因此不能将“对账编排完成”或“真实三源对账通过”标记为完成。
