@@ -41,7 +41,17 @@ def load_index_master(path: str | Path, *, collected_at: datetime) -> list[dict[
         if code in seen:
             raise ValueError(f"duplicate index code: {code}")
         seen.add(code)
+        if item.get("exchange") != code.rsplit(".", 1)[1]:
+            raise ValueError(f"index exchange does not match canonical code: {code}")
+        if not isinstance(item.get("name"), str) or not item["name"].strip():
+            raise ValueError(f"index name is required: {code}")
+        if not isinstance(item.get("category"), str) or not item["category"].strip():
+            raise ValueError(f"index category is required: {code}")
+        if item.get("priority") not in {"P0", "P1"}:
+            raise ValueError(f"index priority is invalid: {code}")
         providers = item.get("provider_symbols") or {}
+        if not isinstance(providers, dict):
+            raise ValueError(f"provider_symbols must be a mapping: {code}")
         rows.append({
             "index_code":code, "name":item["name"], "market":"CN",
             "exchange":item["exchange"], "category":item["category"],

@@ -38,3 +38,16 @@ def test_publish_index_master_cli_is_idempotent(tmp_path):
     second = subprocess.run(command, cwd=root, env=env, capture_output=True, text=True)
     assert second.returncode == 0, second.stdout + second.stderr
     assert json.loads(second.stdout)["reused"] is True
+
+
+def test_index_master_rejects_exchange_code_mismatch(tmp_path):
+    import yaml
+    import pytest
+
+    root = Path(__file__).resolve().parents[2]
+    data = yaml.safe_load((root / "configs/indexes/cn_important.yaml").read_text(encoding="utf-8"))
+    data["indexes"][0]["exchange"] = "SZ"
+    path = tmp_path / "bad-indexes.yaml"
+    path.write_text(yaml.safe_dump(data, allow_unicode=True), encoding="utf-8")
+    with pytest.raises(ValueError, match="exchange does not match"):
+        load_index_master(path, collected_at=datetime(2026,12,18,tzinfo=timezone.utc))
