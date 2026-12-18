@@ -41,3 +41,46 @@ def test_industry_datasets_pass_registered_schema_and_quality_rules():
     )
     assert master.num_rows == daily.num_rows == 1
     assert master_report.passed and daily_report.passed
+
+
+
+def test_industry_membership_snapshot_interval_and_observation_schemas():
+    from ashare_data.collection.industry_members import (
+        normalize_effective_membership,
+        normalize_industry_member_snapshot,
+        reconcile_membership_snapshots,
+    )
+
+    validator = QualityValidator(
+        ROOT / "configs/schemas/registry.yaml", ROOT / "configs/quality/rules.yaml"
+    )
+    collected = datetime(2026, 12, 19, tzinfo=timezone.utc)
+    snapshot = normalize_industry_member_snapshot(
+        [{"industry_code": "801010", "member_code": "600000.SH"}],
+        classification_system="sw", classification_version="2021",
+        snapshot_date=date(2026, 12, 18), source="fixture", collected_at=collected,
+    )
+    snapshot_table, snapshot_report = build_dataset_table(
+        snapshot, dataset_name="industry_member_snapshots",
+        registry_path=ROOT / "configs/schemas/registry.yaml",
+        validator=validator, run_id="industry-members-snapshot",
+    )
+    observations = reconcile_membership_snapshots(snapshot)
+    observation_table, observation_report = build_dataset_table(
+        observations, dataset_name="industry_membership_observations",
+        registry_path=ROOT / "configs/schemas/registry.yaml",
+        validator=validator, run_id="industry-members-observations",
+    )
+    effective = normalize_effective_membership(
+        [{"industry_code": "801010", "member_code": "600000.SH",
+          "valid_from": date(2020, 1, 1), "valid_to": None,
+          "available_at": collected, "collected_at": collected}],
+        classification_system="sw", classification_version="2021", source="official",
+    )
+    effective_table, effective_report = build_dataset_table(
+        effective, dataset_name="industry_members",
+        registry_path=ROOT / "configs/schemas/registry.yaml",
+        validator=validator, run_id="industry-members-effective",
+    )
+    assert snapshot_table.num_rows == observation_table.num_rows == effective_table.num_rows == 1
+    assert snapshot_report.passed and observation_report.passed and effective_report.passed
