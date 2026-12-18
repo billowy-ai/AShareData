@@ -383,3 +383,11 @@ def test_tqcenter_batch_publishes_type_one_and_keeps_other_types_raw(tmp_path):
         assert result["normalized_manifest"].row_count == 1
         assert result["unmapped_raw_row_count"] == 1
         assert result["normalized_manifest"].parameters["mapping_version"] == "1.0.0"
+
+
+
+def test_tqcenter_rejects_non_integral_type_code():
+    with pytest.raises(ValueError, match="Type must be an integer"):
+        map_tqcenter_dividend_row(
+            "600000.SH", {"Date": "2025-06-10", "Type": 1.5, "Bonus": 5.0}
+        )
