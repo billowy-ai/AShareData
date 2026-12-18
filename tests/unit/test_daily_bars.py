@@ -542,19 +542,16 @@ def test_three_provider_daily_bars_normalize_to_the_same_canonical_observation()
                     "l": "9", "c": "10.5", "v": "1.2", "a": "1.2345"},
             "columns": {"trade_date": "trade_date", "open": "o", "high": "h",
                         "low": "l", "close": "c", "volume": "v", "turnover": "a"},
-            "volume_unit": "10k_CNY",
+            "volume_unit": "lot",
             "turnover_unit": "10k_CNY",
         },
     }
     normalized = {}
     for source, fixture in provider_fixtures.items():
-        # TQCenter fixture uses 1.2 lots, while the other sources use
-        # 1,200 shares. Keep the unit conversion explicit at the adapter boundary.
+        # AKShare and TQCenter report lots; BaoStock reports shares.
+        # TQCenter additionally reports turnover in 10k CNY.
         volume_unit = fixture["volume_unit"]
         raw = dict(fixture["raw"])
-        if source == "tqcenter":
-            raw["v"] = "12"
-            volume_unit = "lot"
         rows = normalize_stock_daily(
             [raw], security="600000.SH", source=source,
             collected_at=collected_at, start_date=start, end_date=end,
