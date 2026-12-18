@@ -727,7 +727,10 @@ def test_later_disjoint_source_conflict_is_quarantined_against_current_snapshot(
         assert second["normalized_manifest"] is None
         assert any(item["status"] == "conflict_with_existing_snapshot"
                    for item in second["conflicts"])
+        assert second["quarantine_manifest"].row_count == 1
+        assert second["quarantined_conflict_count"] == 1
         assert len(catalog.list_manifests("corporate_actions")) == 1
+        assert len(catalog.list_manifests("corporate_actions_quarantine")) == 1
 
 
 def test_pipeline_collects_all_registered_source_adapters_into_one_batch():
