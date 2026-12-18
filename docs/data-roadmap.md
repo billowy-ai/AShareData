@@ -912,3 +912,11 @@ See [industry data guide](industry-data.md). This is a code foundation milestone
 - 行业/概念成分快照对账仅比较 taxonomy、taxonomy_version、分类代码和 snapshot_date 完全一致的范围；单侧缺失的 scope 计为差异。
 - PIT 审计增加同一分类体系/版本/行业或概念/证券的有效区间重叠检测。
 - 单来源 quality pass 不再作为准确性 pass；必须有独立对照证据。
+
+
+### D1.9.3 最终回归修复准备
+
+- 覆盖率分值使用百分制阈值（99/95），并以最低 scope 覆盖率作为保守结果。
+- 行业/概念成员对账增加仅单侧存在的 scope 差异统计。
+- PIT 审计补充同一证券/分类范围有效区间重叠检查。
+- 准确性只有独立来源样本量达到最低门槛且差异率满足阈值时才可 pass。
