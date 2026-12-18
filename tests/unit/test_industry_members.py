@@ -15,12 +15,13 @@ STAMP = datetime(2026, 12, 19, 0, 0, tzinfo=timezone.utc)
 
 def test_snapshot_normalization_preserves_taxonomy_and_observation_time():
     rows = normalize_industry_member_snapshot(
-        [{"industry_code": "801010", "member_code": "600000.SH"}],
+        [{"industry_code": "801010", "member_code": "600000"}],
         classification_system="sw", classification_version="2021",
         snapshot_date=date(2026, 12, 18), source="fixture",
         collected_at=STAMP,
     )
     assert rows[0]["snapshot_date"] == date(2026, 12, 18)
+    assert rows[0]["member_code"] == "600000.SH"
     assert rows[0]["available_at"] == STAMP
     assert "valid_from" not in rows[0]
 
@@ -172,3 +173,13 @@ def test_member_snapshot_collector_rejects_duplicates_and_row_limit():
     )
     with pytest.raises(ValueError, match="duplicate"):
         list(collector.collect(request))
+
+
+
+def test_member_code_normalization_rejects_unknown_exchange_prefix():
+    with pytest.raises(ValueError, match="infer exchange"):
+        normalize_industry_member_snapshot(
+            [{"industry_code": "801010", "member_code": "123456"}],
+            classification_system="sw", classification_version="2021",
+            snapshot_date=date(2026, 12, 18), source="fixture",
+        )
