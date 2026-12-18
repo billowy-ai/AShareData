@@ -13,6 +13,7 @@ from ashare_data.corporate_actions_mapping import (
     prepare_corporate_actions_raw_rows,
     compare_corporate_action_sources,
     publish_corporate_action_batch,
+    collect_and_publish_corporate_actions,
     map_akshare_cninfo_dividend_row,
     map_akshare_cninfo_dividend_rows,
     map_baostock_dividend_row,
@@ -445,3 +446,77 @@ def test_batch_publisher_is_idempotent_and_appends_source_revisions(tmp_path):
         )
         assert third["normalized_manifest"] is not None
         assert len(catalog.list_manifests("corporate_actions")) == 2
+
+
+
+def test_collect_and_publish_dispatches_each_source_and_bao_stock_years(monkeypatch):
+    import ashare_data.corporate_actions_mapping as mapping
+    import ashare_data.collection.corporate_actions as adapters
+
+    calls = []
+    def fake_publish(source, records, **kwargs):
+        return {"source": source, "records": list(records), "publish_kwargs": kwargs}
+
+    monkeypatch.setattr(mapping, "publish_corporate_action_batch", fake_publish)
+
+    class FakeAKCollector:
+        def collect(self, request):
+            calls.append(("akshare", request.security_codes, request.run_id))
+            return [{"security_code": code, "source_endpoint": "stock_dividend_cninfo",
+                     "source_payload": {"派息比例": 1}} for code in request.security_codes]
+
+    class FakeBaoCollector:
+        def collect(self, request):
+            calls.append(("baostock", request.parameters["year"], request.security_codes))
+            return [{"security_code": code, "dividCashPsBeforeTax": "0.1"}
+                    for code in request.security_codes]
+
+    class FakeTQCollector:
+        def __init__(self, get_divid_factors):
+            self.get_divid_factors = get_divid_factors
+        def collect(self, request):
+            calls.append(("tqcenter", request.start_date, request.end_date, request.security_codes))
+            return [{"security_code": code, "source_payload": {"Type": 1}}
+                    for code in request.security_codes]
+
+    monkeypatch.setattr(adapters, "AKShareDividendHistoryCollector", FakeAKCollector)
+    monkeypatch.setattr(adapters, "BaoStockDividendYearCollector", FakeBaoCollector)
+    monkeypatch.setattr(adapters, "TQCenterDividendCollector", FakeTQCollector)
+
+    common = {
+        "collected_at": NOW, "start_date": date(2024, 1, 1),
+        "end_date": date(2025, 12, 31), "run_id": "collect-batch",
+        "security_codes": ["600000.SH", "000001.SZ"], "publish_options": {},
+    }
+    ak = collect_and_publish_corporate_actions("akshare", **common)
+    assert ak["source"] == "akshare" and len(ak["records"]) == 2
+
+    bs = collect_and_publish_corporate_actions("baostock", **common)
+    assert bs["source"] == "baostock" and len(bs["records"]) == 4
+    assert [call[1] for call in calls if call[0] == "baostock"] == [2024, 2025]
+
+    tq = collect_and_publish_corporate_actions(
+        "tqcenter", **common, tq_get_divid_factors=lambda *_: []
+    )
+    assert tq["source"] == "tqcenter" and len(tq["records"]) == 2
+
+
+def test_collect_and_publish_returns_no_source_rows_without_publishing(monkeypatch):
+    import ashare_data.corporate_actions_mapping as mapping
+    import ashare_data.collection.corporate_actions as adapters
+
+    class EmptyCollector:
+        def collect(self, request):
+            return []
+
+    monkeypatch.setattr(adapters, "AKShareDividendHistoryCollector", EmptyCollector)
+    monkeypatch.setattr(
+        mapping, "publish_corporate_action_batch",
+        lambda *_args, **_kwargs: pytest.fail("must not publish an empty batch"),
+    )
+    result = collect_and_publish_corporate_actions(
+        "akshare", ["600000.SH"], collected_at=NOW,
+        start_date=date(2025, 1, 1), end_date=date(2025, 12, 31),
+        run_id="collect-empty", publish_options={},
+    )
+    assert result["status"] == "no_source_rows"
