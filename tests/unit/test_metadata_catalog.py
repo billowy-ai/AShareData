@@ -56,3 +56,31 @@ def test_catalog_is_persistent_and_closed_guarded(tmp_path):
     catalog.close()
     with pytest.raises(RuntimeError, match="closed"):
         catalog.list_manifests("stock_daily")
+
+
+
+def test_catalog_migrates_existing_collection_attempts_table(tmp_path):
+    import duckdb
+
+    path = tmp_path / "legacy.duckdb"
+    connection = duckdb.connect(str(path))
+    connection.execute("""
+        CREATE TABLE collection_attempts (
+            attempt_id VARCHAR PRIMARY KEY, source_id VARCHAR NOT NULL,
+            dataset_name VARCHAR NOT NULL, run_id VARCHAR NOT NULL,
+            started_at TIMESTAMP WITH TIME ZONE NOT NULL,
+            finished_at TIMESTAMP WITH TIME ZONE NOT NULL,
+            duration_ms BIGINT NOT NULL, status VARCHAR NOT NULL,
+            row_count BIGINT, manifest_id VARCHAR,
+            error_type VARCHAR, error_message VARCHAR
+        )
+    """)
+    connection.close()
+    with MetadataCatalog(path) as catalog:
+        now = datetime.now(timezone.utc)
+        catalog.record_collection_attempt(
+            source_id="akshare", dataset_name="stock_daily", run_id="after-migration",
+            started_at=now, finished_at=now, status="success", retry_count=2,
+        )
+        stats = catalog.source_run_health()
+        assert stats[0]["retry_count"] == 2
