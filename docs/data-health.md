@@ -100,3 +100,16 @@ PYTHONPATH=src python scripts/analyze_data_health.py \
 ```
 
 此项只完成验收状态的可机器读取和报告聚合；各 RT 项仍以台账中的原始真实证据状态为准。
+
+
+## D2.2 采集运行证据
+
+CollectionEngine 的每次执行记录继续写入 DuckDB `collection_attempts`，并新增显式 `retry_count`：
+
+- success / failed / reused 分开统计；reused 幂等命中不计入成功率分母。
+- 成功运行记录真实发生的重试次数；达到重试上限后失败记录重试次数。
+- Catalog 同时提供来源级和数据集级滚动运行统计，包括成功/失败/复用次数、重试次数、耗时累计和最近成功/失败时间。
+- Data Health 报告新增 `collection_runs`，逐数据集暴露运行统计；来源摘要增加 retry_count。
+- 旧 Catalog 通过 `ALTER TABLE ... ADD COLUMN IF NOT EXISTS` 兼容迁移，旧记录的 retry_count 默认为 0（代表历史上未记录，不代表历史上没有发生重试）。
+
+该证据只覆盖 CollectionEngine 登记的运行；绕过 CollectionEngine 的脚本或手工采集不会自动出现在运行统计中。
