@@ -360,3 +360,55 @@ def test_daily_bars_source_reconciliation_rejects_non_finite_values():
     }
     with pytest.raises(ValueError, match="finite"):
         reconcile_stock_daily_sources({"baostock":[row]})
+
+
+def test_daily_bars_reconciliation_cli_reads_parquet_and_writes_json(tmp_path, monkeypatch):
+    import json
+    import sys
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+    from scripts.reconcile_daily_bars import main
+
+    row = {
+        "security_code":"600000.SH", "trade_date":date(2026,12,14),
+        "open":10.0,"high":11.0,"low":9.0,"close":10.5,
+        "volume":1200,"turnover":12345.0,"source":"baostock",
+    }
+    source_path = tmp_path / "baostock.parquet"
+    pq.write_table(pa.Table.from_pylist([row]), source_path)
+    output = tmp_path / "report" / "reconciliation.json"
+    monkeypatch.setattr(sys, "argv", [
+        "reconcile_daily_bars.py",
+        "--input", f"baostock={source_path}",
+        "--output", str(output),
+    ])
+    main()
+    report = json.loads(output.read_text(encoding="utf-8"))
+    assert report["counts"] == {"matched":0,"mismatch":0,"single_source":1}
+    assert report["rows"][0]["comparison_status"] == "single_source"
+
+
+def test_daily_bars_reconciliation_cli_exits_nonzero_on_conflicts(tmp_path, monkeypatch):
+    import sys
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+    from scripts.reconcile_daily_bars import main
+
+    base = {
+        "security_code":"600000.SH", "trade_date":date(2026,12,14),
+        "open":10.0,"high":11.0,"low":9.0,"close":10.5,
+        "volume":1200,"turnover":12345.0,
+    }
+    first, second = tmp_path / "a.parquet", tmp_path / "b.parquet"
+    pq.write_table(pa.Table.from_pylist([dict(base, source="baostock")]), first)
+    pq.write_table(pa.Table.from_pylist([dict(base, source="akshare", volume=1201)]), second)
+    output = tmp_path / "report.json"
+    monkeypatch.setattr(sys, "argv", [
+        "reconcile_daily_bars.py",
+        "--input", f"baostock={first}",
+        "--input", f"akshare={second}",
+        "--output", str(output),
+    ])
+    with pytest.raises(SystemExit, match="found conflicts"):
+        main()
+    assert output.exists()
