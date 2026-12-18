@@ -761,3 +761,81 @@ def test_pipeline_default_adapters_include_akshare_baostock_and_optional_tqcente
     )
     assert set(with_tq) == {"akshare", "baostock", "tqcenter"}
     assert isinstance(with_tq["tqcenter"], TQCenterCorporateActionAdapter)
+
+def test_pipeline_collect_and_publish_runs_all_sources_into_one_snapshot(tmp_path):
+    from ashare_data.corporate_actions_pipeline import CorporateActionReconciliationPipeline
+
+    root = __import__("pathlib").Path(__file__).resolve().parents[2]
+
+    class Adapter:
+        def __init__(self, source_id, row):
+            self.source_id = source_id
+            self.row = row
+
+        def collect(self, security_codes, *, start_date, end_date, run_id):
+            return [self.row]
+
+    adapters = {
+        "akshare": Adapter("akshare", {
+            "security_code": "600000.SH",
+            "source_endpoint": "stock_dividend_cninfo",
+            "source_payload": {
+                "实施方案公告日期": "2025-06-01", "股权登记日": "2025-06-09",
+                "除权日": "2025-06-10", "派息比例": 2.5,
+            },
+        }),
+        "baostock": Adapter("baostock", {
+            "security_code": "600000.SH", "dividPlanDate": "2025-06-01",
+            "dividRegistDate": "2025-06-09", "dividOperateDate": "2025-06-10",
+            "dividCashPsBeforeTax": "0.25",
+        }),
+    }
+    with MetadataCatalog(tmp_path / "catalog.duckdb") as catalog:
+        catalog.register_source_registry(
+            load_source_registry(root / "configs/sources/registry.yaml")
+        )
+        pipeline = CorporateActionReconciliationPipeline(
+            source_priority={"akshare": 1, "baostock": 2}
+        )
+        result = pipeline.collect_and_publish(
+            adapters, ["600000.SH"], start_date=date(2025, 1, 1),
+            end_date=date(2025, 12, 31), collected_at=NOW,
+            run_id="production-multi-source",
+            publish_options={
+                "data_root": str(tmp_path / "data"),
+                "manifest_root": str(tmp_path / "manifests"),
+                "catalog": catalog,
+                "schema_registry_path": str(root / "configs/schemas/registry.yaml"),
+                "quality_rules_path": str(root / "configs/quality/rules.yaml"),
+                "code_version": "test",
+            },
+        )
+        assert result["status"] == "canonical_published"
+        assert result["collected_sources"] == ["akshare", "baostock"]
+        assert result["security_count"] == 1
+        assert result["source_observation_count"] == 2
+        assert result["canonical_event_count"] == 1
+        assert result["normalized_manifest"].row_count == 1
+        assert result["normalized_manifest"].source_id is None
+        assert len(catalog.list_manifests("corporate_actions_raw")) == 2
+        assert len(catalog.list_manifests("corporate_actions")) == 1
+
+
+def test_pipeline_collect_and_publish_empty_batch_does_not_create_manifests():
+    from ashare_data.corporate_actions_pipeline import CorporateActionReconciliationPipeline
+
+    class EmptyAdapter:
+        source_id = "akshare"
+
+        def collect(self, security_codes, *, start_date, end_date, run_id):
+            return []
+
+    result = CorporateActionReconciliationPipeline().collect_and_publish(
+        {"akshare": EmptyAdapter()}, ["600000.SH"],
+        start_date=date(2025, 1, 1), end_date=date(2025, 12, 31),
+        collected_at=NOW, run_id="empty-batch", publish_options={},
+    )
+    assert result["status"] == "no_source_rows"
+    assert result["normalized_manifest"] is None
+    assert result["source_observation_count"] == 0
+
