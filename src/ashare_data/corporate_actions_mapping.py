@@ -600,234 +600,30 @@ def publish_corporate_action_batch(
     dataset_version: str = "1.0.0",
     max_rows: int | None = None,
 ) -> dict[str, Any]:
-    """Publish provider rows to RAW first, then NORMALIZED when semantics are verified.
-
-    The caller owns source-registry registration and collection scheduling. A
-    TQCenter Type=1 dividend/distribution rows use the documented per-10-share
-    mapping. Type=11 and Type=15 remain RAW-only pending semantic validation.
-    """
-    from pathlib import Path
-
-    from .dataset_pipeline import build_dataset_table, publish_dataset
-    from .quality.validator import QualityValidator
-
-    if not run_id or any(ch in run_id for ch in ("/", "\\", "..")):
-        raise ValueError("run_id must be a safe non-empty identifier")
-    if not records:
-        raise ValueError("cannot publish an empty corporate-action batch")
-
-    registry = Path(schema_registry_path)
-    validator = QualityValidator(registry, quality_rules_path)
-    raw_run_id = f"{run_id}-raw"
-    raw_rows = prepare_corporate_actions_raw_rows(
-        source, records, collected_at=collected_at, batch_id=run_id
+    """Compatibility wrapper; all publication goes through the single-fact publisher."""
+    result = publish_reconciled_corporate_action_batch(
+        {source: records}, collected_at=collected_at, start_date=start_date,
+        end_date=end_date, run_id=run_id, data_root=data_root,
+        manifest_root=manifest_root, catalog=catalog,
+        schema_registry_path=schema_registry_path,
+        quality_rules_path=quality_rules_path, code_version=code_version,
+        dataset_version=dataset_version, max_rows=max_rows,
     )
-    raw_table, raw_report = build_dataset_table(
-        raw_rows, dataset_name="corporate_actions_raw",
-        registry_path=registry, validator=validator, run_id=raw_run_id,
-        max_rows=max_rows,
-    )
-    root = Path(data_root)
-    raw_manifest, raw_manifest_path = publish_dataset(
-        raw_table, dataset_name="corporate_actions_raw",
-        path=root / "raw" / "corporate_actions_raw" / f"{run_id}.parquet",
-        data_root=root, manifest_root=manifest_root, catalog=catalog,
-        source_id=source, run_id=raw_run_id, dataset_version=dataset_version,
-        schema_registry_path=registry, code_version=code_version,
-        quality_report=raw_report,
-        parameters={"source_mapping_status": "raw_preserved"},
-    )
-
-    normalized_rows = normalize_corporate_action_source_rows(
-        source, records, collected_at=collected_at,
-        start_date=start_date, end_date=end_date,
-    )
-    mapped_row_count = len(normalized_rows)
-    existing_action_ids = _existing_normalized_action_ids(catalog, root)
-    normalized_rows = [
-        row for row in normalized_rows
-        if row["action_id"] not in existing_action_ids
-    ]
-    duplicates_skipped = mapped_row_count - len(normalized_rows)
-    if not normalized_rows:
-        return {
-            "status": ("raw_published_no_new_normalized_rows" if duplicates_skipped
-                       else "raw_only_unmapped_tqcenter_types" if source == "tqcenter"
-                       else "raw_published_no_normalized_rows"),
-            "raw_manifest": raw_manifest,
-            "raw_manifest_path": raw_manifest_path,
-            "normalized_manifest": None,
-            "normalized_manifest_path": None,
-            "duplicates_skipped": duplicates_skipped,
-            "unmapped_raw_row_count": len(records) - mapped_row_count,
-        }
-
-    normalized_run_id = f"{run_id}-normalized"
-    normalized_table, normalized_report = build_dataset_table(
-        normalized_rows, dataset_name="corporate_actions",
-        registry_path=registry, validator=validator, run_id=normalized_run_id,
-        max_rows=max_rows,
-    )
-    dates = [row["ex_date"] for row in normalized_rows if row.get("ex_date") is not None]
-    normalized_manifest, normalized_manifest_path = publish_dataset(
-        normalized_table, dataset_name="corporate_actions",
-        path=root / "normalized" / "corporate_actions" / f"{run_id}.parquet",
-        data_root=root, manifest_root=manifest_root, catalog=catalog,
-        source_id=source, run_id=normalized_run_id, dataset_version=dataset_version,
-        schema_registry_path=registry, code_version=code_version,
-        quality_report=normalized_report,
-        parent_manifest_ids=(raw_manifest.manifest_id,),
-        min_date=min(dates) if dates else None,
-        max_date=max(dates) if dates else None,
-        parameters={
-            "source_mapping_status": (
-                "partial_type1_only" if source == "tqcenter" else "verified_mapping"
-            ),
-            "mapping_version": CORPORATE_ACTION_MAPPING_VERSION,
-            "raw_row_count": len(records),
-            "mapped_source_row_count": mapped_row_count,
-            "normalized_row_count": len(normalized_rows),
-            "duplicates_skipped": duplicates_skipped,
-        },
-    )
+    raw = result["raw"].get(source, {})
     return {
+        **result,
         "status": (
-            "raw_and_normalized_partial_tqcenter_type1_only"
-            if source == "tqcenter" else "raw_and_normalized_published"
+            "raw_only_unmapped_tqcenter_types"
+            if result["canonical_event_count"] == 0 and source == "tqcenter"
+            else "raw_published_no_new_normalized_rows"
+            if result["normalized_manifest"] is None
+            else "raw_and_normalized_published"
         ),
-        "raw_manifest": raw_manifest,
-        "raw_manifest_path": raw_manifest_path,
-        "normalized_manifest": normalized_manifest,
-        "normalized_manifest_path": normalized_manifest_path,
-        "unmapped_raw_row_count": len(records) - mapped_row_count,
-        "duplicates_skipped": duplicates_skipped,
+        "raw_manifest": raw.get("manifest"),
+        "raw_manifest_path": raw.get("path"),
+        "unmapped_raw_row_count": len(records) - result["canonical_event_count"],
+        "duplicates_skipped": result["duplicates_skipped"],
     }
-
-
-
-def publish_reconciled_corporate_action_batch(
-    source_records: Mapping[str, list[Mapping[str, Any]]],
-    *,
-    collected_at: datetime,
-    start_date: date,
-    end_date: date,
-    run_id: str,
-    data_root: str,
-    manifest_root: str,
-    catalog: Any,
-    schema_registry_path: str,
-    quality_rules_path: str,
-    code_version: str,
-    dataset_version: str = "1.0.0",
-    source_priority: Mapping[str, int] | None = None,
-    max_rows: int | None = None,
-) -> dict[str, Any]:
-    """Persist source observations as RAW and publish one canonical fact set."""
-    from pathlib import Path
-    from .dataset_pipeline import build_dataset_table, publish_dataset
-    from .quality.validator import QualityValidator
-
-    if not run_id or any(ch in run_id for ch in ("/", "\\", "..")):
-        raise ValueError("run_id must be a safe non-empty identifier")
-    if not source_records or not any(source_records.values()):
-        raise ValueError("source_records must contain at least one provider row")
-    registry = Path(schema_registry_path)
-    validator = QualityValidator(registry, quality_rules_path)
-    root = Path(data_root)
-    raw_manifests, raw_results = [], {}
-    for source in sorted(source_records):
-        records = list(source_records[source])
-        if not records:
-            continue
-        raw_run_id = f"{run_id}-{source}-raw"
-        raw_rows = prepare_corporate_actions_raw_rows(
-            source, records, collected_at=collected_at, batch_id=run_id
-        )
-        raw_table, raw_report = build_dataset_table(
-            raw_rows, dataset_name="corporate_actions_raw",
-            registry_path=registry, validator=validator, run_id=raw_run_id,
-            max_rows=max_rows,
-        )
-        raw_manifest, raw_path = publish_dataset(
-            raw_table, dataset_name="corporate_actions_raw",
-            path=root / "raw" / "corporate_actions_raw" / f"{run_id}-{source}.parquet",
-            data_root=root, manifest_root=manifest_root, catalog=catalog,
-            source_id=source, run_id=raw_run_id, dataset_version=dataset_version,
-            schema_registry_path=registry, code_version=code_version,
-            quality_report=raw_report,
-            parameters={"source_mapping_status": "raw_preserved", "source": source},
-        )
-        raw_manifests.append(raw_manifest)
-        raw_results[source] = {"manifest": raw_manifest, "path": raw_path,
-                               "row_count": len(records)}
-
-    reconciled = normalize_reconciled_corporate_action_sources(
-        {key: list(value) for key, value in source_records.items() if value},
-        collected_at=collected_at, start_date=start_date, end_date=end_date,
-        source_priority=source_priority,
-    )
-    previous_rows, previous_manifest_id = _load_latest_normalized_snapshot(catalog, root)
-    snapshot_by_id = {row["action_id"]: row for row in previous_rows}
-    changed_count = 0
-    for row in reconciled["canonical_records"]:
-        prior = snapshot_by_id.get(row["action_id"])
-        if prior is None or prior.get("revision_id") != row.get("revision_id"):
-            changed_count += 1
-        # Merge partial observations into the previous canonical fact. A null
-        # from a newer source pull is not allowed to erase known canonical data.
-        if prior is not None:
-            row = {**prior, **{key: value for key, value in row.items() if value is not None}}
-        snapshot_by_id[row["action_id"]] = row
-    canonical_rows = list(snapshot_by_id.values())
-    duplicate_count = len(reconciled["canonical_records"]) - changed_count
-    normalized_manifest = normalized_path = None
-    if canonical_rows and (changed_count or previous_manifest_id is None):
-        normalized_run_id = f"{run_id}-normalized"
-        normalized_table, normalized_report = build_dataset_table(
-            canonical_rows, dataset_name="corporate_actions",
-            registry_path=registry, validator=validator, run_id=normalized_run_id,
-            max_rows=max_rows,
-        )
-        dates = [row["ex_date"] for row in canonical_rows if row.get("ex_date")]
-        parents = [item.manifest_id for item in raw_manifests]
-        if previous_manifest_id:
-            parents.append(previous_manifest_id)
-        normalized_manifest, normalized_path = publish_dataset(
-            normalized_table, dataset_name="corporate_actions",
-            path=root / "normalized" / "corporate_actions" / f"{run_id}.parquet",
-            data_root=root, manifest_root=manifest_root, catalog=catalog,
-            source_id=None, run_id=normalized_run_id,
-            dataset_version=dataset_version, schema_registry_path=registry,
-            code_version=code_version, quality_report=normalized_report,
-            parent_manifest_ids=tuple(parents),
-            min_date=min(dates) if dates else None,
-            max_date=max(dates) if dates else None,
-            parameters={
-                "publication_mode": "multi_source_single_fact_snapshot",
-                "source_count": reconciled["source_count"],
-                "source_observation_count": reconciled["source_observation_count"],
-                "canonical_event_count": len(reconciled["canonical_records"]),
-                "snapshot_row_count": len(canonical_rows),
-                "changed_event_count": changed_count,
-                "unchanged_event_count": duplicate_count,
-                "conflict_count": len(reconciled["conflicts"]),
-                "unmatched_observations": reconciled["unmatched_observations"],
-                "mapping_version": CORPORATE_ACTION_MAPPING_VERSION,
-            },
-        )
-    return {
-        "status": "canonical_published" if normalized_manifest else "raw_and_reconciliation_only",
-        "raw": raw_results, "raw_manifests": raw_manifests,
-        "normalized_manifest": normalized_manifest,
-        "normalized_manifest_path": normalized_path,
-        "source_observation_count": reconciled["source_observation_count"],
-        "canonical_event_count": len(reconciled["canonical_records"]),
-        "published_event_count": len(canonical_rows),
-        "duplicates_skipped": duplicate_count,
-        "conflicts": reconciled["conflicts"],
-        "unmatched_observations": reconciled["unmatched_observations"],
-    }
-
 
 
 def collect_and_publish_corporate_actions(
