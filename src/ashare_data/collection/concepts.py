@@ -291,7 +291,7 @@ class ConceptMemberSnapshotCollector(BaseCollector):
     def __init__(self, source_id: str,
                  fetch_one: Callable[[str], Iterable[Mapping[str, Any]]],
                  *, member_code_column: str):
-        if source_id not in {"akshare", "tqcenter", "baostock"}:
+        if source_id not in {"akshare", "tqcenter"}:
             raise ValueError("unsupported concept membership source")
         if not callable(fetch_one) or not member_code_column:
             raise ValueError("fetch_one and member_code_column are required")
