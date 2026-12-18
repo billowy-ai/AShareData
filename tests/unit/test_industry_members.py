@@ -1,3 +1,5 @@
+import sys
+from types import SimpleNamespace
 from datetime import date, datetime, timezone
 
 import pytest
@@ -183,3 +185,26 @@ def test_member_code_normalization_rejects_unknown_exchange_prefix():
             classification_system="sw", classification_version="2021",
             snapshot_date=date(2026, 12, 18), source="fixture",
         )
+
+
+
+def test_akshare_adapter_calls_current_industry_constituent_endpoint(monkeypatch):
+    calls = {}
+
+    class Frame:
+        empty = False
+        def to_dict(self, orient):
+            calls["orient"] = orient
+            return [{"代码": "600000", "名称": "浦发银行"}]
+
+    def fetch(**kwargs):
+        calls["kwargs"] = kwargs
+        return Frame()
+
+    monkeypatch.setitem(sys.modules, "akshare",
+                        SimpleNamespace(stock_board_industry_cons_em=fetch))
+    from ashare_data.collection.industry_members import fetch_akshare_industry_members
+    rows = fetch_akshare_industry_members("银行")
+    assert calls["kwargs"] == {"symbol": "银行"}
+    assert calls["orient"] == "records"
+    assert rows[0]["代码"] == "600000"
