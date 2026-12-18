@@ -729,3 +729,13 @@ Added integration tests that publish a small trade-calendar sample into temporar
 - 三个适配器统一限制最多 10 个自然日，拒绝 datetime、越界、重复日期和错误数据源请求。
 - 当前三源均具备适配器代码与 mock 契约测试；真实网络验证仅可能用于 BaoStock/AKShare 的小样本，TQCenter 需 Windows 环境验证。
 - 数据语义仍不同：BaoStock 提供开/闭标志，AKShare/TQCenter 仅提供观察到的交易日。未完成统一语义映射前，不将三者强行合并为等价的交易所日历。
+
+
+## D04 三源公司行为接口适配（2026-12-18）
+
+- 新增 `collection/corporate_actions.py`，BaoStock、AKShare、TQCenter 三个来源同步进入 `corporate_actions_raw` 采集域，先保留源字段，不在采集层猜测单位或事件语义。
+- BaoStock 使用单证券 `query_dividend_data(code, year, yearType)`。接口只能按年度查询，故明确为本地年度采集，不纳入 GitHub Actions 窄范围 live smoke。
+- AKShare 使用 `stock_history_dividend_detail(symbol, indicator, date)`，必须提供已知除权日期；禁止调用无日期参数的全历史列表接口。返回详情保留原始 item/value 结构，待独立映射。
+- TQCenter 使用注入式 `get_divid_factors(stock_code, start_time, end_time)`，限定单证券和最多 10 个自然日；CI 不启动 Windows 客户端。
+- 新增三源 mock 契约测试，覆盖精确请求参数、代码范围、日期边界、重复事件、AKShare 不允许无界查询、BaoStock logout。
+- 该阶段只完成 RAW 适配和 mock 测试，不代表 NORMALIZED corporate_actions、复权因子对账或真实接口验证已完成。
