@@ -13,7 +13,7 @@ REGISTRY_PATH = REPO_ROOT / "configs" / "schemas" / "registry.yaml"
 
 def test_registry_yaml_parses_and_contains_core_datasets():
     registry = load_registry(REGISTRY_PATH)
-    assert registry["schema_registry_version"] == "1.3.0"
+    assert registry["schema_registry_version"] == "1.4.0"
     assert {"security_master", "trade_calendar", "stock_daily", "corporate_actions",
             "security_events", "financial_statements", "shareholder_events"}.issubset(registry["datasets"])
 
@@ -40,9 +40,8 @@ def test_validate_table_accepts_matching_table_and_enum():
     registry = load_registry(REGISTRY_PATH)
     schema = arrow_schema_for(registry, "trade_calendar")
     table = pa.Table.from_arrays([
-        pa.array(["SH"], type=pa.string()), pa.array([date(2026, 1, 5)], type=pa.date32()),
-        pa.array([True], type=pa.bool_()), pa.array(["normal"], type=pa.string()),
-        pa.array(["fixture"], type=pa.string()),
+        pa.array(["CN"], type=pa.string()), pa.array([date(2026, 1, 5)], type=pa.date32()),
+        pa.array([True], type=pa.bool_()), pa.array(["fixture"], type=pa.string()),
         pa.array([datetime(2026, 1, 5, tzinfo=timezone.utc)], type=pa.timestamp("us", tz="UTC")),
     ], schema=schema)
     validate_table(table, registry, "trade_calendar")
@@ -53,7 +52,7 @@ def test_validate_table_rejects_enum_value():
     schema = arrow_schema_for(registry, "trade_calendar")
     table = pa.Table.from_arrays([
         pa.array(["XX"]), pa.array([date(2026, 1, 5)], type=pa.date32()),
-        pa.array([True]), pa.array(["invalid"]), pa.array(["fixture"]),
+        pa.array([True]), pa.array(["fixture"]),
         pa.array([datetime(2026, 1, 5, tzinfo=timezone.utc)], type=pa.timestamp("us", tz="UTC")),
     ], schema=schema)
     with pytest.raises(SchemaRegistryError, match="outside enum"):
@@ -83,8 +82,8 @@ def test_registry_rejects_duplicate_yaml_keys(tmp_path):
 def test_validate_table_rejects_missing_non_nullable_value():
     registry = load_registry(REGISTRY_PATH)
     schema = arrow_schema_for(registry, "trade_calendar")
-    arrays = [pa.array(["SH"]), pa.array([date(2026, 1, 5)], type=pa.date32()),
-              pa.array([True]), pa.array(["normal"]), pa.array([None]),
+    arrays = [pa.array(["CN"]), pa.array([date(2026, 1, 5)], type=pa.date32()),
+              pa.array([True]), pa.array([None]),
               pa.array([datetime(2026, 1, 5, tzinfo=timezone.utc)], type=pa.timestamp("us", tz="UTC"))]
     table = pa.Table.from_arrays(arrays, schema=schema)
     with pytest.raises(SchemaRegistryError, match="non-nullable"):

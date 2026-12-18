@@ -13,10 +13,11 @@ on:
       - "src/ashare_data/calendar.py"
       - "src/ashare_data/market_data.py"
       - "src/ashare_data/dataset_pipeline.py"
-      - "scripts/collect_daily_bars.py"\n      - "scripts/collect_trade_calendar.py"
+      - "scripts/collect_daily_bars.py"
+      - "scripts/collect_trade_calendar.py"
       - "tests/unit/test_collection_engine.py"
       - "tests/unit/test_calendar_adapter.py"
-      - "tests/unit/test_calendar_market_data.py"\n      - "tests/unit/test_calendar_adapter.py"
+      - "tests/unit/test_calendar_market_data.py"
       - "tests/unit/test_daily_bars.py"
       - "tests/unit/test_dataset_pipeline.py"
       - "configs/sources/registry.yaml"
@@ -42,27 +43,24 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: requirements.txt
-
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt
           python -m pip install -r requirements-dev.txt
-
-      - name: Validate local daily-bars CLI
+      - name: Validate local collection CLIs
         env:
           PYTHONPATH: src
         run: |
-          python -m py_compile scripts/collect_daily_bars.py
-          python scripts/collect_daily_bars.py --help\n          python -m py_compile scripts/collect_trade_calendar.py\n          python scripts/collect_trade_calendar.py --help
-
+          python -m py_compile scripts/collect_daily_bars.py scripts/collect_trade_calendar.py
+          python scripts/collect_daily_bars.py --help
+          python scripts/collect_trade_calendar.py --help
       - name: Run collection and market-data tests
         env:
           PYTHONPATH: src
@@ -75,7 +73,6 @@ jobs:
             tests/unit/test_daily_bars.py \
             tests/unit/test_dataset_pipeline.py \
             --junitxml=test-results/junit.xml
-
       - name: Upload test report
         if: always()
         uses: actions/upload-artifact@v4

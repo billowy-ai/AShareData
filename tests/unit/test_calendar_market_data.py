@@ -20,7 +20,7 @@ def test_calendar_is_bounded_sorted_and_parses_boolean():
        date_column="d", open_column="open")
     assert [r["trade_date"] for r in rows] == [date(2026, 1, 2), date(2026, 1, 5)]
     assert is_market_open(rows, "CN", date(2026, 1, 5)) is True
-    assert is_exchange_open(rows, "SH", date(2026, 1, 3)) is None
+    assert is_market_open(rows, "CN", date(2026, 1, 3)) is None
 
 
 def test_calendar_rejects_out_of_range_duplicate_and_ambiguous_boolean():

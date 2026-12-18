@@ -29,7 +29,8 @@ def normalize_trade_calendar(records:Iterable[Mapping[str,Any]],*,market:str,sou
 def reconcile_market_trade_calendar(source_records:Mapping[str,Iterable[Mapping[str,Any]]],*,market:str,collected_at:datetime,start_date:date,end_date:date,primary_source:str="baostock")->tuple[list[dict[str,Any]],list[dict[str,Any]]]:
     if primary_source not in source_records: raise ValueError(f"primary source {primary_source!r} is required")
     observations={}; warnings=[]
-    for source,records in source_records.items():
+    for source in sorted(source_records, key=lambda item: (item != primary_source, item)):
+        records = source_records[source]
         normalized=normalize_trade_calendar(records,market=market,source=source,collected_at=collected_at,start_date=start_date,end_date=end_date,date_column="calendar_date",open_column="is_trading_day")
         for row in normalized:
             day=row["trade_date"]

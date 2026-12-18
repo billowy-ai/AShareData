@@ -19,7 +19,7 @@ sources:
     source_type: python_library
     status: validated
     priority: 3
-    domains: [security, lifecycle, market, corporate_actions]
+    domains: [security, lifecycle, calendar, market, corporate_actions]
     notes: One-symbol security-master endpoint and normalized publication validated. Corporate-action dividend adapter and source mapping are implemented; live dividend endpoint remains unverified. Daily-bars live endpoint remains unverified.
   - source_id: efinance
     name: efinance
