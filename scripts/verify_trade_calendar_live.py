@@ -51,7 +51,7 @@ def main() -> None:
         "window": {"start_date": start_date.isoformat(), "end_date": args.end_date.isoformat(), "calendar_days": args.days},
         "sources": {
             "baostock": {"rows": len(bao_rows), "open_days": len(bao_open)},
-            "akshare_index_proxy": {"rows": len(ak_rows), "open_days": len(ak_open), "index_symbol": "000001"},
+            "akshare_sina_calendar": {"rows_in_window": len(ak_rows), "open_days": len(ak_open)},
         },
         "normalized_rows": len(rows),
         "primary_supplementary_open_overlap": len(bao_open & ak_open),

@@ -64,44 +64,43 @@ def fetch_baostock_trade_calendar(start_date: date, end_date: date) -> list[dict
 
 
 def fetch_akshare_trading_dates(
-    start_date: date, end_date: date, *, index_symbol: str = "000001",
+    start_date: date, end_date: date,
 ) -> list[dict[str, Any]]:
-    """Use bounded index history to observe trading dates, never infer closed dates.
+    """Fetch Sina's A-share trading calendar and filter the requested range locally.
 
-    AKShare renamed index_zh_a_hist to index_zh_hist_em in 1.20.44.
-    The current interface retains the bounded symbol/period/date arguments.
+    AKShare renamed tool_trade_date_hist_sina to calendar_trade_date_hist_sina
+    in 1.20.45. This date-only metadata endpoint is independent of Eastmoney
+    Push2. It has no range parameters, so filtering is local. Missing dates
+    remain unknown; this adapter emits observed open dates only.
     """
     _validate_calendar_scope(start_date, end_date)
-    if not isinstance(index_symbol, str) or not index_symbol.isdigit() or len(index_symbol) != 6:
-        raise ValueError("AKShare calendar proxy requires an explicit six-digit index_symbol")
     try:
         import akshare as ak
     except ImportError as exc:
         raise RuntimeError("AKShare is required for live calendar collection") from exc
     try:
-        frame = ak.index_zh_hist_em(
-            symbol=index_symbol, period="daily",
-            start_date=start_date.strftime("%Y%m%d"),
-            end_date=end_date.strftime("%Y%m%d"),
-        )
+        frame = ak.calendar_trade_date_hist_sina()
     except Exception as exc:
-        raise RuntimeError(f"AKShare bounded index-calendar request failed: {type(exc).__name__}: {exc}") from exc
+        raise RuntimeError(
+            f"AKShare Sina trading-calendar request failed: {type(exc).__name__}: {exc}"
+        ) from exc
     if frame is None or getattr(frame, "empty", False):
-        raise ValueError(f"AKShare returned no index history for calendar proxy {index_symbol}")
-    date_col = "日期"
+        raise ValueError("AKShare Sina trading calendar returned no rows")
+    date_col = "trade_date"
     if date_col not in frame.columns:
-        raise ValueError(f"AKShare index history missing {date_col!r} column")
+        raise ValueError(f"AKShare Sina trading calendar missing {date_col!r} column")
     rows, seen = [], set()
     for raw in frame[date_col].tolist():
-        day = date.fromisoformat(str(raw)[:10])
-        if not start_date <= day <= end_date:
-            raise ValueError(f"AKShare returned date outside requested range: {day}")
+        try:
+            day = date.fromisoformat(str(raw)[:10])
+        except (TypeError, ValueError) as exc:
+            raise ValueError(f"AKShare returned invalid trade_date: {raw!r}") from exc
         if day in seen:
             raise ValueError(f"AKShare returned duplicate trading date: {day}")
         seen.add(day)
-        rows.append({"calendar_date": day.isoformat(), "is_trading_day": "1"})
+        if start_date <= day <= end_date:
+            rows.append({"calendar_date": day.isoformat(), "is_trading_day": "1"})
     return rows
-
 
 def tqcenter_calendar_fetcher(
     get_trading_dates: Callable[..., list[Any]], *, market: str = "SH",
