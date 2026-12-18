@@ -201,3 +201,12 @@ PYTHONPATH=src python scripts/import_real_data_validation_evidence.py \
 ```
 
 当前未开放 TQCenter RT-009/RT-019：需要 Windows + 已授权客户端。其他 RT 编号也不能通过参数绕过白名单。此执行器仅供人工手动运行，不接入自动 CI，不执行全市场/全历史请求。
+
+
+### D3.1 离线回归结果（2026-12-19）
+
+- Batch CI [Run #24](https://github.com/billowy-ai/AShareData/actions/runs/50359228368)：**success**。
+- Python 3.12 compileall 通过；完整测试 **369 passed、0 failed、3 warnings**。
+- Live Smoke 按策略 skipped；没有调用真实 BaoStock/AKShare 接口。
+- 首批执行器的单元测试覆盖 RT 映射、10 日范围、单证券约束、RAW/NORMALIZED 保存、失败证据保留，以及与 D2 evidence importer 的兼容性。
+- D3.1 仅表示离线执行器通过，不代表 RT-007/008/017/018 的真实数据验收已通过。
