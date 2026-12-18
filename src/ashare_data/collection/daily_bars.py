@@ -213,5 +213,5 @@ def raw_akshare_collector() -> RawDailyBarsCollector:
     return RawDailyBarsCollector("akshare", fetch_akshare_daily_bars, date_column="日期")
 
 
-def raw_tqcenter_collector(fetch_one) -> RawDailyBarsCollector:
-    return RawDailyBarsCollector("tqcenter", fetch_one, date_column="trade_date")
+def raw_tqcenter_collector(fetch_one, *, date_column: str = "trade_date") -> RawDailyBarsCollector:
+    return RawDailyBarsCollector("tqcenter", fetch_one, date_column=date_column)
