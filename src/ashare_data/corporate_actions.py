@@ -27,7 +27,10 @@ def normalize_corporate_actions(records: Iterable[Mapping[str, Any]], *, source:
         if not isinstance(code, str) or "." not in code: raise ValueError("security_code is required")
         base, exchange = code.rsplit(".", 1); code = security_code(base, exchange)
         ex_date = optional_date(raw.get("ex_date"))
-        if ex_date is None or not start_date <= ex_date <= end_date: raise ValueError("corporate action ex_date is missing or outside requested range")
+        # Some announced plans do not yet have an ex-date. Preserve them in
+        # NORMALIZED; only DERIVED adjustment-factor calculation requires ex_date.
+        if ex_date is not None and not start_date <= ex_date <= end_date:
+            raise ValueError("corporate action ex_date is outside requested range")
         action_type = str(raw.get("action_type", "")).strip().lower()
         if not action_type: raise ValueError("action_type is required")
         revision_id = str(raw.get("revision_id", "")).strip()
@@ -43,7 +46,9 @@ def normalize_corporate_actions(records: Iterable[Mapping[str, Any]], *, source:
             "source": source, "source_record_id": source_record_id,
             "collected_at": collected_at.astimezone(timezone.utc)}
         for field in ("cash_dividend_per_share","bonus_share_ratio","transfer_share_ratio","rights_issue_ratio","rights_issue_price"):
-            row[field] = _decimal(raw.get(field), field, default=None if field == "rights_issue_price" else Decimal("0"))
+            # Unknown is null, never silently coerced to zero. Calculations treat
+            # null as zero only when evaluating a known, effective action.
+            row[field] = _decimal(raw.get(field), field, default=None)
         if row["rights_issue_price"] is not None and row["rights_issue_price"] < 0:
             raise ValueError("rights_issue_price cannot be negative")
         if row["cash_dividend_per_share"] < 0 or any(row[f] < 0 for f in ("bonus_share_ratio","transfer_share_ratio","rights_issue_ratio")):
@@ -57,7 +62,10 @@ def normalize_corporate_actions(records: Iterable[Mapping[str, Any]], *, source:
 def calculate_adjustment_factors(actions: Iterable[Mapping[str, Any]], *,
     previous_closes: Mapping[tuple[str, date], Any], calculation_version: str = "1.0.0") -> list[dict[str, Any]]:
     grouped = defaultdict(list)
-    for action in actions: grouped[(action["security_code"], action["ex_date"])].append(action)
+    for action in actions:
+        if action.get("ex_date") is None:
+            raise ValueError("cannot calculate adjustment factor for action without ex_date")
+        grouped[(action["security_code"], action["ex_date"])].append(action)
     results = []
     for (code, ex_date), group in sorted(grouped.items()):
         previous = _decimal(previous_closes.get((code, ex_date)), "previous_close")
