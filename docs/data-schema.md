@@ -255,3 +255,5 @@ NORMALIZED `corporate_actions` is published as a complete current snapshot, not 
 本次 1.3.0 版本新增公司行为冲突隔离数据集 corporate_actions_quarantine；其数据只用于质量审计和人工复核，不进入复权计算。
 
 多源事件归并不能只依赖证券代码和除权日。若多个来源只有相同除权日、但没有可交叉确认的日期字段或经济字段，记录必须进入 insufficient_overlap 隔离，不能把现金分红与送转等不同事件错误拼成一条事实。TQCenter 合计送转比例与其他来源送股/转增比例之和可作为同一经济比较项。
+
+跨来源送转归一化规则：AKShare/BaoStock 分别提供送股与转增比例，TQCenter 可能只提供合计送转比例。跨源对账先比较每股送转总比例；一致时保留可区分送股/转增的拆分字段，并清空聚合字段，避免下游复权重复累计；总比例不一致则隔离。

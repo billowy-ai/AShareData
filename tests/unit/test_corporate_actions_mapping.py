@@ -925,3 +925,21 @@ def test_cross_source_same_ex_date_without_shared_identity_or_economics_is_quara
     assert len(result["conflicts"]) == 1
     assert result["conflicts"][0]["status"] == "insufficient_overlap"
 
+def test_reconciliation_does_not_double_count_tqcenter_aggregate_share_bonus():
+    ak = map_akshare_cninfo_dividend_row("600000.SH", {
+        "除权日": "2025-06-10", "送股比例": 1.2, "转增比例": 1.8,
+    })
+    tq = map_tqcenter_dividend_row("600000.SH", {
+        "Date": "2025-06-10", "Type": 1, "ShareBonus": 3.0,
+    })
+    ak["source"] = "akshare"
+    tq["source"] = "tqcenter"
+    result = reconcile_corporate_action_facts([ak, tq])
+    assert len(result["canonical_records"]) == 1
+    fact = result["canonical_records"][0]
+    assert fact["bonus_share_ratio"] == Decimal("0.12")
+    assert fact["transfer_share_ratio"] == Decimal("0.18")
+    assert fact["share_bonus_ratio"] is None
+    assert fact["action_type"] == "combined"
+    assert result["conflicts"] == []
+
