@@ -851,3 +851,16 @@ See [industry data guide](industry-data.md). This is a code foundation milestone
 - 完整测试套件：**320 passed，0 failed，3 warnings**。
 - 真实数据 Smoke 按默认策略跳过；未访问 AKShare/BaoStock 实时接口，未启动 TQCenter Windows 客户端，未执行全市场或全历史采集。
 - 本次 CI 仅证明 D1.8 离线代码、Schema、质量规则、采集入口和回归测试通过。RT-087–RT-090 仍为未验证，必须在有界真实接口测试及历史证据覆盖后再更新。
+
+
+## D1.9 全局数据健康度分析（首版离线实现）
+
+- 新增 `ashare_data.health`，按完整性、准确性、及时性、一致性、可靠性、可追溯性六维分析 Catalog 元数据。
+- 新增 `MetadataCatalog.health_inventory()`，只读取来源、最新 Manifest、文件登记数量和父 Manifest 数量；不扫描 Parquet 文件。
+- 新增 `scripts/analyze_data_health.py`，输出机器可读 JSON 报告，支持 freshness 阈值和维度权重覆盖。
+- 每个维度保留状态、分数与证据；未知维度不进入分数。报告同时输出可评估数据集数/比例，避免只看聚合分数。
+- 来源 registry 的 configured/validated 不是运行成功率；没有运行事件历史时来源可靠性保持 unknown。
+- 未登记质量结果、数据日期、来源或 lineage 的情况不会被伪装为 pass；未来数据日期产生 warning。
+- PIT 风险和 RT-001–RT-114 真实数据验收状态不由元数据评分推断，不会被自动升级。
+- 当前仍需补充：采集运行事件/成功率、数据域历史覆盖基准、独立多源准确性证据、PIT 专项检查器，以及行业/概念成分专项对账检查器。
+- 本阶段只做离线代码和 fixture 测试，不运行真实数据 Smoke。
