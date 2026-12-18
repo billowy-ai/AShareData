@@ -280,3 +280,34 @@ def test_membership_comparison_persists_as_health_accuracy_evidence(tmp_path):
         report=analyze_data_health(catalog,as_of=now)
     assert report["datasets"][0]["membership_reconciliation"][0]["comparison_type"] == "concept_membership"
     assert report["datasets"][0]["dimensions"]["accuracy"]["status"] == "pass"
+
+
+def test_pit_audit_detects_overlapping_effective_intervals():
+    from datetime import date
+
+    cutoff = datetime(2026,12,19,tzinfo=timezone.utc)
+    records = [
+        {"record_id":"a","taxonomy":"SW","taxonomy_version":"2021","industry_code":"801010",
+         "member_code":"000001.SZ","available_at":cutoff,"temporal_precision":"effective_interval",
+         "valid_from":date(2026,1,1),"valid_to":date(2026,7,1)},
+        {"record_id":"b","taxonomy":"SW","taxonomy_version":"2021","industry_code":"801010",
+         "member_code":"000001.SZ","available_at":cutoff,"temporal_precision":"effective_interval",
+         "valid_from":date(2026,6,1),"valid_to":None},
+    ]
+    result=audit_pit_records(records,as_of_date=date(2026,6,15),knowledge_cutoff=cutoff)
+    assert result["finding_counts"]["overlapping_effective_intervals"] == 1
+
+
+def test_membership_reconciliation_counts_unmatched_scopes():
+    from datetime import date
+
+    left=[{"taxonomy":"SW","taxonomy_version":"2021","industry_code":"A",
+           "snapshot_date":date(2026,12,18),"member_code":"000001.SZ"}]
+    right=[{"taxonomy":"SW","taxonomy_version":"2021","industry_code":"B",
+            "snapshot_date":date(2026,12,18),"member_code":"000002.SZ"}]
+    result=compare_membership_snapshots(
+        left,right,left_source="akshare",right_source="tqcenter",category_field="industry_code")
+    assert result["compared_scope_count"] == 0
+    assert result["unmatched_scope_count"] == 2
+    assert result["mismatch_rate"] == 1.0
+    assert result["status"] == "measured"
