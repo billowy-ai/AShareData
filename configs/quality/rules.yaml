@@ -26,3 +26,7 @@ datasets:
     date_field: trade_date
   security_master:
     allow_empty: false
+  corporate_actions_raw:
+    allow_empty: false
+  corporate_actions:
+    allow_empty: false
