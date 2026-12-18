@@ -1,0 +1,280 @@
+"""Industry classification and industry-index daily data adapters.
+
+Provider taxonomies remain separate. A current classification snapshot is not
+backdated into historical membership intervals.
+"""
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping, Sequence
+from datetime import date, datetime, timezone
+from decimal import Decimal, InvalidOperation
+import re
+from typing import Any
+
+from .protocol import BaseCollector
+from ..security_master import optional_date
+
+
+def _industry_code(value: Any) -> str:
+    code = str(value or "").strip()
+    if not code or not re.fullmatch(r"[A-Za-z0-9._-]{1,64}", code):
+        raise ValueError(f"invalid industry_code: {value!r}")
+    return code
+
+
+def _positive_decimal(value: Any, field: str, *, allow_zero: bool = True) -> Decimal:
+    try:
+        number = Decimal(str(value).replace(",", "").strip())
+    except (InvalidOperation, ValueError, TypeError) as exc:
+        raise ValueError(f"invalid {field}: {value!r}") from exc
+    if not number.is_finite() or number < 0 or (not allow_zero and number == 0):
+        raise ValueError(f"{field} must be finite and non-negative")
+    return number
+
+
+def normalize_industry_master(
+    records: Sequence[Mapping[str, Any]], *, classification_system: str,
+    classification_version: str, source: str, collected_at: datetime | None = None,
+    columns: Mapping[str, str] | None = None, max_rows: int = 5000,
+) -> list[dict[str, Any]]:
+    """Normalize one taxonomy snapshot without assigning historical validity."""
+    if not classification_system or not classification_version or not source:
+        raise ValueError("classification_system, classification_version and source are required")
+    if max_rows < 1:
+        raise ValueError("max_rows must be positive")
+    mapping = {"industry_code": "industry_code", "industry_name": "industry_name",
+               "parent_code": "parent_code", "level": "level"}
+    mapping.update(columns or {})
+    timestamp = collected_at or datetime.now(timezone.utc)
+    if timestamp.tzinfo is None:
+        raise ValueError("collected_at must be timezone-aware")
+    output = []
+    seen = set()
+    for raw in records:
+        if not isinstance(raw, Mapping):
+            raise TypeError("industry master rows must be mappings")
+        code = _industry_code(raw.get(mapping["industry_code"]))
+        name_value = raw.get(mapping["industry_name"])
+        name = str(name_value).strip() if name_value not in (None, "") else ""
+        if not name:
+            raise ValueError(f"industry name is required for {code}")
+        if code in seen:
+            raise ValueError(f"duplicate industry code: {code}")
+        seen.add(code)
+        parent_value = raw.get(mapping["parent_code"])
+        level_value = raw.get(mapping["level"])
+        output.append({
+            "classification_system": classification_system,
+            "classification_version": classification_version,
+            "industry_code": code,
+            "industry_name": name,
+            "parent_code": _industry_code(parent_value) if parent_value not in (None, "") else None,
+            "level": str(level_value).strip() if level_value not in (None, "") else None,
+            "source": source,
+            "collected_at": timestamp,
+        })
+        if len(output) > max_rows:
+            raise ValueError(f"industry master exceeds max_rows={max_rows}")
+    if not output:
+        raise ValueError("industry master response is empty")
+    return sorted(output, key=lambda row: row["industry_code"])
+
+
+def normalize_industry_daily(
+    records: Sequence[Mapping[str, Any]], *, classification_system: str,
+    classification_version: str, industry_code: str, source: str,
+    start_date: date, end_date: date, collected_at: datetime | None = None,
+    columns: Mapping[str, str] | None = None, volume_unit: str,
+    turnover_unit: str = "CNY", max_rows: int = 10000,
+) -> list[dict[str, Any]]:
+    """Normalize one industry's daily index bars to shares and CNY."""
+    if type(start_date) is not date or type(end_date) is not date:
+        raise TypeError("start_date and end_date must be datetime.date values")
+    if start_date > end_date:
+        raise ValueError("start_date cannot be later than end_date")
+    if volume_unit not in {"share", "lot"} or turnover_unit not in {"CNY", "10k_CNY"}:
+        raise ValueError("unsupported industry-daily volume/turnover unit")
+    if max_rows < 1:
+        raise ValueError("max_rows must be positive")
+    code = _industry_code(industry_code)
+    mapping = {"trade_date": "trade_date", "open": "open", "high": "high",
+               "low": "low", "close": "close", "volume": "volume", "turnover": "turnover"}
+    mapping.update(columns or {})
+    timestamp = collected_at or datetime.now(timezone.utc)
+    if timestamp.tzinfo is None:
+        raise ValueError("collected_at must be timezone-aware")
+    output = []
+    seen = set()
+    for raw in records:
+        if not isinstance(raw, Mapping):
+            raise TypeError("industry daily rows must be mappings")
+        day = optional_date(raw.get(mapping["trade_date"]))
+        if day is None or not start_date <= day <= end_date:
+            raise ValueError(f"industry daily date is missing or outside requested range: {day}")
+        if day in seen:
+            raise ValueError(f"duplicate industry daily date: {day}")
+        seen.add(day)
+        values = {field: _positive_decimal(raw.get(mapping[field]), field, allow_zero=(field == "volume"))
+                  for field in ("open", "high", "low", "close", "volume", "turnover")}
+        if values["open"] <= 0 or values["high"] <= 0 or values["low"] <= 0 or values["close"] <= 0:
+            raise ValueError("industry OHLC values must be positive")
+        if (values["high"] < max(values["open"], values["close"], values["low"])
+                or values["low"] > min(values["open"], values["close"])):
+            raise ValueError(f"inconsistent industry OHLC values on {day}")
+        if volume_unit == "lot":
+            values["volume"] *= Decimal(100)
+        if turnover_unit == "10k_CNY":
+            values["turnover"] *= Decimal(10000)
+        output.append({
+            "classification_system": classification_system,
+            "classification_version": classification_version,
+            "industry_code": code,
+            "trade_date": day,
+            **values,
+            "source": source,
+            "collected_at": timestamp,
+        })
+        if len(output) > max_rows:
+            raise ValueError(f"industry daily sample exceeds max_rows={max_rows}")
+    if not output:
+        raise ValueError(f"empty industry daily response for {code}")
+    return sorted(output, key=lambda row: row["trade_date"])
+
+
+class IndustryMasterCollector(BaseCollector):
+    dataset_name = "industry_master"
+
+    def __init__(self, source_id: str, fetch_all: Callable[[], Sequence[Mapping[str, Any]]], *,
+                 classification_system: str, classification_version: str,
+                 columns: Mapping[str, str] | None = None):
+        if source_id not in {"akshare", "tqcenter", "baostock"}:
+            raise ValueError("unsupported industry-master source")
+        if not callable(fetch_all):
+            raise TypeError("fetch_all must be callable")
+        self.source_id, self.fetch_all = source_id, fetch_all
+        self.classification_system = classification_system
+        self.classification_version = classification_version
+        self.columns = dict(columns or {})
+
+    def collect(self, request):
+        if request.source_id != self.source_id or request.dataset_name != self.dataset_name:
+            raise ValueError("request does not match industry-master collector")
+        rows = normalize_industry_master(
+            self.fetch_all(), classification_system=self.classification_system,
+            classification_version=self.classification_version, source=self.source_id,
+            columns=self.columns, max_rows=request.parameters.get("max_rows", 5000),
+        )
+        return rows
+
+
+class IndustryDailyCollector(BaseCollector):
+    dataset_name = "industry_daily"
+
+    def __init__(self, source_id: str, fetch_one: Callable, *,
+                 classification_system: str, classification_version: str,
+                 columns: Mapping[str, str], volume_unit: str, turnover_unit: str = "CNY"):
+        if source_id not in {"akshare", "tqcenter"}:
+            raise ValueError("industry-index daily bars are supported by AKShare or injected TQCenter")
+        if not callable(fetch_one):
+            raise TypeError("fetch_one must be callable")
+        if source_id == "akshare" and (volume_unit, turnover_unit) != ("lot", "CNY"):
+            raise ValueError("AKShare Eastmoney industry bars use lot volume and CNY turnover")
+        self.source_id, self.fetch_one = source_id, fetch_one
+        self.classification_system, self.classification_version = classification_system, classification_version
+        self.columns = dict(columns)
+        self.volume_unit, self.turnover_unit = volume_unit, turnover_unit
+
+    def collect(self, request):
+        if request.source_id != self.source_id or request.dataset_name != self.dataset_name:
+            raise ValueError("request does not match industry-daily collector")
+        if not request.security_codes or request.start_date is None or request.end_date is None:
+            raise ValueError("industry-daily collection requires industry codes and date bounds")
+        output = []
+        for code in request.security_codes:
+            raw = self.fetch_one(code, request.start_date, request.end_date)
+            output.extend(normalize_industry_daily(
+                raw, classification_system=self.classification_system,
+                classification_version=self.classification_version, industry_code=code,
+                source=self.source_id, start_date=request.start_date, end_date=request.end_date,
+                columns=self.columns, volume_unit=self.volume_unit,
+                turnover_unit=self.turnover_unit, max_rows=request.parameters.get("max_rows", 10000),
+            ))
+        return output
+
+
+def fetch_akshare_industry_master():
+    try:
+        import akshare as ak
+    except ImportError as exc:
+        raise RuntimeError("AKShare is required for industry master collection") from exc
+    fetcher = getattr(ak, "stock_board_industry_name_em", None)
+    if not callable(fetcher):
+        raise RuntimeError("AKShare stock_board_industry_name_em is unavailable")
+    frame = fetcher()
+    if frame is None or getattr(frame, "empty", False):
+        raise ValueError("AKShare returned an empty industry master")
+    return frame.to_dict(orient="records")
+
+
+def fetch_akshare_industry_daily(industry_name: str, start_date: date, end_date: date):
+    if type(start_date) is not date or type(end_date) is not date or start_date > end_date:
+        raise ValueError("valid date bounds are required")
+    try:
+        import akshare as ak
+    except ImportError as exc:
+        raise RuntimeError("AKShare is required for industry daily collection") from exc
+    fetcher = getattr(ak, "stock_board_industry_hist_em", None)
+    if not callable(fetcher):
+        raise RuntimeError("AKShare stock_board_industry_hist_em is unavailable")
+    frame = fetcher(symbol=industry_name, period="daily",
+                    start_date=start_date.strftime("%Y%m%d"),
+                    end_date=end_date.strftime("%Y%m%d"), adjust="")
+    if frame is None or getattr(frame, "empty", False):
+        raise ValueError(f"AKShare returned no daily bars for industry {industry_name}")
+    return frame.to_dict(orient="records")
+
+
+def akshare_industry_master_collector() -> IndustryMasterCollector:
+    return IndustryMasterCollector(
+        "akshare", fetch_akshare_industry_master,
+        classification_system="eastmoney_industry", classification_version="provider_current",
+        columns={"industry_code": "板块代码", "industry_name": "板块名称"},
+    )
+
+
+def akshare_industry_daily_collector(industry_name_by_code: Mapping[str, str]) -> IndustryDailyCollector:
+    def fetch_one(code: str, start: date, end: date):
+        try:
+            name = industry_name_by_code[code]
+        except KeyError as exc:
+            raise ValueError(f"industry name is not registered for {code}") from exc
+        return fetch_akshare_industry_daily(name, start, end)
+    return IndustryDailyCollector(
+        "akshare", fetch_one, classification_system="eastmoney_industry",
+        classification_version="provider_current",
+        columns={"trade_date": "日期", "open": "开盘", "high": "最高", "low": "最低",
+                 "close": "收盘", "volume": "成交量", "turnover": "成交额"},
+        volume_unit="lot", turnover_unit="CNY",
+    )
+
+
+def tqcenter_industry_master_collector(fetch_all: Callable, *,
+                                       classification_system: str,
+                                       classification_version: str,
+                                       columns: Mapping[str, str]) -> IndustryMasterCollector:
+    return IndustryMasterCollector(
+        "tqcenter", fetch_all, classification_system=classification_system,
+        classification_version=classification_version, columns=columns,
+    )
+
+
+def tqcenter_industry_daily_collector(fetch_one: Callable, *,
+                                      classification_system: str,
+                                      classification_version: str,
+                                      columns: Mapping[str, str],
+                                      volume_unit: str, turnover_unit: str) -> IndustryDailyCollector:
+    return IndustryDailyCollector(
+        "tqcenter", fetch_one, classification_system=classification_system,
+        classification_version=classification_version, columns=columns,
+        volume_unit=volume_unit, turnover_unit=turnover_unit,
+    )
