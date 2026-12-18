@@ -740,3 +740,13 @@ python scripts/collect_index_daily.py --source akshare \
 `--max-rows` 只用于有界样本，不设时允许本地完整历史采集。重复执行同一 run_id 会校验输入指纹并复用已发布产物；修改日期、来源、单位、代码版本或指数注册表后必须使用新的 run_id。
 
 - 新增 `index_daily`/`index_master` Schema 并将指数行情必需字段设为非空后，Schema Registry 版本升至 1.5.0；质量规则版本升至 1.1.0，质量报告 JSON 现在明确记录规则版本。
+
+
+### D07 指数历史成分数据源复核（2026-12-18）
+
+- TQCenter 文档提供 `get_index_stocks(index_symbol, date)` 和 `get_index_weight(index_symbol, date)`，可按日期查询历史成分/权重，列为历史快照主候选，待 Windows 实测覆盖范围。
+- BaoStock 的 `query_hs300_stocks(date)`、`query_sz50_stocks(date)`、`query_zz500_stocks(date)` 支持历史日期快照，按每周更新日提供数据，但仅覆盖三个指数。
+- AKShare `index_stock_cons_csindex(symbol)` / `index_stock_cons_weight_csindex(symbol)` 当前接口无日期参数，返回最新快照，只作当前成分补充，不能用作历史成分。
+- 后续统一保存来源快照和 `source_update_date`，不将请求日期直接当作生效日；历史区间需基于核实后的实际更新日期构建。
+
+- 指数多源对账拒绝所有来源均为空的输入，避免空报告被误判为无冲突通过。

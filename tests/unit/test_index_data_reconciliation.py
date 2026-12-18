@@ -49,3 +49,8 @@ def test_index_daily_reconciliation_rejects_duplicates_and_noncanonical_dates():
 def test_index_daily_reconciliation_single_source_is_explicit():
     result = reconcile_index_daily_sources({"baostock":[row("baostock")]})
     assert result[0]["comparison_status"] == "single_source"
+
+
+def test_index_daily_reconciliation_rejects_all_empty_sources():
+    with pytest.raises(ValueError, match="no normalized index-daily observations"):
+        reconcile_index_daily_sources({"baostock":[], "akshare":[]})

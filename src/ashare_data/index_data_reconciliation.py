@@ -52,6 +52,8 @@ def reconcile_index_daily_sources(
                 raise ValueError(f"duplicate index bar for {source_id}: {code} {day}")
             grouped[key][source_id] = row
 
+    if not grouped:
+        raise ValueError("no normalized index-daily observations were supplied")
     requested = sorted(source_rows)
     report = []
     for (code, day), observations in sorted(grouped.items()):

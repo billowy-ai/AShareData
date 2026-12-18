@@ -63,6 +63,19 @@
 - 不允许仅凭旧教程复制接口名；将 AKShare 版本、接口名、参数和字段快照写入采集 Manifest。`index_zh_hist_em` 不含 `adjust` 参数，指数历史点位直接按原始返回使用；其成交量为手，成交额为元。
 - AKShare 数据源可能依赖上游网站页面/API变化；接口存在不代表请求稳定或历史覆盖连续。
 
+
+### 3.3 指数历史成分与权重
+
+| 来源 | 接口 | 日期能力 | 当前定位 |
+|---|---|---|---|
+| TQCenter | `get_index_stocks(index_symbol, date=None)`、`get_index_weight(index_symbol, date=None)` | 文档支持指定日期查询成分和权重 | 历史快照主候选；需 Windows 客户端实测历史日期覆盖、返回字段和更新日语义 |
+| BaoStock | `query_hs300_stocks(date)`、`query_sz50_stocks(date)`、`query_zz500_stocks(date)` | 支持指定日期，按每周更新日返回历史快照 | 仅覆盖沪深300、上证50、中证500；可作为独立历史交叉来源 |
+| AKShare | `index_stock_cons_csindex(symbol)`、`index_stock_cons_weight_csindex(symbol)` | 当前文档接口无日期参数，返回数据带一个成分日期 | 只作为最新快照/权重补充，不能将当前成分冒充历史成分 |
+
+- 统一先保存来源快照：`index_code`、`snapshot_date`、`source_update_date`、`security_code`、`security_name`、`weight`、`source`、`collected_at`。
+- 不把查询日期直接等同于成分生效日期；保留来源返回的更新日期，待核验后再构建 `[valid_from, valid_to)` 历史区间。
+- BaoStock 的历史成分按周更新；TQCenter 日期参数的真实可回溯范围仍需有界验证。AKShare 最新快照不能补足历史成分缺口。
+
 ## 4. BaoStock（参考来源）
 
 | 数据域 | 接口 | 已知能力 | 限制 |
@@ -107,6 +120,9 @@ BaoStock 的已有数据可用于交叉核验，但不能把返回行数当成�
 - TQCenter 板块成分 `get_stock_list_in_sector`：https://help.tdx.com.cn/quant/docs/markdown/mindoc-1ctuhttn72svo/mindoc-1h10r92mchgug.html
 - TQCenter 专业财务 `get_financial_data`：https://help.tdx.com.cn/quant/docs/markdown/TdxQuant.md/mindoc-1h10m001ic888.html
 - TQCenter 更新说明：https://help.tdx.com.cn/quant/docs/markdown/mindoc-1cfsjkbf8f3is/TdxQuantVersion.html
+- AKShare 指数历史行情及最新成分接口文档：https://github.com/akfamily/akshare/blob/main/docs/data/index/index.md
+- TQCenter 指数、行业和概念成分接口：`get_index_stocks` / `get_index_weight`，见通达信官方 TQ 文档：https://help.tdx.com.cn/quant/docs/markdown/mindoc-1hho7blr2j340/mindoc-1hhoaleti08f0/mindoc-1hhob9ldbiqak.html
+- BaoStock 历史指数成分接口：`query_hs300_stocks(date)` / `query_sz50_stocks(date)` / `query_zz500_stocks(date)`，见 API 参考文档：https://github.com/lzwme/finance-quant-skills/blob/main/skills/baostock/references/markdown/pythonAPI.md
 - AKShare 指数历史行情 `index_zh_hist_em` 文档：https://github.com/akfamily/akshare/blob/main/docs/data/index/index.md
 - AKShare 官方更新日志（1.20.44 接口更名）：https://github.com/akfamily/akshare/blob/main/docs/changelog.md
 - AKShare 官方仓库及接口重命名说明：https://github.com/akfamily/akshare
