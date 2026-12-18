@@ -207,8 +207,10 @@ def main() -> None:
                 "turnover_unit":turnover_unit,
                 "max_rows":args.max_rows,
             }
-            if existing_manifest.source_id != args.source or existing_manifest.parent_manifest_ids != (raw_result.manifest_id,):
-                raise ValueError("run_id already has an index_daily publication with different source or RAW lineage")
+            if (existing_manifest.source_id != args.source
+                    or existing_manifest.parent_manifest_ids != (raw_result.manifest_id,)
+                    or existing_manifest.code_version != args.code_version):
+                raise ValueError("run_id already has an index_daily publication with different source, code version or RAW lineage")
             for key, value in expected_parameters.items():
                 if existing_manifest.parameters.get(key) != value:
                     raise ValueError(f"run_id already has an index_daily publication with different {key}")

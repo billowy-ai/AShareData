@@ -98,7 +98,7 @@ def main() -> None:
             if len(existing) != 1:
                 raise RuntimeError(f"multiple index_master manifests found for run_id={args.run_id}")
             old = read_manifest(existing[0]["manifest_path"])
-            if (old.source_id is not None
+            if (old.source_id is not None or old.code_version != args.code_version
                     or old.parameters.get("index_registry_version") != rows[0]["index_registry_version"]
                     or old.parameters.get("registry_sha256") != _registry_sha256(args.registry)):
                 raise ValueError("run_id already exists for a different index registry version/content")
