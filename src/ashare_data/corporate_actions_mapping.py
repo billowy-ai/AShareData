@@ -665,13 +665,40 @@ def publish_reconciled_corporate_action_batch(
     previous_rows, previous_manifest_id = _load_latest_normalized_snapshot(catalog, root)
     snapshot = {row["action_id"]: row for row in previous_rows}
     changed_count = 0
+    snapshot_conflicts = []
     for incoming in reconciled["canonical_records"]:
         prior = snapshot.get(incoming["action_id"])
         if prior is None or prior.get("revision_id") != incoming.get("revision_id"):
             changed_count += 1
         if prior is not None:
+            try:
+                old_sources = set(json.loads(prior.get("source_ids_json") or "[]"))
+                new_sources = set(json.loads(incoming.get("source_ids_json") or "[]"))
+            except (TypeError, ValueError, json.JSONDecodeError):
+                old_sources, new_sources = set(), set()
+            # A newly introduced provider cannot silently overwrite a fact
+            # previously established by a disjoint provider. Require both
+            # sources in the same reconciliation batch to resolve that conflict.
+            if old_sources and new_sources and old_sources.isdisjoint(new_sources):
+                differing = [
+                    field for field in (*_ECONOMIC_FIELDS, *_COMPARISON_DATE_FIELDS)
+                    if prior.get(field) is not None and incoming.get(field) is not None
+                    and str(prior[field]) != str(incoming[field])
+                ]
+                if differing:
+                    snapshot_conflicts.append({
+                        "action_id": incoming["action_id"],
+                        "status": "conflict_with_existing_snapshot",
+                        "previous_sources": sorted(old_sources),
+                        "incoming_sources": sorted(new_sources),
+                        "fields": differing,
+                    })
+                    continue
             # A missing value in a later source response cannot erase known facts.
             incoming = {**prior, **{k: v for k, v in incoming.items() if v is not None}}
+            merged_sources = sorted(old_sources | new_sources)
+            if merged_sources:
+                incoming["source_ids_json"] = json.dumps(merged_sources, ensure_ascii=False)
         snapshot[incoming["action_id"]] = incoming
     canonical_rows = list(snapshot.values())
     unchanged_count = len(reconciled["canonical_records"]) - changed_count
@@ -705,7 +732,7 @@ def publish_reconciled_corporate_action_batch(
                 "snapshot_row_count": len(canonical_rows),
                 "changed_event_count": changed_count,
                 "unchanged_event_count": unchanged_count,
-                "conflict_count": len(reconciled["conflicts"]),
+                "conflict_count": len(reconciled["conflicts"]) + len(snapshot_conflicts),
                 "unmatched_observations": reconciled["unmatched_observations"],
                 "mapping_version": CORPORATE_ACTION_MAPPING_VERSION,
             },
@@ -720,7 +747,7 @@ def publish_reconciled_corporate_action_batch(
         "published_event_count": len(reconciled["canonical_records"]),
         "unchanged_event_count": unchanged_count,
         "duplicates_skipped": unchanged_count,
-        "conflicts": reconciled["conflicts"],
+        "conflicts": reconciled["conflicts"] + snapshot_conflicts,
         "unmatched_observations": reconciled["unmatched_observations"],
     }
 
