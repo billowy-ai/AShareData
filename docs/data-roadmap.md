@@ -763,3 +763,11 @@ Added integration tests that publish a small trade-calendar sample into temporar
 - 补充裸北京证券代码 4/8 开头的 BJ 交易所映射测试。
 - 新增 reconciliation 单元测试。当前实现等待统一批次 CI；未执行真实来源全量采集。
 - 尚未完成：TQCenter Windows 原生验证；AKShare 当前快照不能提供历史回填；BaoStock 只覆盖适配器明确支持的指数。输入快照覆盖率不等于全市场历史覆盖率。
+
+
+### D07.3 自动化验收结果（2026-12-19）
+
+- 统一批次 CI：[Run #2](https://github.com/billowy-ai/AShareData/actions/runs/50337912603) **success**。
+- `compileall src scripts` 通过；完整 `pytest tests` 通过。
+- 本次 live provider smoke 按工作流默认策略跳过；没有访问实时数据源，没有全量/全历史采集。
+- 本次 CI 证明代码与离线测试通过，不代表 TQCenter Windows 原生接口或历史成分数据覆盖已经验收。
