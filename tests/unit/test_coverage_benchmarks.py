@@ -75,3 +75,33 @@ def test_register_coverage_rejects_missing_denominator_provenance(tmp_path):
     with MetadataCatalog(tmp_path / "coverage-invalid.duckdb") as catalog:
         with pytest.raises(ValueError, match="denominator reference"):
             register_coverage_evidence(catalog, payload, definitions)
+
+
+
+def test_register_coverage_rejects_observation_above_expected_denominator(tmp_path):
+    from pathlib import Path
+
+    definitions = load_coverage_benchmarks(
+        Path(__file__).parents[2] / "configs" / "health" / "coverage-benchmarks.json"
+    )
+    payload = {
+        "targets": [{
+            "dataset_name": "trade_calendar",
+            "scope": {"market": "CN", "calendar_year": 2026},
+            "expected_count": 240,
+            "denominator_evidence": {
+                "reference": "official-calendar", "method": "count official sessions",
+                "measured_at": "2026-12-19T00:00:00+08:00",
+            },
+        }],
+        "observations": [{
+            "dataset_name": "trade_calendar",
+            "scope": {"market": "CN", "calendar_year": 2026},
+            "observed_count": 241,
+            "measured_at": "2026-12-19T00:01:00+08:00",
+            "evidence": {"reference": "normalized", "method": "count unique sessions"},
+        }],
+    }
+    with MetadataCatalog(tmp_path / "coverage-overcount.duckdb") as catalog:
+        with pytest.raises(ValueError, match="exceeds expected_count"):
+            register_coverage_evidence(catalog, payload, definitions)
