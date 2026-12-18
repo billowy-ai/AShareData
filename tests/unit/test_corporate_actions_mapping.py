@@ -694,3 +694,37 @@ def test_application_pipeline_abstraction_normalizes_a_multi_source_batch():
     assert batch.sources == ("akshare", "baostock")
     assert len(result["canonical_records"]) == 1
     assert result["canonical_records"][0]["reconciliation_status"] == "multi_source_confirmed"
+
+
+def test_later_disjoint_source_conflict_is_quarantined_against_current_snapshot(tmp_path):
+    root = __import__("pathlib").Path(__file__).resolve().parents[2]
+    with MetadataCatalog(tmp_path / "catalog.duckdb") as catalog:
+        catalog.register_source_registry(
+            load_source_registry(root / "configs/sources/registry.yaml")
+        )
+        options = {
+            "collected_at": NOW, "start_date": date(2025, 1, 1),
+            "end_date": date(2025, 12, 31),
+            "data_root": str(tmp_path / "data"),
+            "manifest_root": str(tmp_path / "manifests"), "catalog": catalog,
+            "schema_registry_path": str(root / "configs/schemas/registry.yaml"),
+            "quality_rules_path": str(root / "configs/quality/rules.yaml"),
+            "code_version": "test",
+        }
+        first = publish_reconciled_corporate_action_batch(
+            {"akshare": [{
+                "security_code": "600000.SH", "source_endpoint": "stock_dividend_cninfo",
+                "source_payload": {"除权日": "2025-06-10", "派息比例": 2.5},
+            }]}, run_id="snapshot-ak", **options,
+        )
+        assert first["normalized_manifest"].row_count == 1
+        second = publish_reconciled_corporate_action_batch(
+            {"baostock": [{
+                "security_code": "600000.SH", "dividOperateDate": "2025-06-10",
+                "dividCashPsBeforeTax": "0.30",
+            }]}, run_id="snapshot-bs", **options,
+        )
+        assert second["normalized_manifest"] is None
+        assert any(item["status"] == "conflict_with_existing_snapshot"
+                   for item in second["conflicts"])
+        assert len(catalog.list_manifests("corporate_actions")) == 1
