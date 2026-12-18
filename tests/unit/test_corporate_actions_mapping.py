@@ -263,6 +263,7 @@ def test_batch_publisher_publishes_raw_and_normalized_with_manifest_lineage(tmp_
         assert result["normalized_manifest"].parent_manifest_ids == (
             result["raw_manifest"].manifest_id,
         )
+        assert result["normalized_manifest"].parameters["mapping_version"] == "1.0.0"
         assert result["raw_manifest_path"].exists()
         assert result["normalized_manifest_path"].exists()
 
@@ -343,3 +344,42 @@ def test_cross_source_comparison_flags_partial_and_ambiguous_records():
         {**left, "ex_date": None}, right
     ])
     assert undated["unmatched_no_ex_date"] == 1
+
+
+
+def test_tqcenter_batch_publishes_type_one_and_keeps_other_types_raw(tmp_path):
+    root = __import__("pathlib").Path(__file__).resolve().parents[2]
+    rows = [
+        {
+            "security_code": "600000.SH",
+            "source_payload": {
+                "Date": "2025-06-10", "Type": 1, "Bonus": 6.0,
+                "AllotPrice": 0, "ShareBonus": 4.0, "Allotment": 0,
+            },
+        },
+        {
+            "security_code": "600000.SH",
+            "source_payload": {
+                "Date": "2025-06-11", "Type": 11, "Bonus": 0,
+                "AllotPrice": 0, "ShareBonus": 0, "Allotment": 0,
+            },
+        },
+    ]
+    with MetadataCatalog(tmp_path / "catalog.duckdb") as catalog:
+        catalog.register_source_registry(
+            load_source_registry(root / "configs/sources/registry.yaml")
+        )
+        result = publish_corporate_action_batch(
+            "tqcenter", rows, collected_at=NOW,
+            start_date=date(2025, 1, 1), end_date=date(2025, 12, 31),
+            run_id="tq-ca-mixed", data_root=str(tmp_path / "data"),
+            manifest_root=str(tmp_path / "manifests"), catalog=catalog,
+            schema_registry_path=str(root / "configs/schemas/registry.yaml"),
+            quality_rules_path=str(root / "configs/quality/rules.yaml"),
+            code_version="test",
+        )
+        assert result["status"] == "raw_and_normalized_partial_tqcenter_type1_only"
+        assert result["raw_manifest"].row_count == 2
+        assert result["normalized_manifest"].row_count == 1
+        assert result["unmapped_raw_row_count"] == 1
+        assert result["normalized_manifest"].parameters["mapping_version"] == "1.0.0"
