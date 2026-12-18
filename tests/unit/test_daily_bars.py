@@ -539,7 +539,7 @@ def test_three_provider_daily_bars_normalize_to_the_same_canonical_observation()
         },
         "tqcenter": {
             "raw": {"trade_date": "2026-12-14", "o": "10", "h": "11",
-                    "l": "9", "c": "10.5", "v": "1.2", "a": "1.2345"},
+                    "l": "9", "c": "10.5", "v": "12", "a": "1.2345"},
             "columns": {"trade_date": "trade_date", "open": "o", "high": "h",
                         "low": "l", "close": "c", "volume": "v", "turnover": "a"},
             "volume_unit": "lot",
