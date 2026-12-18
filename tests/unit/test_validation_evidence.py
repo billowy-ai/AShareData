@@ -35,8 +35,11 @@ def _payload():
 def test_import_evidence_is_linked_to_rt_without_changing_ledger_status(tmp_path):
     with MetadataCatalog(tmp_path / "evidence.duckdb") as catalog:
         result = register_validation_evidence(catalog, _payload(), _ledger())
+        second_result = register_validation_evidence(catalog, _payload(), _ledger())
         rows = catalog.real_data_validation_evidence()
     assert result == {"registered_evidence_count": 1, "ledger_item_count": 1}
+    assert second_result == result
+    assert len(rows) == 1
     assert rows[0]["test_id"] == "RT-018"
     assert rows[0]["branch"] == "future"
     assert rows[0]["commit_sha"] == "a" * 40
@@ -57,3 +60,17 @@ def test_import_evidence_rejects_unsafe_or_incomplete_records(tmp_path, mutate, 
     with MetadataCatalog(tmp_path / "invalid-evidence.duckdb") as catalog:
         with pytest.raises(ValueError, match=message):
             register_validation_evidence(catalog, payload, _ledger())
+
+
+
+def test_health_report_exposes_evidence_without_promoting_ledger_status(tmp_path):
+    from ashare_data.health import analyze_data_health
+
+    ledger = _ledger()
+    with MetadataCatalog(tmp_path / "health-evidence.duckdb") as catalog:
+        register_validation_evidence(catalog, _payload(), ledger)
+        report = analyze_data_health(catalog, validation_ledger=ledger)
+    section = report["real_data_validation"]
+    assert section["evidence_count"] == 1
+    assert section["evidence_records"][0]["test_id"] == "RT-018"
+    assert ledger["items"][0]["status"] == "not_tested"
