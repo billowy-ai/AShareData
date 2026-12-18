@@ -36,7 +36,10 @@ def normalize_corporate_actions(records: Iterable[Mapping[str, Any]], *, source:
         revision_id = str(raw.get("revision_id", "")).strip()
         if not revision_id: raise ValueError("revision_id is required to preserve revisions")
         source_record_id = raw.get("source_record_id")
-        action_id = str(raw.get("action_id") or "|".join((code, action_type, ex_date.isoformat(), revision_id, str(source_record_id or ""))))
+        action_id = str(raw.get("action_id") or "|".join((
+            code, action_type, ex_date.isoformat() if ex_date else "",
+            revision_id, str(source_record_id or "")
+        )))
         if action_id in seen: raise ValueError(f"duplicate corporate action id: {action_id}")
         seen.add(action_id)
         row = {"action_id": action_id, "security_code": code, "action_type": action_type,
@@ -61,7 +64,9 @@ def normalize_corporate_actions(records: Iterable[Mapping[str, Any]], *, source:
         rows.append(row)
         if max_rows is not None and len(rows) > max_rows:
             raise ValueError(f"corporate-action sample exceeds max_rows={max_rows}")
-    return sorted(rows, key=lambda r: (r["security_code"], r["ex_date"], r["action_id"]))
+    return sorted(rows, key=lambda r: (
+        r["security_code"], r["ex_date"] or date.min, r["action_id"]
+    ))
 
 def calculate_adjustment_factors(actions: Iterable[Mapping[str, Any]], *,
     previous_closes: Mapping[tuple[str, date], Any], calculation_version: str = "1.0.0") -> list[dict[str, Any]]:
