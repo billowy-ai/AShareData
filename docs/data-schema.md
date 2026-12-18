@@ -239,3 +239,8 @@ TQCenter `get_divid_factors` 的 Type=1 行按接口字段说明映射：`Bonus`
 - DERIVED 复权因子只从已对账的 canonical facts 计算，严禁将多个来源的同一事件重复累计。
 
 公司行为 canonical fact 的身份是业务事件身份及其修订版本，不是 source_record_id。来源变化只更新证据/修订，不应产生一份平行的业务事件。
+
+
+### Canonical snapshot and revision semantics
+
+NORMALIZED `corporate_actions` is published as a complete current snapshot, not as independent per-source append-only business rows. `action_id` is stable for the business event (security + effective date/plan identity); `revision_id` fingerprints the current canonical field set. When a later source enriches or corrects an event, the new snapshot replaces that event by `action_id`; the previous manifest remains historical lineage. Repeated unchanged pulls do not create a new normalized snapshot. RAW source observations remain append-only evidence. `source_ids_json` and `source_record_ids_json` record corroboration, not additional events.
