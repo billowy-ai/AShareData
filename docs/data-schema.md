@@ -136,7 +136,7 @@ PIT 必须同时考虑业务有效时间和信息可用时间。财务、公告�
 
 ### 7.6 corporate_actions
 
-主键 action_id；无稳定来源 ID 时生成确定性 ID 并保留 source_record_id。字段：action_id、security_code、action_type、announcement_date、plan_announcement_date、implementation_announcement_date、record_date、ex_date、pay_date、share_credit_date、bonus_share_listing_date、cash_dividend_per_share、bonus_share_ratio、transfer_share_ratio、rights_issue_ratio、rights_issue_price、currency、revision_id、source、source_record_id、collected_at。股权比例字段（如持股比例）使用 fraction；送股、转增、配股及来源未区分送转时的合计送转比例分别使用 share/share（每股对应新增股份数，可大于 1），不按百分数处理；现金分红和配股价格为 CNY/share。无对应业务含义或尚未披露的字段为 null，不填 0；尚无除权日的预案仍可保留在 NORMALIZED，但不得参与复权因子计算。公告修订追加版本。
+主键 action_id；无稳定来源 ID 时生成确定性 ID 并保留 source_record_id。字段：action_id、security_code、action_type、announcement_date、plan_announcement_date、implementation_announcement_date、record_date、ex_date、pay_date、share_credit_date、bonus_share_listing_date、cash_dividend_per_share、bonus_share_ratio、transfer_share_ratio、share_bonus_ratio、rights_issue_ratio、rights_issue_price、currency、revision_id、source、source_record_id、collected_at。股权比例字段（如持股比例）使用 fraction；送股、转增、配股及来源未区分送转时的合计送转比例分别使用 share/share（每股对应新增股份数，可大于 1），不按百分数处理；现金分红和配股价格为 CNY/share。无对应业务含义或尚未披露的字段为 null，不填 0；尚无除权日的预案仍可保留在 NORMALIZED，但不得参与复权因子计算。公告修订追加版本。
 
 ### 7.7 security_events
 
@@ -207,7 +207,7 @@ RAW 数据集 `corporate_actions_raw` 以 raw_record_id 为主键，保存 secur
 
 AKShare 的“实施方案公告日期”映射 announcement_date 和 implementation_announcement_date；“股权登记日/除权日/派息日/股份到账日”分别映射 record_date/ex_date/pay_date/share_credit_date。BaoStock 的 dividPlanAnnounceDate、dividPlanDate、dividRegistDate、dividOperateDate、dividPayDate、dividStockMarketDate 分别映射 plan_announcement_date、implementation_announcement_date、record_date、ex_date、pay_date、bonus_share_listing_date；announcement_date 保持为 implementation_announcement_date 的通用兼容字段。BaoStock 的 dividCashPsAfterTax 不替代税前现金分红字段；dividCashStock 只作为 RAW 描述保留。
 
-TQCenter 当前适配结果仅保留供应商原始除权因子行。因尚未完成实际 Windows API 返回字段、因子方向、计算基准及单位核验，不将其伪装成公司行为分项，也不直接写入 corporate_actions。它后续应作为独立复权因子来源用于交叉校验，或在能够取得完整公司行为分项后再映射。
+TQCenter Type=1 的字段语义已有文档依据并映射到统一模型：Bonus/10 为每股现金分红，ShareBonus/10 为合计送转股比例，Allotment/10 为配股比例，AllotPrice 为配股价；Type=11 扩缩股和 Type=15 重新调整仍只保留 RAW，待独立规则核验。Type=1 的 Windows 实际返回值和数值仍需本机小样本核验。
 
 每条标准化记录以源记录内容指纹生成 source_record_id/revision_id，保留来源修订；原始 source_payload 必须留在 RAW 层，不以标准化结果替代。空值保留 null。缺失 ex_date 的计划可入 NORMALIZED，但不得进入 adjustment_factors 计算。
 
