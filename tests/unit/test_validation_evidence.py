@@ -1,0 +1,59 @@
+from datetime import datetime, timezone
+
+import pytest
+
+from ashare_data.metadata import MetadataCatalog
+from ashare_data.real_data_validation import parse_real_data_validation_ledger
+from ashare_data.validation_evidence import register_validation_evidence
+
+
+def _ledger():
+    return parse_real_data_validation_ledger(
+        "| RT-018 | AKShare bars | 600000.SH | L1-L2 | 未验证 |"
+    )
+
+
+def _payload():
+    return {"evidence_records": [{
+        "test_id": "RT-018",
+        "tested_at": "2026-12-19T10:00:00+08:00",
+        "provider": "akshare",
+        "api": "stock_zh_a_hist_em",
+        "provider_version": "1.2.3",
+        "branch": "future",
+        "commit": "a" * 40,
+        "scope": {"securities": ["600000.SH"], "date_from": "2026-12-01",
+                  "date_to": "2026-12-18", "max_rows": 20},
+        "levels": {"L1": "passed", "L2": "partial", "L3": "not_tested", "L4": "not_tested"},
+        "evidence": {"raw": "data/raw/akshare/sample.jsonl", "report": "reports/RT-018.json",
+                     "manifest_id": "manifest-1", "run_id": "run-1"},
+        "issues": ["historical coverage not checked"],
+        "notes": "bounded single-security sample",
+    }]}
+
+
+def test_import_evidence_is_linked_to_rt_without_changing_ledger_status(tmp_path):
+    with MetadataCatalog(tmp_path / "evidence.duckdb") as catalog:
+        result = register_validation_evidence(catalog, _payload(), _ledger())
+        rows = catalog.real_data_validation_evidence()
+    assert result == {"registered_evidence_count": 1, "ledger_item_count": 1}
+    assert rows[0]["test_id"] == "RT-018"
+    assert rows[0]["branch"] == "future"
+    assert rows[0]["commit_sha"] == "a" * 40
+    assert "raw" in rows[0]["evidence_json"]
+    assert _ledger()["items"][0]["status"] == "not_tested"
+
+
+@pytest.mark.parametrize("mutate, message", [
+    (lambda p: p["evidence_records"][0].update(test_id="RT-999"), "unknown RT"),
+    (lambda p: p["evidence_records"][0]["scope"].pop("max_rows"), "bounded scope"),
+    (lambda p: p["evidence_records"][0].update(commit="not-a-sha"), "Git SHA"),
+    (lambda p: p["evidence_records"][0].update(api_key="secret"), "credential"),
+    (lambda p: p["evidence_records"][0].update(evidence={"report": "x"}), "raw/manifest"),
+])
+def test_import_evidence_rejects_unsafe_or_incomplete_records(tmp_path, mutate, message):
+    payload = _payload()
+    mutate(payload)
+    with MetadataCatalog(tmp_path / "invalid-evidence.duckdb") as catalog:
+        with pytest.raises(ValueError, match=message):
+            register_validation_evidence(catalog, payload, _ledger())
