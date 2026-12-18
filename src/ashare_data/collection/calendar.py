@@ -66,7 +66,11 @@ def fetch_baostock_trade_calendar(start_date: date, end_date: date) -> list[dict
 def fetch_akshare_trading_dates(
     start_date: date, end_date: date, *, index_symbol: str = "000001",
 ) -> list[dict[str, Any]]:
-    """Use bounded index history to observe trading dates, never infer closed dates."""
+    """Use bounded index history to observe trading dates, never infer closed dates.
+
+    AKShare renamed index_zh_a_hist to index_zh_hist_em in 1.20.44.
+    The current interface retains the bounded symbol/period/date arguments.
+    """
     _validate_calendar_scope(start_date, end_date)
     if not isinstance(index_symbol, str) or not index_symbol.isdigit() or len(index_symbol) != 6:
         raise ValueError("AKShare calendar proxy requires an explicit six-digit index_symbol")
@@ -75,7 +79,7 @@ def fetch_akshare_trading_dates(
     except ImportError as exc:
         raise RuntimeError("AKShare is required for live calendar collection") from exc
     try:
-        frame = ak.index_zh_a_hist(
+        frame = ak.index_zh_hist_em(
             symbol=index_symbol, period="daily",
             start_date=start_date.strftime("%Y%m%d"),
             end_date=end_date.strftime("%Y%m%d"),

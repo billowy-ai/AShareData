@@ -60,9 +60,10 @@ jobs:
         env:
           PYTHONPATH: src
         run: |
-          python -m py_compile scripts/collect_daily_bars.py scripts/collect_trade_calendar.py
+          python -m py_compile scripts/collect_daily_bars.py scripts/collect_trade_calendar.py scripts/verify_trade_calendar_live.py
           python scripts/collect_daily_bars.py --help
           python scripts/collect_trade_calendar.py --help
+          python scripts/verify_trade_calendar_live.py --help
       - name: Verify bounded live BaoStock and AKShare calendar samples
         env:
           PYTHONPATH: src

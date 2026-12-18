@@ -60,14 +60,14 @@ def test_baostock_calendar_rejects_out_of_range_and_logs_out(monkeypatch):
     assert calls["logout"] is True
 
 
-def test_akshare_calendar_uses_bounded_index_history_and_only_marks_observed_open_days(monkeypatch):
+def test_akshare_calendar_uses_current_bounded_index_history_api(monkeypatch):
     class Frame:
         empty = False
         columns = ["日期"]
         index = [0, 1]
         def __getitem__(self, key): return SimpleNamespace(tolist=lambda: ["2026-12-14", "2026-12-16"])
     calls = {}
-    fake = SimpleNamespace(index_zh_a_hist=lambda **kwargs: (calls.update(kwargs) or Frame()))
+    fake = SimpleNamespace(index_zh_hist_em=lambda **kwargs: (calls.update(kwargs) or Frame()))
     monkeypatch.setitem(sys.modules, "akshare", fake)
     rows = fetch_akshare_trading_dates(START, END, index_symbol="000001")
     assert calls == {"symbol": "000001", "period": "daily",
@@ -83,7 +83,7 @@ def test_akshare_calendar_rejects_missing_columns(monkeypatch):
         empty = False
         columns = ["trade_date"]
         index = [0]
-    monkeypatch.setitem(sys.modules, "akshare", SimpleNamespace(index_zh_a_hist=lambda **_: Frame()))
+    monkeypatch.setitem(sys.modules, "akshare", SimpleNamespace(index_zh_hist_em=lambda **_: Frame()))
     with pytest.raises(ValueError, match="missing"):
         fetch_akshare_trading_dates(START, END)
 

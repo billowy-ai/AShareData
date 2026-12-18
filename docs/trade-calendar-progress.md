@@ -27,5 +27,6 @@ python scripts/collect_trade_calendar.py --market CN --start-date 2020-01-01 --e
 - [x] 本地正式采集 CLI
 - [x] Mock/fixture 测试（集中 CI Run 50291391846：39 passed；新增三源 RAW→NORMALIZED E2E 正在修复日期告警 JSON 序列化边界）
 - [x] 集中 CI 验收：Run [50291878781](https://github.com/billowy-ai/AShareData/actions/runs/50291878781)，40 passed in 2.93s；CLI 编译与 --help 检查通过
-- [ ] BaoStock/AKShare 有界真实样本核验
+- [x] AKShare 旧接口更名适配：切换至 index_zh_hist_em，单元测试覆盖当前接口名及有界参数
+- [ ] BaoStock/AKShare 有界真实样本核验（前次 Run 50292878145 因 AKShare 旧接口名失败；修复后等待重跑）
 - [x] TQCenter 注入接口契约验证：三源 RAW → 统一 NORMALIZED → Parquet → Manifest/Catalog E2E fixture 已通过；Windows 客户端现场验证为可选项
