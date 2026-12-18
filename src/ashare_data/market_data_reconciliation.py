@@ -1,0 +1,82 @@
+"""Cross-source consistency audit for normalized unadjusted stock daily bars.
+
+This module reports agreement and conflicts; it deliberately does not select a
+winning provider or overwrite source observations.
+"""
+from __future__ import annotations
+
+from collections import defaultdict
+from decimal import Decimal, InvalidOperation
+from typing import Iterable, Mapping, Any
+
+_COMPARE_FIELDS = ("open", "high", "low", "close", "volume", "turnover")
+
+
+def _comparable(value: Any, *, field: str) -> Decimal | None:
+    if value is None:
+        return None
+    if isinstance(value, bool):
+        raise ValueError(f"{field} must be numeric or None")
+    try:
+        number = Decimal(str(value))
+    except (InvalidOperation, ValueError) as exc:
+        raise ValueError(f"{field} must be numeric or None") from exc
+    if not number.is_finite():
+        raise ValueError(f"{field} must be finite")
+    return number
+
+
+def reconcile_stock_daily_sources(
+    source_rows: Mapping[str, Iterable[Mapping[str, Any]]],
+) -> list[dict[str, Any]]:
+    """Compare normalized provider rows by (security_code, trade_date).
+
+    Values are compared after Decimal string conversion, avoiding binary-float
+    representation noise. No tolerance is silently applied: unit conversion and
+    normalization must happen before this audit. A mismatch is reported with
+    per-field, per-source values and is never auto-resolved.
+    """
+    grouped: dict[tuple[str, Any], dict[str, Mapping[str, Any]]] = defaultdict(dict)
+    for source_id, rows in source_rows.items():
+        if source_id not in {"baostock", "akshare", "tqcenter"}:
+            raise ValueError(f"unsupported daily-bars source: {source_id}")
+        for row in rows:
+            if not isinstance(row, Mapping):
+                raise TypeError("normalized daily-bar rows must be mappings")
+            code, day = row.get("security_code"), row.get("trade_date")
+            if not isinstance(code, str) or not code or day is None:
+                raise ValueError("daily-bar reconciliation requires security_code and trade_date")
+            row_source = row.get("source")
+            if row_source is not None and row_source != source_id:
+                raise ValueError("row source does not match source_rows key")
+            key = (code, day)
+            if source_id in grouped[key]:
+                raise ValueError(f"duplicate daily bar for {source_id}: {code} {day}")
+            grouped[key][source_id] = row
+
+    report: list[dict[str, Any]] = []
+    for (code, day), observations in sorted(grouped.items(), key=lambda item: (item[0][0], item[0][1])):
+        source_ids = sorted(observations)
+        differences = []
+        for field in _COMPARE_FIELDS:
+            values = {
+                source_id: _comparable(observations[source_id].get(field), field=field)
+                for source_id in source_ids
+            }
+            if len(set(values.values())) > 1:
+                differences.append({
+                    "field": field,
+                    "values": {
+                        source_id: None if value is None else str(value)
+                        for source_id, value in values.items()
+                    },
+                })
+        status = "single_source" if len(source_ids) == 1 else ("mismatch" if differences else "matched")
+        report.append({
+            "security_code": code,
+            "trade_date": day,
+            "source_ids": source_ids,
+            "comparison_status": status,
+            "field_differences": differences,
+        })
+    return report
