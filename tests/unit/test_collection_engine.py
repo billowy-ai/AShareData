@@ -79,6 +79,13 @@ def test_collection_writes_raw_jsonl_manifest_and_catalog(tmp_path):
     rows = catalog.list_manifests("raw_stock_daily")
     assert len(rows) == 1
     assert rows[0]["manifest_id"] == result.manifest_id
+    attempts = catalog.collection_attempt_evidence()
+    assert len(attempts) == 1
+    assert attempts[0]["run_id"] == "sample-run-001"
+    assert attempts[0]["row_count"] == 2
+    assert attempts[0]["manifest_id"] == result.manifest_id
+    assert attempts[0]["data_max_date"] == date(2026, 12, 18)
+    assert "error_message" not in attempts[0]
     catalog.close()
 
 
