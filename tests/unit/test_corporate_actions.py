@@ -36,3 +36,24 @@ def test_rights_issue_requires_subscription_price():
  with pytest.raises(ValueError, match="rights_issue_price"):
   normalize_corporate_actions([action(rights_issue_ratio="0.1", rights_issue_price=None)],
    source="fixture", collected_at=NOW, start_date=date(2026,1,1), end_date=date(2026,12,31))
+
+
+
+def test_adjustment_factors_refuse_cross_source_double_counting():
+    base = action(source_record_id="akshare:record")
+    ak_rows = normalize_corporate_actions(
+        [base], source="akshare", collected_at=NOW,
+        start_date=date(2026, 1, 1), end_date=date(2026, 12, 31),
+    )
+    bs_rows = normalize_corporate_actions(
+        [action(source_record_id="baostock:record")], source="baostock",
+        collected_at=NOW, start_date=date(2026, 1, 1), end_date=date(2026, 12, 31),
+    )
+    closes = {("600000.SH", date(2026, 6, 1)): "10"}
+    with pytest.raises(ValueError, match="multiple corporate-action sources"):
+        calculate_adjustment_factors(ak_rows + bs_rows, previous_closes=closes)
+    factors = calculate_adjustment_factors(
+        ak_rows + bs_rows, previous_closes=closes, source="akshare"
+    )
+    assert len(factors) == 1
+    assert factors[0]["theoretical_ex_price"] == Decimal("9.00")
