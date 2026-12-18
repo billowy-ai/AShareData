@@ -1,0 +1,189 @@
+"""Industry membership normalization and conservative interval reconciliation.
+
+Snapshot differences are observations, not proof of business-effective dates.
+Only source-supplied effective dates may populate valid_from / valid_to.
+"""
+from __future__ import annotations
+
+from collections import defaultdict
+from datetime import date, datetime, timezone
+from typing import Any, Iterable, Mapping
+
+
+_REQUIRED = ("classification_system", "classification_version", "industry_code",
+             "member_code", "snapshot_date", "source")
+
+
+def _day(value: Any, field: str) -> date:
+    if isinstance(value, datetime):
+        raise TypeError(f"{field} must be a date, not datetime")
+    if isinstance(value, date):
+        return value
+    try:
+        return date.fromisoformat(str(value))
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"invalid {field}: {value!r}") from exc
+
+
+def normalize_industry_member_snapshot(
+    records: Iterable[Mapping[str, Any]], *, classification_system: str,
+    classification_version: str, snapshot_date: date, source: str,
+    collected_at: datetime | None = None, available_at: datetime | None = None,
+    max_rows: int = 100_000,
+) -> list[dict[str, Any]]:
+    """Normalize one complete provider snapshot; never infer effective dates."""
+    if any(not isinstance(v, str) or not v.strip() for v in
+           (classification_system, classification_version, source)):
+        raise ValueError("classification system, version and source are required")
+    if type(snapshot_date) is not date:
+        raise TypeError("snapshot_date must be datetime.date")
+    if max_rows < 1:
+        raise ValueError("max_rows must be positive")
+    collected = collected_at or datetime.now(timezone.utc)
+    available = available_at or collected
+    if collected.tzinfo is None or available.tzinfo is None:
+        raise ValueError("collected_at and available_at must be timezone-aware")
+    output, seen = [], set()
+    for raw in records:
+        if not isinstance(raw, Mapping):
+            raise TypeError("industry membership rows must be mappings")
+        industry = str(raw.get("industry_code") or "").strip()
+        member = str(raw.get("member_code") or "").strip()
+        if not industry or not member:
+            raise ValueError("industry_code and member_code are required")
+        key = (industry, member)
+        if key in seen:
+            raise ValueError(f"duplicate industry membership: {key}")
+        seen.add(key)
+        output.append({
+            "classification_system": classification_system,
+            "classification_version": classification_version,
+            "industry_code": industry,
+            "member_code": member,
+            "snapshot_date": snapshot_date,
+            "source": source,
+            "source_record_id": (str(raw["source_record_id"])
+                                 if raw.get("source_record_id") is not None else None),
+            "source_update_date": (_day(raw["source_update_date"], "source_update_date")
+                                   if raw.get("source_update_date") else None),
+            "available_at": available,
+            "collected_at": collected,
+        })
+        if len(output) > max_rows:
+            raise ValueError(f"industry membership snapshot exceeds max_rows={max_rows}")
+    if not output:
+        raise ValueError("industry membership snapshot is empty")
+    return sorted(output, key=lambda r: (r["industry_code"], r["member_code"]))
+
+
+def reconcile_membership_snapshots(
+    snapshots: Iterable[Mapping[str, Any]],
+) -> list[dict[str, Any]]:
+    """Return observation intervals from snapshots, explicitly not effective intervals.
+
+    observed_to is the first later snapshot date on which the member is absent;
+    it is an observation boundary, not a business-effective end date.
+    """
+    grouped: dict[tuple, list[tuple[date, Mapping[str, Any]]]] = defaultdict(list)
+    for row in snapshots:
+        required = ("classification_system", "classification_version",
+                    "industry_code", "member_code", "snapshot_date", "source")
+        missing = [name for name in required if row.get(name) is None]
+        if missing:
+            raise ValueError(f"snapshot row missing fields: {missing}")
+        key = tuple(row[name] for name in required[:4]) + (row["source"],)
+        grouped[key].append((_day(row["snapshot_date"], "snapshot_date"), row))
+    output = []
+    for key, values in grouped.items():
+        values.sort(key=lambda item: item[0])
+        dates = [item[0] for item in values]
+        if len(dates) != len(set(dates)):
+            raise ValueError(f"duplicate member snapshot dates for {key}")
+        # Snapshot rows only describe presence. Absence is known only at a later
+        # complete snapshot for the same taxonomy/source.
+        start = dates[0]
+        last = dates[-1]
+        output.append({
+            "classification_system": key[0], "classification_version": key[1],
+            "industry_code": key[2], "member_code": key[3], "source": key[4],
+            "valid_from": None, "valid_to": None,
+            "observed_from": start, "observed_to": None,
+            "temporal_precision": "snapshot_only",
+            "available_at": max((r.get("available_at") for _, r in values
+                                 if r.get("available_at") is not None), default=None),
+            "collected_at": max((r.get("collected_at") for _, r in values
+                                 if r.get("collected_at") is not None), default=None),
+            "source_record_ids_json": None,
+        })
+    return sorted(output, key=lambda r: (r["classification_system"],
+        r["classification_version"], r["industry_code"], r["member_code"], r["source"]))
+
+
+def normalize_effective_membership(
+    records: Iterable[Mapping[str, Any]], *, classification_system: str,
+    classification_version: str, source: str,
+) -> list[dict[str, Any]]:
+    """Normalize records whose provider explicitly supplies business validity."""
+    output, seen = [], set()
+    for raw in records:
+        member = str(raw.get("member_code") or "").strip()
+        industry = str(raw.get("industry_code") or "").strip()
+        start = _day(raw.get("valid_from"), "valid_from")
+        end = _day(raw["valid_to"], "valid_to") if raw.get("valid_to") else None
+        if not member or not industry:
+            raise ValueError("industry_code and member_code are required")
+        if end is not None and end <= start:
+            raise ValueError("valid_to must be later than valid_from (half-open interval)")
+        key = (industry, member, start)
+        if key in seen:
+            raise ValueError(f"duplicate effective membership: {key}")
+        seen.add(key)
+        available = raw.get("available_at")
+        collected = raw.get("collected_at")
+        if available is not None and available.tzinfo is None:
+            raise ValueError("available_at must be timezone-aware")
+        if collected is not None and collected.tzinfo is None:
+            raise ValueError("collected_at must be timezone-aware")
+        output.append({
+            "classification_system": classification_system,
+            "classification_version": classification_version,
+            "industry_code": industry, "member_code": member,
+            "valid_from": start, "valid_to": end,
+            "observed_from": None, "observed_to": None,
+            "temporal_precision": "effective_interval",
+            "source": source, "available_at": available,
+            "collected_at": collected,
+            "source_record_ids_json": raw.get("source_record_ids_json"),
+        })
+    return output
+
+
+def query_industry_members_as_of(
+    rows: Iterable[Mapping[str, Any]], *, classification_system: str,
+    classification_version: str, industry_code: str, as_of_date: date,
+    knowledge_cutoff: datetime | None = None,
+) -> list[dict[str, Any]]:
+    """PIT query: effective intervals only; snapshot-only evidence is excluded."""
+    if type(as_of_date) is not date:
+        raise TypeError("as_of_date must be datetime.date")
+    if knowledge_cutoff is not None and knowledge_cutoff.tzinfo is None:
+        raise ValueError("knowledge_cutoff must be timezone-aware")
+    selected = []
+    for row in rows:
+        if (row.get("classification_system") != classification_system
+                or row.get("classification_version") != classification_version
+                or row.get("industry_code") != industry_code
+                or row.get("temporal_precision") != "effective_interval"):
+            continue
+        start, end = row.get("valid_from"), row.get("valid_to")
+        if start is None or start > as_of_date or (end is not None and end <= as_of_date):
+            continue
+        available = row.get("available_at")
+        if knowledge_cutoff is not None and (available is None or available > knowledge_cutoff):
+            continue
+        selected.append(dict(row))
+    selected.sort(key=lambda r: r["member_code"])
+    members = [row["member_code"] for row in selected]
+    if len(members) != len(set(members)):
+        raise ValueError("overlapping effective membership intervals; PIT result is ambiguous")
+    return selected
