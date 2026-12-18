@@ -219,10 +219,10 @@ class CollectionEngine:
                         encoded = json.dumps(dict(record), ensure_ascii=False, sort_keys=True, separators=(",", ":"), default=_json_default)
                         stream.write(encoded + "\n")
                         count += 1
-                        security_code = record.get("security_code")
-                        if request.security_codes and security_code is not None and security_code not in request.security_codes:
-                            raise ValueError(f"collector returned out-of-scope security: {security_code}")
-                        value = _date_value(record.get("trade_date") or record.get("effective_date"))
+                        scope_code = record.get("index_code") if request.dataset_name == "index_constituent_snapshots" else record.get("security_code")
+                        if request.security_codes and scope_code is not None and scope_code not in request.security_codes:
+                            raise ValueError(f"collector returned out-of-scope code: {scope_code}")
+                        value = _date_value(record.get("trade_date") or record.get("effective_date") or record.get("snapshot_date"))
                         if value is not None:
                             if request.start_date and value < request.start_date:
                                 raise ValueError(f"collector returned date before requested range: {value}")
