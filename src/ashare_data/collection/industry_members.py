@@ -134,7 +134,8 @@ def reconcile_membership_snapshots(
                 elif not present and active_from is not None:
                     prior_days = [d for d in all_dates if active_from <= d < day]
                     relevant = [r for r in rows_for_taxonomy
-                                if _day(r["snapshot_date"], "snapshot_date") in prior_days
+                                if r["member_code"] == member
+                                and _day(r["snapshot_date"], "snapshot_date") in prior_days
                                 and r.get("available_at") is not None]
                     output.append({
                         "classification_system": taxonomy[0],
