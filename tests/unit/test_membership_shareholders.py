@@ -1,0 +1,31 @@
+from datetime import date,datetime,timezone
+import pytest
+from ashare_data.membership import normalize_index_constituents,normalize_industry_members,members_as_of
+from ashare_data.shareholders import normalize_shareholder_events,shareholder_events_as_of
+NOW=datetime(2026,12,18,tzinfo=timezone.utc)
+def test_index_constituent_membership_is_pit():
+ rows=normalize_index_constituents([
+ {"index_code":"000300.SH","member_code":"600000.SH","valid_from":"2020-01-01","valid_to":"2022-01-01"},
+ {"index_code":"000300.SH","member_code":"600000.SH","valid_from":"2022-01-01","valid_to":None}],source="fixture")
+ assert members_as_of(rows,as_of=date(2021,1,1),group_field="index_code",group_value="000300.SH")==["600000.SH"]
+ assert members_as_of(rows,as_of=date(2023,1,1),group_field="index_code",group_value="000300.SH")==["600000.SH"]
+def test_membership_rejects_overlap_and_invalid_interval():
+ with pytest.raises(ValueError,match="overlapping"):
+  normalize_index_constituents([
+   {"index_code":"000300.SH","member_code":"600000.SH","valid_from":"2020-01-01","valid_to":"2022-01-01"},
+   {"index_code":"000300.SH","member_code":"600000.SH","valid_from":"2021-01-01","valid_to":None}],source="fixture")
+ with pytest.raises(ValueError,match="later"):
+  normalize_industry_members([{"classification_system":"SW","industry_code":"801010","member_code":"600000.SH","valid_from":"2022-01-01","valid_to":"2022-01-01"}],source="fixture")
+def test_industry_membership_preserves_classification_version():
+ rows=normalize_industry_members([{"classification_system":"SW","classification_version":"2021","industry_code":"801010","member_code":"600000.SH","valid_from":"2021-01-01"}],source="fixture")
+ assert rows[0]["classification_version"]=="2021"
+def test_shareholder_plan_is_not_collapsed_into_execution():
+ rows=normalize_shareholder_events([{"event_id":"e1","security_code":"600000.SH","shareholder_name":"A","event_stage":"plan","direction":"decrease","announcement_date":"2026-01-01","plan_start_date":"2026-01-10","plan_end_date":"2026-03-01","shares_qty":"100000"}],source="fixture",collected_at=NOW)
+ assert rows[0]["event_stage"]=="plan" and rows[0]["shares_qty"]==100000
+ assert shareholder_events_as_of(rows,date(2025,12,31))==[]
+ assert len(shareholder_events_as_of(rows,date(2026,1,2)))==1
+def test_shareholder_events_validate_stage_direction_and_announcement():
+ raw={"event_id":"e1","security_code":"600000.SH","shareholder_name":"A","event_stage":"filled","direction":"decrease","announcement_date":"2026-01-01"}
+ with pytest.raises(ValueError,match="event_stage"): normalize_shareholder_events([raw],source="fixture",collected_at=NOW)
+ raw["event_stage"]="plan";raw["announcement_date"]=None
+ with pytest.raises(ValueError,match="announcement_date"): normalize_shareholder_events([raw],source="fixture",collected_at=NOW)

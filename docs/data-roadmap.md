@@ -653,3 +653,13 @@ Not yet complete: source-specific corporate-action adapters, action revision rec
 - Added the `financial_facts` schema and focused tests for event transitions, effective-time gating, revisions and PIT queries.
 
 Still open: provider-specific announcement/report adapters, official evidence reconciliation, source-field dictionaries, sample live checks, and Parquet/Manifest/DuckDB publication. No financial or risk-event source is marked validated based on these normalization tests.
+
+
+## D07 / D08 normalization foundations (2026-12-18)
+
+- Added point-in-time index constituent and industry membership normalizers, half-open validity intervals, overlap detection and as-of membership lookup. Index history is represented separately from current index composition.
+- Added shareholder event normalization preserving plan/progress/completed/cancelled stages, direction, planned dates, announcement date, quantities, prices and holding ratios. Plan quantities are never treated as executed trades.
+- Added index constituent history schema and extended shareholder event schema for PIT availability/revision metadata.
+- Added focused unit tests for membership transitions, overlap rejection, classification versions and shareholder event stages.
+
+Still open: provider adapters, history coverage audits, source evidence, and publication/manifest pipeline integration. A current constituent list or current shareholder snapshot is not historical membership evidence.

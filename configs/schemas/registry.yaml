@@ -244,6 +244,18 @@ datasets:
       source: {type: string, nullable: false}
       source_record_id: {type: string, nullable: true}
       collected_at: {type: timestamp_us_utc, nullable: false}
+  index_constituents_history:
+    layer: NORMALIZED
+    primary_key: [index_code, member_code, valid_from]
+    interval: "[valid_from, valid_to)"
+    fields:
+      index_code: {type: string, nullable: false}
+      member_code: {type: string, nullable: false}
+      valid_from: {type: date, nullable: false}
+      valid_to: {type: date, nullable: true}
+      announcement_date: {type: date, nullable: true}
+      source: {type: string, nullable: false}
+      source_record_id: {type: string, nullable: true}
   industry_members:
     layer: NORMALIZED
     primary_key: [classification_system, member_code, valid_from]
@@ -280,3 +292,5 @@ datasets:
       source: {type: string, nullable: false}
       source_record_id: {type: string, nullable: true}
       collected_at: {type: timestamp_us_utc, nullable: false}
+      available_at: {type: timestamp_us_utc, nullable: true}
+      revision_id: {type: string, nullable: true}
