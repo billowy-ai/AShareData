@@ -186,3 +186,28 @@ def test_industry_master_collector_returns_provider_native_raw_rows():
     )
     rows = list(collector.collect(request))
     assert rows == master_rows()
+
+def test_industry_daily_collector_rejects_duplicate_codes_and_datetime_bounds():
+    from ashare_data.collection.protocol import CollectionRequest
+    collector = tqcenter_industry_daily_collector(
+        lambda *_: [{"d": "2026-12-02", "o": 10, "h": 11, "l": 9,
+                     "c": 10, "v": 100, "a": 1000}],
+        classification_system="tqcenter_industry", classification_version="v1",
+        columns={"trade_date": "d", "open": "o", "high": "h", "low": "l",
+                 "close": "c", "volume": "v", "turnover": "a"},
+        volume_unit="share", turnover_unit="CNY",
+    )
+    duplicate = CollectionRequest(
+        source_id="tqcenter", dataset_name="industry_daily", run_id="industry-duplicate",
+        start_date=START, end_date=END,
+        parameters={"industry_codes": ["BK0475", "BK0475"]},
+    )
+    with pytest.raises(ValueError, match="unique"):
+        list(collector.collect(duplicate))
+    invalid_date = CollectionRequest(
+        source_id="tqcenter", dataset_name="industry_daily", run_id="industry-datetime",
+        start_date=datetime(2026, 12, 1), end_date=END,
+        parameters={"industry_codes": ["BK0475"]},
+    )
+    with pytest.raises(TypeError, match="pure date"):
+        list(collector.collect(invalid_date))
