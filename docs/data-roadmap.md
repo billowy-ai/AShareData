@@ -822,3 +822,12 @@ See [industry data guide](industry-data.md). This is a code foundation milestone
 - 真实历史有效期证据、覆盖率和 PIT L3/L4 验收。
 
 本阶段离线 CI 通过前不得标记 D1.7 完成。自动 CI 仅在本批代码与文档集中完成后更新一次 `.github/ci/batch-ready`。
+
+
+## D1.8 概念板块数据模型与 PIT（开发中）
+
+- 新增独立 `concept_master`、`concept_member_snapshots`、`concept_members` 和 `concept_membership_observations` Schema；概念 taxonomy/version 与行业分类完全隔离。
+- 新增概念主数据和成员快照归一化、沪深北证券代码规范化、来源明确有效区间、快照观测区间归并和 PIT knowledge cutoff 查询。
+- 快照差异只标记 `snapshot_only`，不推断调入/调出业务生效日；PIT 仅返回来源明确的有效区间。
+- AKShare 候选接口为 `stock_board_concept_name_em` 和 `stock_board_concept_cons_em`，当前只按当前列表/当前成分快照处理；TQCenter 使用有界注入式适配器，Windows 原生验证待完成；不声称 BaoStock 提供概念历史。
+- 当前已加入离线单元测试；完整 RAW → Parquet / Manifest / DuckDB 发布入口及真实数据验证仍在开发中。
