@@ -1,8 +1,10 @@
-batch_id: 2026-12-19-d3.4-corporate-action-smoke-compatibility-fix
+batch_id: 2026-12-19-d3.6-independent-validation-gates
 branch: future
 scope:
-  - D3.4 RT-051 BaoStock annual dividend and RT-052 AKShare known-ex-date smoke
-  - enforce max_rows at provider read for BaoStock and response cap for AKShare
-  - preserve legacy injected collector fetcher compatibility when max_rows is unset
-  - unit tests for provider limits, runner scope and RAW-only evidence
-summary: "D3.4 compatibility fix and offline regression retry. Live Smoke remains skipped."
+  - require independent source references for L2 claims
+  - require numerator/denominator and provenance for L3 coverage claims
+  - require versioned business checks for L4 claims
+  - reject over-counted coverage and timezone-naive reference timestamps
+  - keep RT ledger immutable after evidence import
+  - document ST/legacy event-source gap; do not mislabel current snapshots as historical events
+summary: "D3.6 offline evidence-gate regression. No live providers or full-history collection."
