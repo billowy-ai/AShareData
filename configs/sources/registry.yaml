@@ -12,15 +12,15 @@ sources:
     source_type: python_library
     status: configured
     priority: 2
-    domains: [security, calendar, market, corporate_actions, events, financial, industry, shareholders]
-    notes: Configurable supplementary source; endpoint availability and history must be tested.
+    domains: [security, calendar, market, index, corporate_actions, events, financial, industry, shareholders]
+    notes: Configurable supplementary source; index history uses index_zh_hist_em (legacy name index_zh_a_hist); endpoint availability and history must be tested.
   - source_id: baostock
     name: BaoStock
     source_type: python_library
     status: validated
     priority: 3
     domains: [security, lifecycle, calendar, market, index, corporate_actions]
-    notes: One-symbol security-master endpoint and normalized publication validated. Corporate-action dividend adapter and source mapping are implemented; live dividend endpoint remains unverified. Daily-bars live endpoint remains unverified.
+    notes: One-symbol security-master endpoint and normalized publication validated. Corporate-action dividend adapter and source mapping are implemented; live dividend endpoint remains unverified. Daily-bars and index-daily live endpoints remain unverified.
   - source_id: efinance
     name: efinance
     source_type: python_library
