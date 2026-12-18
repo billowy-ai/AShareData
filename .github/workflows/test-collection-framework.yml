@@ -12,8 +12,10 @@ on:
       - "src/ashare_data/collection/daily_bars.py"
       - "src/ashare_data/calendar.py"
       - "src/ashare_data/market_data.py"
+      - "src/ashare_data/market_data_reconciliation.py"
       - "src/ashare_data/dataset_pipeline.py"
       - "scripts/collect_daily_bars.py"
+      - "scripts/reconcile_daily_bars.py"
       - "scripts/collect_trade_calendar.py"
       - "scripts/verify_trade_calendar_live.py"
       - "tests/unit/test_collection_engine.py"
@@ -60,8 +62,9 @@ jobs:
         env:
           PYTHONPATH: src
         run: |
-          python -m py_compile scripts/collect_daily_bars.py scripts/collect_trade_calendar.py scripts/verify_trade_calendar_live.py
+          python -m py_compile scripts/collect_daily_bars.py scripts/reconcile_daily_bars.py scripts/collect_trade_calendar.py scripts/verify_trade_calendar_live.py
           python scripts/collect_daily_bars.py --help
+          python scripts/reconcile_daily_bars.py --help
           python scripts/collect_trade_calendar.py --help
           python scripts/verify_trade_calendar_live.py --help
       - name: Verify bounded live BaoStock and AKShare calendar samples
