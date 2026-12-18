@@ -24,6 +24,7 @@ def test_akshare_cninfo_per_ten_values_are_scaled_to_per_share():
         "股权登记日": "2025-06-09",
         "除权日": "2025-06-10",
         "派息日": "2025-06-10",
+        "股份到账日": "2025-06-11",
         "派息比例": 2.5,
         "送股比例": 1.2,
         "转增比例": 3,
@@ -33,6 +34,8 @@ def test_akshare_cninfo_per_ten_values_are_scaled_to_per_share():
     assert row["transfer_share_ratio"] == Decimal("0.3")
     assert row["action_type"] == "combined"
     assert row["announcement_date"] == date(2025, 6, 1)
+    assert row["implementation_announcement_date"] == date(2025, 6, 1)
+    assert row["share_credit_date"] == date(2025, 6, 11)
     assert row["ex_date"] == date(2025, 6, 10)
     assert row["currency"] == "CNY"
     assert row["source_record_id"].startswith("akshare-cninfo:")
@@ -41,6 +44,8 @@ def test_akshare_cninfo_per_ten_values_are_scaled_to_per_share():
 def test_baostock_per_share_values_are_not_scaled_again():
     row = map_baostock_dividend_row("600000.SH", {
         "dividPlanDate": "2025-06-01",
+        "dividPlanAnnounceDate": "2025-05-01",
+        "dividStockMarketDate": "2025-06-11",
         "dividRegistDate": "2025-06-09",
         "dividOperateDate": "2025-06-10",
         "dividPayDate": "2025-06-10",
@@ -52,6 +57,9 @@ def test_baostock_per_share_values_are_not_scaled_again():
     assert row["bonus_share_ratio"] == Decimal("0.12")
     assert row["transfer_share_ratio"] == Decimal("0.30")
     assert row["action_type"] == "combined"
+    assert row["plan_announcement_date"] == date(2025, 5, 1)
+    assert row["implementation_announcement_date"] == date(2025, 6, 1)
+    assert row["bonus_share_listing_date"] == date(2025, 6, 11)
     assert row["ex_date"] == date(2025, 6, 10)
 
 
