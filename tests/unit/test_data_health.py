@@ -8,7 +8,7 @@ from ashare_data.metadata.manifest import ManifestFile, build_manifest
 
 
 class EmptyCatalog:
-    def health_inventory(self):
+    def health_inventory(self, **kwargs):
         return {"sources": [], "datasets": []}
 
 
@@ -32,7 +32,7 @@ def test_empty_catalog_is_not_assessed():
 
 def test_missing_evidence_stays_unknown_and_not_in_score():
     class Catalog:
-        def health_inventory(self):
+        def health_inventory(self, **kwargs):
             return {"sources": [{"source_id": "tqcenter", "status": "configured"}],
                     "datasets": [{"dataset_name": "events", "layer": "NORMALIZED",
                                   "latest_manifest_id": "x", "latest_version": "1",
