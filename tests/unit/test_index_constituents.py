@@ -9,6 +9,7 @@ from ashare_data.collection.index_constituents import (
     tqcenter_index_constituent_collector,
     baostock_index_constituent_collector,
     fetch_baostock_index_constituents,
+    fetch_akshare_current_index_constituents,
 )
 
 DAY = date(2026, 12, 18)
