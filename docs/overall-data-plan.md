@@ -642,3 +642,11 @@ AShareData 是数据资产和生产层；AShare 通过稳定的 Python API 消�
 - **股票日线**：BaoStock、AKShare、TQCenter 的 RAW/标准化适配器已实现；单位统一为股与 CNY，基础数据明确未复权。BaoStock 有界真实样本返回 8 行并通过质量检查；AKShare 东方财富 Push2 日线接口触发限流后暂停在线重试；TQCenter 继续用注入式 fixture 验证，不在 Linux CI 启动 Windows 客户端。
 - **跨源审计**：除 matched、mismatch、single_source 外，新增 coverage_gap，用于识别本次多源输入中某个证券/交易日缺少来源观测的情况。冲突与缺口均不能静默标记为通过。
 - **下一项数据域**：B1.7 重要指数日线；在股票日线覆盖验收继续完善的同时，开始独立的指数主数据与日线适配器，不把股票接口的验证结果外推到指数接口。
+
+
+### B1.7 指数日线适配器首轮实现（2026-12-18）
+
+- 新增 `src/ashare_data/collection/index_daily.py`：BaoStock、AKShare、TQCenter 注入式指数日线 Collector；标准化结果映射到 `index_daily` Schema。
+- BaoStock 使用单指数 `query_history_k_data_plus` 并明确 `adjustflag=3`；AKShare 使用 `index_zh_a_hist` 的日线、不复权、有界日期参数；TQCenter 通过 callable 和字段/单位映射接入。
+- 新增 fixture 测试覆盖指数代码、OHLC、成交量/成交额单位、BaoStock 登出、来源代码校验和 AKShare 参数。
+- 当前仅完成 adapter/normalizer 首轮实现，尚未接入本地 Parquet/Manifest/Catalog CLI，也未进行真实指数接口验证；B1.7 保持进行中。

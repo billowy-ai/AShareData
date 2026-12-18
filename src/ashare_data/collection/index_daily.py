@@ -1,0 +1,145 @@
+"""Provider adapters and normalization for unadjusted index daily bars."""
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping
+from datetime import date
+from typing import Any
+
+from .daily_bars import _validated_scope
+from .protocol import BaseCollector
+from ..market_data import normalize_stock_daily
+
+
+_INDEX_COLUMNS = {
+    "trade_date": "date", "open": "open", "high": "high", "low": "low",
+    "close": "close", "volume": "volume", "turnover": "amount",
+}
+
+
+def normalize_index_daily(
+    records, *, index_code: str, source: str, collected_at,
+    start_date: date, end_date: date, columns: Mapping[str, str] | None = None,
+    volume_unit: str, turnover_unit: str, adjustment: str = "none",
+    max_rows: int | None = None,
+):
+    """Normalize index bars to index points, shares and CNY.
+
+    Index codes use the canonical six-digit exchange-suffixed form. The common
+    OHLCV validator is reused, then its stock identity field is mapped to the
+    index_daily contract; stock-only source_record_id is not emitted.
+    """
+    canonical = _validated_scope(index_code, start_date, end_date)
+    rows = normalize_stock_daily(
+        records, security=canonical, source=source, collected_at=collected_at,
+        start_date=start_date, end_date=end_date, columns=columns or _INDEX_COLUMNS,
+        volume_unit=volume_unit, turnover_unit=turnover_unit,
+        adjustment=adjustment, max_rows=max_rows,
+    )
+    return [
+        {"index_code": row["security_code"], **{k: v for k, v in row.items() if k not in {"security_code", "source_record_id"}}}
+        for row in rows
+    ]
+
+
+class IndexDailyCollector(BaseCollector):
+    dataset_name = "index_daily"
+
+    def __init__(self, source_id: str, fetch_one: Callable, *, columns: Mapping[str, str],
+                 volume_unit: str, turnover_unit: str):
+        if source_id not in {"baostock", "akshare", "tqcenter"}:
+            raise ValueError("unsupported index-daily source")
+        expected = {"baostock": ("share", "CNY"), "akshare": ("lot", "CNY")}
+        if source_id in expected and (volume_unit, turnover_unit) != expected[source_id]:
+            raise ValueError(f"{source_id} index-daily units must be volume={expected[source_id][0]}, turnover={expected[source_id][1]}")
+        if not callable(fetch_one):
+            raise TypeError("fetch_one must be callable")
+        self.source_id, self.fetch_one = source_id, fetch_one
+        self.columns = dict(columns)
+        self.volume_unit, self.turnover_unit = volume_unit, turnover_unit
+
+    def collect(self, request):
+        if request.source_id != self.source_id or request.dataset_name != self.dataset_name:
+            raise ValueError("request does not match index-daily collector")
+        if not request.security_codes or request.start_date is None or request.end_date is None:
+            raise ValueError("index-daily collection requires index codes and date bounds")
+        rows = []
+        for requested_code in request.security_codes:
+            code = _validated_scope(requested_code, request.start_date, request.end_date)
+            raw = self.fetch_one(code, request.start_date, request.end_date)
+            if not raw:
+                raise ValueError(f"{self.source_id} returned no index bars for {code}")
+            rows.extend(normalize_index_daily(
+                raw, index_code=code, source=self.source_id,
+                collected_at=request.parameters.get("collected_at") or __import__("datetime").datetime.now(__import__("datetime").timezone.utc),
+                start_date=request.start_date, end_date=request.end_date,
+                columns=self.columns, volume_unit=self.volume_unit,
+                turnover_unit=self.turnover_unit, adjustment="none",
+                max_rows=request.parameters.get("max_rows"),
+            ))
+        return rows
+
+
+def fetch_baostock_index_daily_bars(code: str, start_date: date, end_date: date):
+    canonical = _validated_scope(code, start_date, end_date)
+    base, exchange = canonical.rsplit(".", 1)
+    try:
+        import baostock as bs
+    except ImportError as exc:
+        raise RuntimeError("BaoStock is required for live index-daily collection") from exc
+    login = bs.login()
+    if login.error_code != "0":
+        raise RuntimeError(f"BaoStock login failed: {login.error_code} {login.error_msg}")
+    try:
+        result = bs.query_history_k_data_plus(
+            f"{exchange.lower()}.{base}", "date,code,open,high,low,close,volume,amount",
+            start_date=start_date.isoformat(), end_date=end_date.isoformat(),
+            frequency="d", adjustflag="3",
+        )
+        if result.error_code != "0":
+            raise RuntimeError(f"BaoStock index-daily query failed: {result.error_code} {result.error_msg}")
+        rows = []
+        while result.next():
+            rows.append(dict(zip(result.fields, result.get_row_data())))
+        expected = f"{exchange.lower()}.{base}"
+        if any(str(row.get("code", "")).lower() != expected for row in rows):
+            raise ValueError("BaoStock returned a different index")
+        return rows
+    finally:
+        bs.logout()
+
+
+def fetch_akshare_index_daily_bars(code: str, start_date: date, end_date: date):
+    canonical = _validated_scope(code, start_date, end_date)
+    base, _ = canonical.rsplit(".", 1)
+    try:
+        import akshare as ak
+    except ImportError as exc:
+        raise RuntimeError("AKShare is required for live index-daily collection") from exc
+    try:
+        frame = ak.index_zh_a_hist(
+            symbol=base, period="daily", start_date=start_date.strftime("%Y%m%d"),
+            end_date=end_date.strftime("%Y%m%d"), adjust="",
+        )
+    except Exception as exc:
+        raise RuntimeError(f"AKShare index-daily request failed for {canonical}: {type(exc).__name__}: {exc}") from exc
+    if frame is None or getattr(frame, "empty", False):
+        raise ValueError(f"AKShare returned no index bars for {canonical}")
+    return frame.to_dict(orient="records")
+
+
+def baostock_index_collector() -> IndexDailyCollector:
+    return IndexDailyCollector("baostock", fetch_baostock_index_daily_bars,
+        columns=_INDEX_COLUMNS, volume_unit="share", turnover_unit="CNY")
+
+
+def akshare_index_collector() -> IndexDailyCollector:
+    return IndexDailyCollector("akshare", fetch_akshare_index_daily_bars,
+        columns={"trade_date":"日期","open":"开盘","high":"最高","low":"最低",
+                 "close":"收盘","volume":"成交量","turnover":"成交额"},
+        volume_unit="lot", turnover_unit="CNY")
+
+
+def tqcenter_index_collector(fetch_one: Callable, *, columns: Mapping[str, str],
+                             volume_unit: str, turnover_unit: str) -> IndexDailyCollector:
+    return IndexDailyCollector("tqcenter", fetch_one, columns=columns,
+        volume_unit=volume_unit, turnover_unit=turnover_unit)

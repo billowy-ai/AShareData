@@ -10,6 +10,7 @@ on:
       - "src/ashare_data/collection/protocol.py"
       - "src/ashare_data/collection/calendar.py"
       - "src/ashare_data/collection/daily_bars.py"
+      - "src/ashare_data/collection/index_daily.py"
       - "src/ashare_data/calendar.py"
       - "src/ashare_data/market_data.py"
       - "src/ashare_data/market_data_reconciliation.py"
@@ -26,6 +27,7 @@ on:
       - "tests/unit/test_daily_bars.py"
       - "tests/unit/test_daily_bars_smoke.py"
       - "tests/unit/test_daily_bars_coverage.py"
+      - "tests/unit/test_index_daily.py"
       - "tests/unit/test_dataset_pipeline.py"
       - "configs/sources/registry.yaml"
       - "configs/schemas/registry.yaml"
@@ -95,6 +97,7 @@ jobs:
             tests/unit/test_daily_bars.py \
             tests/unit/test_daily_bars_smoke.py \
             tests/unit/test_daily_bars_coverage.py \
+            tests/unit/test_index_daily.py \
             tests/unit/test_dataset_pipeline.py \
             --junitxml=test-results/junit.xml
       - name: Upload test report
