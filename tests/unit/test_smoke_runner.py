@@ -192,3 +192,38 @@ def test_constituent_smoke_is_restricted_to_small_csi50_universe(tmp_path):
             max_rows=10, output_dir=tmp_path, provider_version="test",
             branch="future", commit_sha="a" * 40,
         )
+
+
+
+def test_baostock_dividend_smoke_is_one_security_one_year(tmp_path):
+    raw = [{"security_code": "600000.SH", "dividCashPsBeforeTax": "0.5",
+            "dividStocksPs": "0", "dividReserveToStockPs": "0"}]
+    report = run_bounded_real_data_smoke(
+        test_id="RT-051", start_date=date(2025, 1, 1), end_date=date(2025, 12, 31),
+        security_code="600000.SH", year=2025, year_type="operate",
+        output_dir=tmp_path,
+        fetch_dividend=lambda code, year, year_type, limit: raw,
+        provider_version="test", branch="future", commit_sha="a" * 40,
+    )
+    assert report["provider"] == "baostock"
+    assert report["raw_row_count"] == 1
+    assert report["scope"]["year"] == 2025
+    assert report["scope"]["provider_granularity"] == "one_security_one_year"
+    assert report["quality"]["normalization_status"] == "not_attempted"
+
+
+def test_akshare_dividend_smoke_is_one_security_one_ex_date(tmp_path):
+    ex_date = date(2026, 12, 18)
+    raw = [{"security_code": "600000.SH", "requested_ex_date": ex_date.isoformat(),
+            "indicator": "分红", "source_payload": {"派息比例": "5"}}]
+    report = run_bounded_real_data_smoke(
+        test_id="RT-052", start_date=ex_date, end_date=ex_date,
+        security_code="600000.SH", ex_date=ex_date, indicator="分红",
+        output_dir=tmp_path,
+        fetch_dividend=lambda code, day, indicator, limit: raw,
+        provider_version="test", branch="future", commit_sha="a" * 40,
+    )
+    assert report["provider"] == "akshare"
+    assert report["raw_row_count"] == 1
+    assert report["scope"]["ex_date"] == ex_date.isoformat()
+    assert report["quality"]["normalization_status"] == "not_attempted"
