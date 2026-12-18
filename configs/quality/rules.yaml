@@ -1,4 +1,4 @@
-quality_rules_version: "1.3.0"
+quality_rules_version: "1.4.0"
 datasets:
   stock_daily:
     allow_empty: false
