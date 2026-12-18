@@ -692,3 +692,11 @@ AShareData 是数据资产和生产层；AShare 通过稳定的 Python API 消�
 - `index_master` 发布也支持同一 `run_id` 幂等复用，并校验注册表版本、质量状态和已发布文件哈希。
 
 - 注册表版本与文件 SHA-256 同时写入指数主表和指数日线 Manifest 参数；即使配置内容变化但忘记递增版本，也会触发幂等请求冲突保护。
+
+
+### B1.7 AKShare 指数接口文档复核修正（2026-12-18）
+
+- 对照 AKShare 官方文档与更新日志确认：自 1.20.44 起，`index_zh_a_hist` 已改名为 `index_zh_hist_em`；新接口参数为 symbol/period/start_date/end_date，不传 `adjust`。
+- 新接口成交量单位为手，成交额单位为元；适配器按 `lot` 与 `CNY` 规范化，并保留旧接口名回退兼容。
+- BaoStock 官方 API 文档确认 `query_history_k_data_plus` 支持指数代码的日线请求，指数不支持分钟线；成交量单位股、成交额单位人民币元，`adjustflag=3` 为不复权。
+- 已修正 AKShare 适配器及 fixture 测试，避免把旧接口名称和不存在的参数带入最新版本调用。

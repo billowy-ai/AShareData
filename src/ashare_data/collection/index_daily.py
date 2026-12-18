@@ -160,10 +160,16 @@ def fetch_akshare_index_daily_bars(code: str, start_date: date, end_date: date):
         import akshare as ak
     except ImportError as exc:
         raise RuntimeError("AKShare is required for live index-daily collection") from exc
+    fetcher = getattr(ak, "index_zh_hist_em", None)
+    if not callable(fetcher):
+        # Compatibility with AKShare versions before the 1.20.44 rename.
+        fetcher = getattr(ak, "index_zh_a_hist", None)
+    if not callable(fetcher):
+        raise RuntimeError("AKShare index history API is unavailable (expected index_zh_hist_em)")
     try:
-        frame = ak.index_zh_a_hist(
+        frame = fetcher(
             symbol=base, period="daily", start_date=start_date.strftime("%Y%m%d"),
-            end_date=end_date.strftime("%Y%m%d"), adjust="",
+            end_date=end_date.strftime("%Y%m%d"),
         )
     except Exception as exc:
         raise RuntimeError(

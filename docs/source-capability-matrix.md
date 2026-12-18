@@ -46,7 +46,7 @@
 |---|---|---|---|
 | 沪深京证券列表/快照 | `stock_zh_a_spot_em`、`stock_info_a_code_name`、`stock_info_bj_name_code`、`stock_info_sh_name_code`、`stock_info_sz_name_code` | 当前证券列表、基础代码/名称、实时快照 | 当前列表不能替代历史生命周期主表；需分别验证沪深北和退市证券 |
 | 历史股票日线 | `stock_zh_a_hist_em` | 单证券、日/周/月历史行情；支持不复权/前复权/后复权参数 | 当前 AKShare 接口命名已变化；旧 `stock_zh_a_hist` 在 1.20.46 起更名为 `stock_zh_a_hist_em`，不要照搬旧教程 |
-| 指数日线 | `index_zh_a_hist` 等当前指数接口 | 指数历史行情 | 需按具体指数确认代码、历史起始日期和成交量/成交额单位 |
+| 指数日线 | `index_zh_hist_em`（1.20.44 起由 `index_zh_a_hist` 改名） | 东方财富指数历史日/周/月行情；指定指数和日期范围 | 不传复权参数；成交量单位为手，成交额单位为元；需按具体指数确认代码和历史起始日期 |
 | 公司行为 | `stock_dividend_cninfo`、`stock_fhps_em` 等 | 分红送转方案和公告相关字段 | 不同接口覆盖阶段不同；需拆分预案、股东大会、实施、除权和派息状态 |
 | 财务报表 | `stock_financial_report_sina` 及当前利润表/资产负债表/现金流量表接口 | 三大报表及财务摘要 | 必须核公告日期、报告期、合并口径、更正版本和 PIT 可用时间 |
 | ST/退市 | `stock_info_sh_delist`、`stock_info_sz_delist` 等 | 交易所退市资料；可辅助建立退市事件 | 退市列表不是完整 ST 历史事件；北交所历史覆盖需单独确认 |
@@ -55,9 +55,9 @@
 
 ### 3.2 版本与接口名管理
 
-- AKShare 官方仓库说明，1.20.41–1.20.54 对大量接口统一命名，约 320 个接口发生重命名；例如 `stock_zh_a_hist` 更名为 `stock_zh_a_hist_em`。
+- AKShare 官方仓库说明，1.20.41–1.20.54 对大量接口统一命名；例如 `stock_zh_a_hist` 更名为 `stock_zh_a_hist_em`，`index_zh_a_hist` 更名为 `index_zh_hist_em`（1.20.44）。
 - 适配器实现前必须检查当前安装版本的接口名；可用 `ak.search(...)` 和 `ak.renamed_info(old_name)` 辅助发现变更。
-- 不允许仅凭旧教程复制接口名；将 AKShare 版本、接口名、参数和字段快照写入采集 Manifest。
+- 不允许仅凭旧教程复制接口名；将 AKShare 版本、接口名、参数和字段快照写入采集 Manifest。`index_zh_hist_em` 不含 `adjust` 参数，指数历史点位直接按原始返回使用；其成交量为手，成交额为元。
 - AKShare 数据源可能依赖上游网站页面/API变化；接口存在不代表请求稳定或历史覆盖连续。
 
 ## 4. BaoStock（参考来源）
@@ -79,7 +79,7 @@ BaoStock 的已有数据可用于交叉核验，但不能把返回行数当成�
 | D01 证券主数据与生命周期 | TQCenter `get_stock_list` + AKShare 证券列表 | BaoStock、交易所退市资料 | 沪深北各抽样；含已退市证券；对齐上市/最后交易/终止上市/摘牌日期语义 |
 | D02 交易日历 | TQCenter `get_trading_dates` | AKShare、交易所官方日历 | 检查 SH/SZ/BJ 是否均可取；节假日和临时调整逐项核对 |
 | D03 股票日线 | TQCenter `get_market_data` | AKShare `stock_zh_a_hist_em` | 10 只股票、限定日期；核价、成交量单位、成交额万元换元、停牌日处理 |
-| D03 指数日线 | TQCenter `get_market_data` | AKShare 指数接口 | 沪深300、中证500、中证1000、上证指数、深证成指、创业板指、北证50 抽样 |
+| D03 指数日线 | TQCenter `get_market_data` | AKShare `index_zh_hist_em`、BaoStock `query_history_k_data_plus` | 沪深300、中证500、中证1000、上证指数、深证成指、创业板指、北证50 抽样 |
 | D04 公司行为 | TQCenter `get_divid_factors` + 公告证据 | AKShare、巨潮资讯、交易所 | 现金分红、送转、配股各抽样；核公告日/股权登记日/除权日 |
 | D05 ST/退市事件 | TQCenter 历史能力待验证 | AKShare、交易所公告、巨潮资讯 | ST/*ST 实施、撤销、变更、退市风险、终止上市分别抽样；不能用当前 ST 标记替代历史事件 |
 | D06 财务 | TQCenter 专业财务 + AKShare 报表接口 | 巨潮资讯公告 | 三表报告期、公告时间、更正版本和 PIT 字段对齐 |
@@ -104,6 +104,8 @@ BaoStock 的已有数据可用于交叉核验，但不能把返回行数当成�
 - TQCenter 板块成分 `get_stock_list_in_sector`：https://help.tdx.com.cn/quant/docs/markdown/mindoc-1ctuhttn72svo/mindoc-1h10r92mchgug.html
 - TQCenter 专业财务 `get_financial_data`：https://help.tdx.com.cn/quant/docs/markdown/TdxQuant.md/mindoc-1h10m001ic888.html
 - TQCenter 更新说明：https://help.tdx.com.cn/quant/docs/markdown/mindoc-1cfsjkbf8f3is/TdxQuantVersion.html
+- AKShare 指数历史行情 `index_zh_hist_em` 文档：https://github.com/akfamily/akshare/blob/main/docs/data/index/index.md
+- AKShare 官方更新日志（1.20.44 接口更名）：https://github.com/akfamily/akshare/blob/main/docs/changelog.md
 - AKShare 官方仓库及接口重命名说明：https://github.com/akfamily/akshare
 - AKShare 接口检索/旧名称迁移说明：https://github.com/akfamily/akshare/blob/main/docs/search.md
 - BaoStock Python API 文档：https://github.com/baostock/baostock/blob/master/docs/pythonAPI.md

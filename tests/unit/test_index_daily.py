@@ -77,10 +77,23 @@ def test_akshare_index_fetch_uses_bounded_unadjusted_hist_interface(monkeypatch)
             calls["orient"]=orient
             return [{"日期":"2026-12-14","开盘":3900,"最高":3920,"最低":3890,"收盘":3910,"成交量":12,"成交额":12345}]
     def hist(**kwargs): calls["kwargs"]=kwargs; return Frame()
-    monkeypatch.setitem(sys.modules,"akshare",SimpleNamespace(index_zh_a_hist=hist))
+    monkeypatch.setitem(sys.modules,"akshare",SimpleNamespace(index_zh_hist_em=hist))
     rows=fetch_akshare_index_daily_bars("000001.SH",date(2026,12,10),date(2026,12,18))
-    assert calls["kwargs"] == {"symbol":"000001","period":"daily","start_date":"20261210","end_date":"20261218","adjust":""}
+    assert calls["kwargs"] == {"symbol":"000001","period":"daily","start_date":"20261210","end_date":"20261218"}
     assert calls["orient"] == "records" and rows[0]["收盘"] == 3910
+
+
+def test_akshare_index_fetch_supports_pre_rename_api(monkeypatch):
+    calls={}
+    class Frame:
+        empty=False
+        def to_dict(self,orient):
+            return [{"日期":"2026-12-14","开盘":3900,"最高":3920,"最低":3890,"收盘":3910,"成交量":12,"成交额":12345}]
+    def old_hist(**kwargs): calls["kwargs"]=kwargs; return Frame()
+    monkeypatch.setitem(sys.modules,"akshare",SimpleNamespace(index_zh_a_hist=old_hist))
+    rows=fetch_akshare_index_daily_bars("000001.SH",date(2026,12,10),date(2026,12,18))
+    assert calls["kwargs"] == {"symbol":"000001","period":"daily","start_date":"20261210","end_date":"20261218"}
+    assert rows[0]["收盘"] == 3910
 
 
 def test_index_daily_provider_unit_contracts_are_explicit():
