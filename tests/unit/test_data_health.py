@@ -384,3 +384,20 @@ def test_health_coverage_evidence_exposes_denominator_provenance(tmp_path):
     target = report["datasets"][0]["dimensions"]["completeness"]["evidence"][0]["coverage_targets"][0]
     assert target["denominator_evidence"]["reference"] == "official-calendar"
     assert target["coverage_ratio"] == round(239 / 240, 4)
+
+
+
+def test_d2_health_report_is_reproducible_and_never_promotes_rt_status():
+    from ashare_data.real_data_validation import parse_real_data_validation_ledger
+
+    now = datetime(2026, 12, 19, tzinfo=timezone.utc)
+    ledger = parse_real_data_validation_ledger(
+        "| RT-018 | AKShare bars | 600000.SH | L1-L2 | 部分通过：L1 only |"
+    )
+    first = analyze_data_health(EmptyCatalog(), as_of=now, validation_ledger=ledger)
+    second = analyze_data_health(EmptyCatalog(), as_of=now, validation_ledger=ledger)
+    assert first == second
+    assert first["report_schema_version"] == "1.2.0"
+    assert first["real_data_validation"]["status_counts"]["partial"] == 1
+    assert first["real_data_validation"]["passed_count"] == 0
+    assert first["status"] == "not_assessed"
