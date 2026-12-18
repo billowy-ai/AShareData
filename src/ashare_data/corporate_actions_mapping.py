@@ -681,9 +681,7 @@ def publish_reconciled_corporate_action_batch(
                 field: str(incoming.get(field))
                 for field in (
                     "security_code", "ex_date", *_ECONOMIC_FIELDS,
-                    *_COMPARISON_DATE_FIELDS, "plan_announcement_date",
-                    "implementation_announcement_date", "share_credit_date",
-                    "bonus_share_listing_date", "currency",
+                    *_COMPARISON_DATE_FIELDS,
                 )
             })
         if prior is None or prior.get("revision_id") != incoming.get("revision_id"):
