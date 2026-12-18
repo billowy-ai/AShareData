@@ -147,10 +147,11 @@ class BaoStockDividendYearCollector(BaseCollector):
             raise ValueError("BaoStock dividend collector requires at least one security")
         rows = []
         for code in request.security_codes:
+            kwargs = {"year_type": request.parameters.get("year_type", "operate")}
+            if request.parameters.get("max_rows") is not None:
+                kwargs["max_rows"] = request.parameters["max_rows"]
             rows.extend({"security_code": code, **row} for row in fetch_baostock_dividend_year(
-                code, request.parameters.get("year"),
-                year_type=request.parameters.get("year_type", "operate"),
-                max_rows=request.parameters.get("max_rows")))
+                code, request.parameters.get("year"), **kwargs))
         return rows
 
 
@@ -182,9 +183,10 @@ class AKShareDividendDetailCollector(BaseCollector):
             raise ValueError("AKShare detail collection requires a known ex_date per request")
         rows = []
         for code in request.security_codes:
-            rows.extend(fetch_akshare_dividend_detail(code, ex_date,
-                indicator=request.parameters.get("indicator", "分红"),
-                max_rows=request.parameters.get("max_rows")))
+            kwargs = {"indicator": request.parameters.get("indicator", "分红")}
+            if request.parameters.get("max_rows") is not None:
+                kwargs["max_rows"] = request.parameters["max_rows"]
+            rows.extend(fetch_akshare_dividend_detail(code, ex_date, **kwargs))
         return rows
 
 
