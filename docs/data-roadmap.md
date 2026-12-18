@@ -739,3 +739,14 @@ Added integration tests that publish a small trade-calendar sample into temporar
 - TQCenter 使用注入式 `get_divid_factors(stock_code, start_time, end_time)`，限定单证券和最多 10 个自然日；CI 不启动 Windows 客户端。
 - 新增三源 mock 契约测试，覆盖精确请求参数、代码范围、日期边界、重复事件、AKShare 不允许无界查询、BaoStock logout。
 - 该阶段只完成 RAW 适配和 mock 测试，不代表 NORMALIZED corporate_actions、复权因子对账或真实接口验证已完成。
+
+## B1.5 未复权日线正式采集入口（2026-12-18）
+
+- 新增 `RawDailyBarsCollector`：BaoStock、AKShare 和注入式 TQCenter 适配器保留供应商原始字段，只增加统一证券代码与交易日期范围标识。
+- 新增本地正式入口 `scripts/collect_daily_bars.py`：通过 CollectionEngine 先发布 RAW JSONL/Manifest，再进行单位转换和未复权行情标准化，发布 NORMALIZED Parquet/Manifest。
+- NORMALIZED Manifest 的 parent_manifest_ids 指向本次 RAW Manifest；两层 Manifest 均登记到 DuckDB Catalog。
+- 支持多证券和任意本地日期区间；正式采集没有 CI 的单证券/10 日限制。操作者可按数据源限制分批提交，`--max-rows` 是可选的输出安全阈值。
+- TQCenter 使用 `module.path:attribute` 注入本地 fetch callable，并显式传入字段映射、成交量单位和成交额单位；CI 仅用 fixture，不启动 Windows 客户端。
+- 专项 CI [Run 50288997485](https://github.com/billowy-ai/AShareData/actions/runs/50288997485) 通过：**38 passed in 1.98s**；本地 CLI 的语法编译和 `--help` 检查通过。
+- 该里程碑验证了本地采集与 RAW → NORMALIZED 发布代码路径，不等于已完成全市场/全历史数据采集，也不等于 BaoStock、AKShare 日线真实接口逐行核验。真实样本验证仍需单独有界执行。
+
