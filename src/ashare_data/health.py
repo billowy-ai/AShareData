@@ -133,16 +133,11 @@ def analyze_data_health(
             dims["accuracy"] = {"status": accuracy_status,
                                 "score": round(sum(comparison_scores) / len(comparison_scores), 2),
                                 "evidence": comparison_evidence}
-        elif quality in {"passed", "failed"}:
-            dims["accuracy"] = {
-                "status": "pass" if quality == "passed" else "fail",
-                "score": 100.0 if quality == "passed" else 0.0,
-                "evidence": [{"manifest_quality_status": quality,
-                              "note": "quality report only; no independent cross-source comparison"}],
-            }
         else:
-            dims["accuracy"]["evidence"].append({"manifest_quality_status": quality or "missing",
-                                                 "reason": "no independent comparison evidence"})
+            dims["accuracy"]["evidence"].append({
+                "manifest_quality_status": quality or "missing",
+                "reason": "single-source quality validation is not independent accuracy evidence",
+            })
 
         max_date = item.get("max_date")
         if max_date is not None:
