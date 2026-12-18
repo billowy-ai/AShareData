@@ -1,7 +1,8 @@
-batch_id: 2026-12-19-ci-policy
+batch_id: 2026-12-19-d07.3-index-constituent-reconciliation
 branch: future
 scope:
-  - consolidate existing module checks into one batch workflow
-  - remove per-module automatic triggers
-  - run complete local test suite once per batch
-summary: "Introduce batch-gated automatic CI; live provider checks remain opt-in and bounded."
+  - complete D07.3 cross-source constituent snapshot reconciliation
+  - add per-source/index/date coverage and constituent count/change analysis
+  - validate snapshot schema, quality rules, and normalized Parquet publication
+  - validate reconciliation CLI and semantic safeguards
+summary: "Run one consolidated CI batch after D07.3 implementation; no full-history or full-market data collection."
