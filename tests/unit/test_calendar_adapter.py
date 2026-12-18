@@ -95,7 +95,7 @@ def test_tqcenter_adapter_is_injected_and_preserves_trading_date_only():
         return ["20261214", "20261215", "20261216"]
     collector = tqcenter_calendar_collector(get_trading_dates, market="SH")
     rows = collector.collect(request("tqcenter", date(2026,1,1), date(2026,12,31)))
-    assert calls == {"market": "SH", "start_time": "20261214", "end_time": "20261218", "count": -1}
+    assert calls == {"market": "SH", "start_time": "20260101", "end_time": "20261231", "count": -1}
     assert rows == [
         {"calendar_date": "2026-12-14", "is_trading_day": "1"},
         {"calendar_date": "2026-12-15", "is_trading_day": "1"},

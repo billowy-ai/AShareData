@@ -32,12 +32,15 @@ def test_daily_bars_collector_normalizes_one_symbol_and_units():
 
 
 def test_daily_bars_collector_accepts_multi_symbol_and_long_ranges():
-    collector = DailyBarsCollector("baostock", lambda *_: [],
-        columns={"trade_date":"date"}, volume_unit="share", turnover_unit="CNY")
     calls = []
-    collector = DailyBarsCollector("baostock", lambda code, *_: calls.append(code) or [],
-        columns={"trade_date":"date"}, volume_unit="share", turnover_unit="CNY")
-    assert collector.collect(request("baostock", ("600000.SH", "000001.SZ"), date(2026,1,1), date(2026,12,31))) == []
+    def fetch(code, *_):
+        calls.append(code)
+        return [{"date":"2026-06-01","open":10,"high":11,"low":9,"close":10.5,"volume":100,"amount":1000}]
+    collector = DailyBarsCollector("baostock", fetch,
+        columns={"trade_date":"date","open":"open","high":"high","low":"low","close":"close","volume":"volume","turnover":"amount"},
+        volume_unit="share", turnover_unit="CNY")
+    rows = collector.collect(request("baostock", ("600000.SH", "000001.SZ"), date(2026,1,1), date(2026,12,31)))
+    assert len(rows) == 2
     assert calls == ["600000.SH", "000001.SZ"]
     with pytest.raises(TypeError, match="datetime.date"):
         _validated_scope("600000.SH", datetime(2026, 12, 1), date(2026, 12, 2))
