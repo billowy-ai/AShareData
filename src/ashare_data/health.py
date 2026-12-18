@@ -261,7 +261,7 @@ def analyze_data_health(
     assessed_dimension_count = sum(item["assessed_dimensions"] for item in dataset_reports)
     possible_dimension_count = total * len(DIMENSIONS)
     return {
-        "report_schema_version": "1.0.0",
+        "report_schema_version": "1.1.0",
         "generated_at": now.isoformat(),
         "assessment_scope": "metadata_catalog_only",
         "status": "not_assessed" if not total or not assessed_datasets else
