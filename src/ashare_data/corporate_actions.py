@@ -74,14 +74,28 @@ def normalize_corporate_actions(records: Iterable[Mapping[str, Any]], *, source:
     ))
 
 def calculate_adjustment_factors(actions: Iterable[Mapping[str, Any]], *,
-    previous_closes: Mapping[tuple[str, date], Any], calculation_version: str = "1.0.0") -> list[dict[str, Any]]:
+    previous_closes: Mapping[tuple[str, date], Any], calculation_version: str = "1.0.0",
+    source: str | None = None) -> list[dict[str, Any]]:
+    """Calculate factors from one provider's actions; never double-count providers.
+
+    If multiple providers are present for the same security/ex-date, callers must
+    select a source explicitly until cross-source event reconciliation is applied.
+    """
     grouped = defaultdict(list)
     for action in actions:
+        if source is not None and action.get("source") != source:
+            continue
         if action.get("ex_date") is None:
             raise ValueError("cannot calculate adjustment factor for action without ex_date")
         grouped[(action["security_code"], action["ex_date"])].append(action)
     results = []
     for (code, ex_date), group in sorted(grouped.items()):
+        sources = {item.get("source") for item in group if item.get("source") is not None}
+        if len(sources) > 1:
+            raise ValueError(
+                f"multiple corporate-action sources for {code} on {ex_date}; "
+                "select one source or reconcile events before factor calculation"
+            )
         previous = _decimal(previous_closes.get((code, ex_date)), "previous_close")
         if previous is None or previous <= 0: raise ValueError(f"positive previous close missing for {code} on {ex_date}")
         cash = sum((_decimal(a.get("cash_dividend_per_share"),"cash_dividend_per_share",default=Decimal("0")) for a in group), Decimal("0"))
