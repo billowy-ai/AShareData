@@ -129,3 +129,16 @@ CollectionEngine 的每次执行记录继续写入 DuckDB `collection_attempts`�
 每个 observation 必须包含 observed_count、带时区 measured_at，以及 reference 和 method。没有分母证据、scope 不匹配或观察没有对应 target 时拒绝导入。Catalog 保留分母证据，Data Health 报告同时展示分母和观测证据。
 
 当前模板不代表已取得任何数据域的真实分母；没有导入实测分母的覆盖率仍为 unknown。历史股票覆盖必须使用证券×交易日可交易配对分母，并明确上市前、退市后和经核实停牌排除项；行业/概念快照不能冒充业务有效区间。
+
+
+## D2.4 有界真实 Smoke 证据包导入
+
+真实测试完成后，可用 `scripts/import_real_data_validation_evidence.py --input <evidence.json>` 将证据引用关联到 RT 编号。导入记录必须包含：
+- 已存在的 RT ID、带时区测试时间、provider/API、分支和 Git commit SHA；
+- 明确的受限 scope（证券/指数/日期范围等）和正整数 max_rows / max_requests / max_items；
+- L1-L4 各层级的结果；
+- 报告路径，以及 RAW 路径、Manifest ID 或 run_id 至少一项。
+
+导入器拒绝未知 RT ID、无界样本、无效 Git SHA、缺少报告/原始证据引用和疑似凭证字段。相同 RT/provider/API/commit/time 的相同证据重复导入幂等；相同身份但内容不同会报冲突。
+
+证据记录只追加到 Catalog，并在 Data Health 的 `real_data_validation.evidence_records` 展示；**不会修改 Markdown 台账状态**。只有人工核验报告、原始数据和独立参考依据后，才可更新 RT 状态和 L1-L4 结论。不要将凭证、完整原始行情或带签名参数的临时 URL 放入证据包。
