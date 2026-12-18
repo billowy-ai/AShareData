@@ -8,6 +8,7 @@ on:
       - ".github/workflows/test-corporate-actions.yml"
       - "src/ashare_data/corporate_actions.py"
       - "src/ashare_data/corporate_actions_mapping.py"
+      - "scripts/smoke_corporate_actions.py"
       - "src/ashare_data/schema/**"
       - "src/ashare_data/quality/**"
       - "src/ashare_data/dataset_pipeline.py"
