@@ -2,7 +2,10 @@ from datetime import datetime, timezone
 
 import pytest
 
-from ashare_data.health import (analyze_data_health, audit_pit_records, compare_membership_snapshots,\n                                record_membership_snapshot_comparison, write_health_report)
+from ashare_data.health import (
+    analyze_data_health, audit_pit_records, compare_membership_snapshots,
+    record_membership_snapshot_comparison, write_health_report,
+)
 from ashare_data.metadata.catalog import MetadataCatalog
 from ashare_data.metadata.manifest import ManifestFile, build_manifest
 
