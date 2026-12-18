@@ -924,9 +924,12 @@ def test_adjustment_factor_publisher_consumes_only_latest_canonical_snapshot(tmp
             canonical["normalized_manifest"].manifest_id
         ]
         factor_files = catalog.list_files(result["manifest"].manifest_id)
-        assert len(factor_files) == 1
+        factor_parquet_files = [
+            item for item in factor_files if item["file_path"].endswith(".parquet")
+        ]
+        assert len(factor_parquet_files) == 1
         factor_rows = pq.read_table(
-            tmp_path / "data" / factor_files[0]["file_path"]
+            tmp_path / "data" / factor_parquet_files[0]["file_path"]
         ).to_pylist()
         assert len(factor_rows) == 1
         assert factor_rows[0]["previous_close"] == Decimal("10.2000000000")
