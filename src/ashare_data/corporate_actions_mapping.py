@@ -212,3 +212,109 @@ def normalize_corporate_action_source_rows(
         mapped, source=source, collected_at=collected_at,
         start_date=start_date, end_date=end_date,
     )
+
+
+
+def publish_corporate_action_batch(
+    source: str,
+    records: list[Mapping[str, Any]],
+    *,
+    collected_at: datetime,
+    start_date: date,
+    end_date: date,
+    run_id: str,
+    data_root: str,
+    manifest_root: str,
+    catalog: Any,
+    schema_registry_path: str,
+    quality_rules_path: str,
+    code_version: str,
+    dataset_version: str = "1.0.0",
+    max_rows: int | None = None,
+) -> dict[str, Any]:
+    """Publish provider rows to RAW first, then NORMALIZED when semantics are verified.
+
+    The caller owns source-registry registration and collection scheduling. A
+    TQCenter batch is intentionally published as RAW only until its factor
+    semantics are verified on the Windows client.
+    """
+    from pathlib import Path
+
+    from .dataset_pipeline import build_dataset_table, publish_dataset
+    from .quality.validator import QualityValidator
+
+    if not run_id or any(ch in run_id for ch in ("/", "\\", "..")):
+        raise ValueError("run_id must be a safe non-empty identifier")
+    if not records:
+        raise ValueError("cannot publish an empty corporate-action batch")
+
+    registry = Path(schema_registry_path)
+    validator = QualityValidator(registry, quality_rules_path)
+    raw_run_id = f"{run_id}-raw"
+    raw_rows = prepare_corporate_actions_raw_rows(
+        source, records, collected_at=collected_at
+    )
+    raw_table, raw_report = build_dataset_table(
+        raw_rows, dataset_name="corporate_actions_raw",
+        registry_path=registry, validator=validator, run_id=raw_run_id,
+        max_rows=max_rows,
+    )
+    root = Path(data_root)
+    raw_manifest, raw_manifest_path = publish_dataset(
+        raw_table, dataset_name="corporate_actions_raw",
+        path=root / "raw" / "corporate_actions_raw" / f"{run_id}.parquet",
+        data_root=root, manifest_root=manifest_root, catalog=catalog,
+        source_id=source, run_id=raw_run_id, dataset_version=dataset_version,
+        schema_registry_path=registry, code_version=code_version,
+        quality_report=raw_report,
+        parameters={"source_mapping_status": "raw_preserved"},
+    )
+
+    if source == "tqcenter":
+        return {
+            "status": "raw_only_unverified_source_semantics",
+            "raw_manifest": raw_manifest,
+            "raw_manifest_path": raw_manifest_path,
+            "normalized_manifest": None,
+            "normalized_manifest_path": None,
+        }
+
+    normalized_rows = normalize_corporate_action_source_rows(
+        source, records, collected_at=collected_at,
+        start_date=start_date, end_date=end_date,
+    )
+    if not normalized_rows:
+        return {
+            "status": "raw_published_no_normalized_rows",
+            "raw_manifest": raw_manifest,
+            "raw_manifest_path": raw_manifest_path,
+            "normalized_manifest": None,
+            "normalized_manifest_path": None,
+        }
+
+    normalized_run_id = f"{run_id}-normalized"
+    normalized_table, normalized_report = build_dataset_table(
+        normalized_rows, dataset_name="corporate_actions",
+        registry_path=registry, validator=validator, run_id=normalized_run_id,
+        max_rows=max_rows,
+    )
+    dates = [row["ex_date"] for row in normalized_rows if row.get("ex_date") is not None]
+    normalized_manifest, normalized_manifest_path = publish_dataset(
+        normalized_table, dataset_name="corporate_actions",
+        path=root / "normalized" / "corporate_actions" / f"{run_id}.parquet",
+        data_root=root, manifest_root=manifest_root, catalog=catalog,
+        source_id=source, run_id=normalized_run_id, dataset_version=dataset_version,
+        schema_registry_path=registry, code_version=code_version,
+        quality_report=normalized_report,
+        parent_manifest_ids=(raw_manifest.manifest_id,),
+        min_date=min(dates) if dates else None,
+        max_date=max(dates) if dates else None,
+        parameters={"source_mapping_status": "verified_mapping"},
+    )
+    return {
+        "status": "raw_and_normalized_published",
+        "raw_manifest": raw_manifest,
+        "raw_manifest_path": raw_manifest_path,
+        "normalized_manifest": normalized_manifest,
+        "normalized_manifest_path": normalized_manifest_path,
+    }
