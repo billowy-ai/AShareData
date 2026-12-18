@@ -374,11 +374,16 @@ def compare_membership_snapshots(
             "left_only_sample": sorted(left[scope] - right[scope])[:10],
             "right_only_sample": sorted(right[scope] - left[scope])[:10],
         })
+    unmatched = set(left) ^ set(right)
+    for scope in unmatched:
+        members = left.get(scope, right.get(scope, set()))
+        total_union += len(members)
+        total_diff += len(members)
     return {
         "left_source": left_source, "right_source": right_source,
         "category_field": category_field, "compared_scope_count": len(common),
         "left_scope_count": len(left), "right_scope_count": len(right),
-        "unmatched_scope_count": len(set(left) ^ set(right)),
+        "unmatched_scope_count": len(unmatched),
         "union_member_count": total_union, "symmetric_difference_count": total_diff,
         "mismatch_rate": round(total_diff / total_union, 6) if total_union else None,
         "status": "unknown" if not common else "measured",
