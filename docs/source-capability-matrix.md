@@ -262,3 +262,6 @@ CNINFO's announcement search exposes distinct categories for `风险提示`, `�
 - FN 字段值保留原样。官方文档说明空值以 0 返回；字段单位因指标而异，当前不统一换算。
 - get_financial_data_by_date 不带公告日期/报告期字段，暂不用于 PIT；available_at 需等公告时刻语义明确后再填。
 - 新增人工 smoke 限制单证券、367 天、100 行；GitHub CI 不请求真实 TQCenter。
+
+
+TQCenter T3 专业财务 RAW 适配离线回归：Batch CI Run #49，456 passed、0 failed、3 warnings。该证据不包含 Windows TQCenter 专业财务包下载或真实数据核验。
