@@ -1,10 +1,7 @@
-batch_id: 2026-12-19-tqcenter-security-master-pipeline-and-t2-hardening-batch2
+batch_id: 2026-12-19-tqcenter-security-master-pipeline-and-t2-hardening-batch2-retry
 branch: future
 scope:
-  - add local TQCenter security-master batch collection CLI for explicit code lists/files
-  - publish each security batch through RAW JSONL/Manifest and NORMALIZED Parquet/Manifest with RAW parent lineage
-  - make repeated snapshot runs idempotently reuse completed RAW and NORMALIZED outputs
-  - preserve selected-date share-capital request identity and reject unrequested returned dates
-  - retain TQCenter share-capital RAW values without assuming Zgb/Ltgb units
-  - add fixture E2E coverage for 11 securities across two batches, manifest lineage and rerun idempotency
-summary: "Complete TQCenter security master local batch publication path and harden T2 share-capital selected-date adapter; offline regression only."
+  - rerun consolidated validation after correcting the fake collector identity in the security-master CLI E2E fixture
+  - retain explicit-code chunking, RAW/NORMALIZED Manifest lineage and snapshot rerun idempotency coverage
+  - retain TQCenter share-capital selected-date validation and previous T1/T2 adapters
+summary: "Retry the single consolidated offline regression after fixing the CLI fixture contract; no live provider calls."
