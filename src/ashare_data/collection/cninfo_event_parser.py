@@ -29,15 +29,17 @@ _EVENT_RULES = (
     ("DELISTING", "delisting", "termination",
      re.compile(r"(?:股票)?(?:终止上市|摘牌)")),
     ("TRADING_SUSPENDED", "trading_suspended", None,
-     re.compile(r"停牌")),
+     re.compile(r"(?:停牌|停复牌")),
     ("TRADING_RESUMED", "trading_resumed", None,
-     re.compile(r"复牌")),
+     re.compile(r"(?:复牌|停复牌")),
 )
 
 
-def _claim_status(title: str, start: int) -> str:
-    prefix = title[max(0, start - 12):start]
-    return "conditional" if any(word in prefix for word in ("可能", "拟", "预计")) else "asserted"
+def _claim_status(title: str, start: int, end: int) -> str:
+    context = title[max(0, start - 20):min(len(title), end + 40)]
+    return "conditional" if any(
+        word in context for word in ("可能", "拟", "预计", "事先告知书", "预先告知")
+    ) else "asserted"
 
 
 def _date_roles(context: str) -> list[str]:
@@ -92,7 +94,7 @@ def extract_cninfo_event_candidates(
                 "candidate_id": candidate_id, "event_type_candidate": event_type,
                 "event_subtype_candidate": subtype, "rule_id": rule_id,
                 "matched_title_text": match.group(0), "title_span": [match.start(), match.end()],
-                "claim_status": _claim_status(title, match.start()),
+                "claim_status": _claim_status(title, match.start(), match.end()),
                 "requires_manual_review": True,
             })
 
