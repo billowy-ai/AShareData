@@ -13,8 +13,8 @@
 | get_market_data（日线） | [获取K线数据](https://help.tdx.com.cn/quant/docs/markdown/mindoc-1ctuhthaq5qmg/mindoc-1h10g60jt68sc.html) | collection/index_daily.py：fetch_tqcenter_index_daily_bars；collection/daily_bars.py：fetch_tqcenter_daily_bars、tqcenter_native_collector | index_daily、stock_daily | 股票日线新增 native 调用入口，复用同一市场数据响应提取；明确 dividend_type=none。成交量/成交额单位必须由本机版本实测确认并显式传入 |
 | get_trading_dates | [获取交易日列表](https://help.tdx.com.cn/quant/docs/markdown/mindoc-1ctuhthaq5qmg/mindoc-1h10q7i3702rk.html) | collection/calendar.py：fetch_tqcenter_trading_dates | trade_calendar_raw | 新增 native 入口；文档当前固定 SH，需要本地预先下载上证指数 999999 盘后数据；只提供开市日观测，不提供闭市日证据 |
 | get_divid_factors | [获取分红送配数据](https://help.tdx.com.cn/quant/docs/markdown/mindoc-1ctuhthaq5qmg/mindoc-1h10hsiat36k4.html) | collection/corporate_actions.py：fetch_tqcenter_dividend_factors、TQCenterDividendCollector；scripts/smoke_tqcenter_corporate_actions.py | corporate_actions_raw | 已有注入式适配器和本地 smoke 脚本；批量 RAW 采集仍要求注入 callable；字段 Type/Bonus/AllotPrice/ShareBonus/Allotment 需继续核验业务语义 |
-| get_gb_info | 官方文档待逐项复核 | 暂无适配器 | 待定股本数据集 | T2 调查项，不按接口名称推断字段含义 |
-| get_gb_info_by_date | 官方文档待逐项复核 | 暂无适配器 | 待定历史股本数据集 | T2 调查项；需要确认日期参数、返回粒度、覆盖范围和历史修订 |
+| get_gb_info | [每日股本数据](https://help.tdx.com.cn/quant/docs/markdown/mindoc-1ctuhthaq5qmg/mindoc-1h3ru0b1tssrc.html) | 暂无适配器 | 待定股本数据集 | 文档参数为单证券 + 升序 date_list + count；返回 Date/Zgb/Ltgb。单位未注明，不能直接假定为股；date_list 有效数量需不小于 count |
+| get_gb_info_by_date | [按时间段获取股本数据](https://help.tdx.com.cn/quant/docs/markdown/mindoc-1ctuhthaq5qmg/mindoc-1hc4303vsv1fk.html) | 暂无适配器 | 待定历史股本数据集 | 文档返回 Date/Zgb/Ltgb 的日频序列；要求本地先下载对应证券日 K 线；单位、历史覆盖边界和历史修订仍待实测 |
 | get_financial_data / get_financial_data_by_date | 本轮未完成本地模式文档核验 | 暂无 TQCenter 适配器 | 现有 financial_statements 等模型 | T3 调查项；先核实报告期、公告时间、可用时间、修订和单位 |
 | get_relation / 板块接口 | 本轮未完成本地模式文档核验 | 现有行业/概念适配器不等于 TQCenter native 已接入 | industry / concept snapshots | T4 调查项；taxonomy 独立版本化，不能把板块快照伪装成历史有效区间 |
 
@@ -50,3 +50,13 @@ get_stock_info_batch 返回的大量股本、财务摘要、股东人数、ST/�
 - TQCenter Windows 原生接口：尚未在用户本机执行，本轮不能标记 live_smoke_passed。
 - 行情单位：未由用户本机客户端实测前不得猜测。
 - 历史覆盖、业务一致性：均未通过本轮代码提交获得证明。
+
+
+## 6.1 T2 股本接口文档补充调查（2026-12-19）
+
+官方本地模式文档已确认两种不同查询形态：
+
+- get_gb_info(stock_code, date_list, count)：给定升序日期列表，返回指定日期的总股本 Zgb 和流通股本 Ltgb。
+- get_gb_info_by_date(stock_code, start_date, end_date)：按时间范围返回 Date/Zgb/Ltgb 日频序列；文档明确要求先通过客户端或 refresh_kline 下载该证券日 K 线。
+
+这两种接口都尚未说明股本字段单位，也没有在文档中承诺历史数据从何时开始、公司行为生效日如何对齐、是否回补或修订历史值。T2 实现前必须用一只证券的窄日期范围与官方/独立数据核对单位和日期，不能把接口返回的 daily rows 直接解释成“每天发生股本变化”；相同数值可能只是按日展开的最近可用股本状态。
