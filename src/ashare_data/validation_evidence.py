@@ -116,7 +116,8 @@ def verify_artifact_integrity(evidence: dict[str, Any], *, base_dir: str | Path 
 
 
 def register_validation_evidence(
-    catalog: Any, payload: dict[str, Any], ledger: dict[str, Any],
+    catalog: Any, payload: dict[str, Any], ledger: dict[str, Any], *,
+    evidence_base_dir: str | Path | None = None,
 ) -> dict[str, int]:
     """Validate and persist evidence packages for known RT IDs; never mutate ledger statuses."""
     known_ids = {item["test_id"] for item in ledger["items"]}
@@ -161,7 +162,9 @@ def register_validation_evidence(
             _require_coverage_evidence(test_id, evidence)
         if levels.get("L4") in {"passed", "partial", "failed"}:
             _require_business_checks(test_id, evidence)
-        integrity_result = verify_artifact_integrity(evidence)
+        if evidence.get("artifact_integrity") is not None and evidence_base_dir is None:
+            raise ValueError(f"{test_id} hashed evidence import requires evidence_base_dir")
+        integrity_result = verify_artifact_integrity(evidence, base_dir=evidence_base_dir)
         evidence = dict(evidence)
         evidence["artifact_integrity_verification"] = integrity_result
         if _contains_sensitive_key(record):
