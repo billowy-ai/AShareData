@@ -1150,3 +1150,8 @@ T4 进一步接入：collect_industry_members.py 与 collect_concept_members.py 
 ### TQCenter T4 批次验证记录（2026-12-19）
 
 Batch CI Run #50 成功：462 passed、0 failed、3 warnings。行业/概念 native 快照适配器与脚本、verified block allowlist、snapshot_only 语义通过离线测试。所有真实数据步骤均未在本次 run 验证。
+
+
+### Windows TQCenter Evidence Collector
+
+已新增 Windows 真实数据证据包生成器和三份有界采集配置：基础证券/日历/未复权日线、复权截止日期实验、公司行为/股本/财务。脚本本身离线测试待本批 CI 完成；当前没有任何 TQCenter 真实调用证据。
