@@ -1,7 +1,11 @@
-batch_id: 2026-12-19-tqcenter-security-master-pipeline-and-t2-hardening-batch2-retry
+batch_id: 2026-12-19-tqcenter-t3-financial-raw-and-security-master-cli-batch3
 branch: future
 scope:
-  - rerun consolidated validation after correcting the fake collector identity in the security-master CLI E2E fixture
-  - retain explicit-code chunking, RAW/NORMALIZED Manifest lineage and snapshot rerun idempotency coverage
-  - retain TQCenter share-capital selected-date validation and previous T1/T2 adapters
-summary: "Retry the single consolidated offline regression after fixing the CLI fixture contract; no live provider calls."
+  - add TQCenter get_financial_data RAW adapter with explicit FN fields and announcement/report-period timestamps
+  - preserve zero-valued provider metrics and raw units; do not assign available_at without announcement-time precision
+  - add one-security bounded financial-data smoke requiring a pre-downloaded professional financial package
+  - complete TQCenter security master local collection CLI with explicit code lists/files, batches of ten, RAW parent lineage and rerun idempotency
+  - normalize integral numeric listing dates safely
+  - harden selected-date share-capital and financial metric response validation
+  - add fixture E2E tests for security batch publication and financial PIT date/field semantics
+summary: "TQCenter T1 local security-master batch pipeline plus T3 professional-financial RAW adapter; offline regression only."
