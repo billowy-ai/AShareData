@@ -13,6 +13,7 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 
 from ashare_data.collection.engine import CollectionEngine
+from ashare_data.collection.sector_membership import native_tqcenter_sector_fetcher
 from ashare_data.collection.industry_members import (
     IndustryMemberSnapshotCollector,
     akshare_industry_member_collector,
@@ -45,7 +46,9 @@ def main():
     parser.add_argument("--snapshot-date", required=True, help="Date represented by the provider snapshot")
     parser.add_argument("--industry-codes", required=True, help="Comma-separated industry codes; keep the request bounded")
     parser.add_argument("--industry-names", help="AKShare JSON mapping industry code to Eastmoney industry name")
-    parser.add_argument("--tqcenter-callable", help="TQCenter module:function accepting industry_code")
+    parser.add_argument("--tqcenter-callable", help="Optional custom TQCenter module:function accepting industry_code")
+    parser.add_argument("--tqcenter-verified-codes", help="Comma-separated block codes checked against local get_sector_list")
+    parser.add_argument("--tqcenter-initialize-path", default=str(Path(__file__).resolve()))
     parser.add_argument("--member-code-column", default="member_code")
     parser.add_argument("--max-rows", type=int, default=100_000)
     parser.add_argument("--run-id", required=True)
@@ -71,11 +74,23 @@ def main():
             raise SystemExit("--industry-names must map every requested industry code to a name")
         collector = akshare_industry_member_collector(names)
     else:
-        if not args.tqcenter_callable:
-            raise SystemExit("TQCenter requires --tqcenter-callable")
+        verified = [v.strip().upper() for v in (args.tqcenter_verified_codes or "").split(",") if v.strip()]
+        if not verified or set(codes) - set(verified):
+            raise SystemExit("TQCenter requires --tqcenter-verified-codes covering every requested block code")
+        if len(codes) > 10:
+            raise SystemExit("TQCenter local membership collection is limited to 10 blocks per run")
+        fetch_one = (
+            _callable(args.tqcenter_callable) if args.tqcenter_callable
+            else native_tqcenter_sector_fetcher(
+                taxonomy="tdx_industry", snapshot_date=snapshot_date,
+                verified_block_codes=verified,
+                initialize_path=args.tqcenter_initialize_path,
+                max_members=args.max_rows,
+            )
+        )
         collector = IndustryMemberSnapshotCollector(
-            "tqcenter", _callable(args.tqcenter_callable),
-            member_code_column=args.member_code_column,
+            "tqcenter", fetch_one,
+            member_code_column="Code" if not args.tqcenter_callable else args.member_code_column,
         )
 
     registry = CollectorRegistry()
