@@ -75,6 +75,11 @@ def _require_business_checks(test_id: str, evidence: dict[str, Any]) -> None:
             raise ValueError(f"{test_id} L4 business check requires check_id/result/reference/ruleset_version")
 
 
+def resolve_evidence_base_dir(input_path: str | Path, configured: str | Path | None = None) -> Path:
+    """Resolve the package root; default to the directory containing evidence.json."""
+    return Path(configured).resolve() if configured is not None else Path(input_path).resolve().parent
+
+
 def verify_artifact_integrity(evidence: dict[str, Any], *, base_dir: str | Path | None = None) -> dict[str, Any]:
     """Verify declared evidence files before import; legacy packages remain explicitly unverified."""
     integrity = evidence.get("artifact_integrity")
