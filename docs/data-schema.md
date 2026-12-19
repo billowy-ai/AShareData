@@ -291,3 +291,10 @@ Schema Registry 版本为 1.9.0，Quality Rules 版本为 1.5.0。
 公告候选的 `document_url` 只允许下载自 `static.cninfo.com.cn` 的 HTTPS PDF。下载器对单份 PDF 限制 20 MiB、单次请求、15 秒超时、无重试，并验证最终重定向主机、Content-Length、PDF magic bytes、SHA-256 和文件大小。已存在的目标文件不会被覆盖。
 
 文本提取使用 pypdf，默认最多 100 页、最多 2,000,000 字符。无可用文本或近似扫描件时返回 `ocr_required`，不自动 OCR、不推测公告内容。提取文本和 PDF 哈希是文档证据；仍不能自动生成 `security_events`，必须独立抽取并复核明确的业务生效日期。
+
+
+## CNINFO 事件/日期候选提取
+
+`extract_cninfo_event_candidates` 只生成 review-only JSON 候选，不写入 `security_events`。事件类型候选从公告标题中的明确措辞匹配；日期证据从 PDF 提取文本中提取，并保留原文片段、字符位置和上下文。条件性/可能性表述会标记为 `conditional`。
+
+每条候选和日期证据均要求人工复核。输出不包含可直接用于 PIT 的 `effective_date`，不会自动修改 ST 状态、退市状态或 RT 验收台账。
