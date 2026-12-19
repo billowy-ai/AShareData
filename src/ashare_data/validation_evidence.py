@@ -1,6 +1,7 @@
 """Import bounded real-data validation evidence references without changing RT statuses."""
 from __future__ import annotations
 
+import json
 import re
 from hashlib import sha256
 from pathlib import Path
@@ -115,6 +116,54 @@ def verify_artifact_integrity(evidence: dict[str, Any], *, base_dir: str | Path 
     return {"status": "verified", "verified_count": verified}
 
 
+def verify_evidence_manifest(
+    record: dict[str, Any], evidence: dict[str, Any], *, base_dir: str | Path | None,
+) -> dict[str, Any]:
+    """Verify a package manifest and bind it to the RT/provider/run/Git identity."""
+    if evidence.get("artifact_integrity") is None:
+        return {"status": "legacy_unverified"}
+    if base_dir is None:
+        raise ValueError("hashed evidence manifest requires evidence_base_dir")
+    manifest_value = evidence.get("manifest_path")
+    expected_digest = evidence.get("manifest_sha256")
+    if not isinstance(manifest_value, str) or not manifest_value.strip():
+        raise ValueError("hashed evidence requires manifest_path")
+    if not isinstance(expected_digest, str) or not re.fullmatch(r"[0-9a-f]{64}", expected_digest):
+        raise ValueError("evidence manifest_sha256 is invalid")
+    root = Path(base_dir).resolve()
+    manifest_path = Path(manifest_value).resolve()
+    if not manifest_path.is_relative_to(root):
+        raise ValueError("manifest path escapes evidence base directory")
+    if not manifest_path.is_file():
+        raise ValueError("evidence manifest file is missing")
+    raw = manifest_path.read_bytes()
+    actual_digest = sha256(raw).hexdigest()
+    if actual_digest != expected_digest:
+        raise ValueError("evidence manifest SHA-256 mismatch")
+    if evidence.get("manifest_id") != actual_digest:
+        raise ValueError("evidence manifest_id does not match manifest SHA-256")
+    try:
+        manifest = json.loads(raw)
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ValueError("evidence manifest is not valid JSON") from exc
+    if not isinstance(manifest, dict) or manifest.get("manifest_schema_version") != "1.0.0":
+        raise ValueError("unsupported evidence manifest schema version")
+    expected_fields = {
+        "test_id": record.get("test_id"), "run_id": evidence.get("run_id"),
+        "provider": record.get("provider"), "api": record.get("api"),
+        "branch": record.get("branch"), "commit": record.get("commit"),
+        "tested_at": record.get("tested_at"), "scope": record.get("scope"),
+    }
+    for key, expected in expected_fields.items():
+        if manifest.get(key) != expected:
+            raise ValueError(f"evidence manifest {key} does not match evidence record")
+    integrity = evidence.get("artifact_integrity")
+    if manifest.get("artifacts") != integrity.get("artifacts"):
+        raise ValueError("evidence manifest artifacts do not match artifact_integrity")
+    return {"status": "verified", "manifest_id": actual_digest,
+            "manifest_schema_version": manifest["manifest_schema_version"]}
+
+
 def register_validation_evidence(
     catalog: Any, payload: dict[str, Any], ledger: dict[str, Any], *,
     evidence_base_dir: str | Path | None = None,
@@ -165,8 +214,6 @@ def register_validation_evidence(
         if evidence.get("artifact_integrity") is not None and evidence_base_dir is None:
             raise ValueError(f"{test_id} hashed evidence import requires evidence_base_dir")
         integrity_result = verify_artifact_integrity(evidence, base_dir=evidence_base_dir)
-        evidence = dict(evidence)
-        evidence["artifact_integrity_verification"] = integrity_result
         if _contains_sensitive_key(record):
             raise ValueError(f"{test_id} evidence must not contain credential fields")
         provider, api = record.get("provider"), record.get("api")
@@ -176,6 +223,11 @@ def register_validation_evidence(
             raise ValueError(f"{test_id} requires provider, api, branch and commit")
         if not COMMIT_SHA.fullmatch(commit_sha):
             raise ValueError(f"{test_id} commit must be a hexadecimal Git SHA")
+        evidence = dict(evidence)
+        evidence["artifact_integrity_verification"] = integrity_result
+        evidence["artifact_manifest_verification"] = verify_evidence_manifest(
+            record, evidence, base_dir=evidence_base_dir
+        )
         catalog.record_real_data_validation_evidence(
             test_id=test_id, tested_at=tested_at, provider=provider, api=api,
             branch=branch, commit_sha=commit_sha, scope=scope, levels=levels,
