@@ -397,7 +397,8 @@ def test_d2_health_report_is_reproducible_and_never_promotes_rt_status():
     first = analyze_data_health(EmptyCatalog(), as_of=now, validation_ledger=ledger)
     second = analyze_data_health(EmptyCatalog(), as_of=now, validation_ledger=ledger)
     assert first == second
-    assert first["report_schema_version"] == "1.2.0"
+    assert first["report_schema_version"] == "1.3.0"
+    assert first["real_data_validation"]["evidence_integrity_summary"]["evidence_count"] == 0
     assert first["real_data_validation"]["status_counts"]["partial"] == 1
     assert first["real_data_validation"]["passed_count"] == 0
     assert first["status"] == "not_assessed"
