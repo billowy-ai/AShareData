@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 
 from ashare_data.real_data_validation import load_real_data_validation_ledger
-from ashare_data.validation_evidence import register_validation_evidence
+from ashare_data.validation_evidence import register_validation_evidence, resolve_evidence_base_dir
 from ashare_data.metadata import MetadataCatalog
 
 
@@ -21,8 +21,7 @@ def main() -> int:
     ledger = load_real_data_validation_ledger(args.ledger)
     payload = json.loads(Path(args.input).read_text(encoding="utf-8"))
     with MetadataCatalog(args.catalog) as catalog:
-        evidence_base_dir = (Path(args.evidence_base_dir).resolve() if args.evidence_base_dir
-                             else Path(args.input).resolve().parent)
+        evidence_base_dir = resolve_evidence_base_dir(args.input, args.evidence_base_dir)
         result = register_validation_evidence(
             catalog, payload, ledger, evidence_base_dir=evidence_base_dir
         )
