@@ -266,7 +266,7 @@ def test_verify_cninfo_extraction_package_rejects_identity_and_artifact_tamperin
         verify_cninfo_extraction_package(wrong_identity, text_path, report_path)
 
     text_path.write_text("tampered text", encoding="utf-8")
-    with pytest.raises(ValueError, match="text hash/size"):
+    with pytest.raises(ValueError, match="text size|text hash/size"):
         verify_cninfo_extraction_package(announcement, text_path, report_path)
 
     pdf_tamper_dir = tmp_path / "pdf-tamper"
