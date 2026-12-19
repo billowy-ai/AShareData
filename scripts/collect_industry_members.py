@@ -74,6 +74,8 @@ def main():
             raise SystemExit("--industry-names must map every requested industry code to a name")
         collector = akshare_industry_member_collector(names)
     else:
+        if args.classification_system != "tdx_industry":
+            raise SystemExit("native TQCenter industry source requires --classification-system tdx_industry")
         verified = [v.strip().upper() for v in (args.tqcenter_verified_codes or "").split(",") if v.strip()]
         if not verified or set(codes) - set(verified):
             raise SystemExit("TQCenter requires --tqcenter-verified-codes covering every requested block code")
@@ -85,7 +87,7 @@ def main():
                 taxonomy="tdx_industry", snapshot_date=snapshot_date,
                 verified_block_codes=verified,
                 initialize_path=args.tqcenter_initialize_path,
-                max_members=args.max_rows,
+                max_members=min(args.max_rows, 10000),
             )
         )
         collector = IndustryMemberSnapshotCollector(
