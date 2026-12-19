@@ -176,3 +176,11 @@ def test_tqcenter_share_capital_collector_uses_shared_native_client(monkeypatch)
         "start_date": "20260101",
         "end_date": "20260102",
     }]
+
+
+def test_tqcenter_selected_date_query_rejects_unrequested_dates():
+    with pytest.raises(ValueError, match="unrequested"):
+        fetch_tqcenter_share_capital_on_dates(
+            lambda **_: [{"Date": 20260102, "Zgb": 2, "Ltgb": 1}],
+            "600000.SH", [date(2026, 1, 1)],
+        )
