@@ -1,9 +1,11 @@
-batch_id: 2026-12-19-d3.5.1-cninfo-risk-announcements-fix2
+batch_id: 2026-12-19-d3.5.2-cninfo-pdf-evidence
 branch: future
 scope:
-  - bounded CNINFO one-security one-category announcement adapter and one-page request limits
-  - security_event_announcements schema 1.9.0, quality rules 1.5.0 and publication CLI
-  - reject positive upstream total with an empty first page; preserve truncation and no-retry behavior
-  - verify UTC timestamp, Shanghai announcement date, source IDs and URLs without inferring event semantics
-  - update schema/quality version assertions and cover inconsistent empty responses
-summary: "D3.5.1 CNINFO bounded announcement adapter consolidated regression after schema version test updates; offline only."
+  - download one CNINFO PDF only from static.cninfo.com.cn HTTPS with redirect host validation
+  - enforce 20 MiB maximum, 15-second default/60-second hard timeout, one request and zero retries
+  - verify Content-Length, PDF magic bytes, SHA-256, byte size and immutable output paths
+  - extract at most 100 pages and 2,000,000 text characters using pypdf
+  - flag scanned or textless PDFs as ocr_required without automatic OCR
+  - bind extracted artifacts to announcement_id and security_code and separate RAW/DERIVED/metadata paths
+  - test redirects, content types, size caps, incomplete payloads, page/text caps and overwrite protection
+summary: "D3.5.2 bounded CNINFO PDF evidence download and text extraction; offline CI only, no live PDF requests."
