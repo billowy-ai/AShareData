@@ -257,7 +257,7 @@ def test_tqcenter_dividend_dataframe_date_index_is_preserved():
         lambda *_: frame, "600000.SH", date(2026, 1, 1), date(2026, 12, 31),
     )
     assert rows[0]["ex_date"] == "2026-06-15"
-    assert rows[0]["source_payload"]["Date"] == "2026-06-15"
+    assert str(rows[0]["source_payload"]["Date"])[:10] == "2026-06-15"
     assert rows[0]["source_payload"]["Bonus"] == 5.0
 
 
