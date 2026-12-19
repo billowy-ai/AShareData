@@ -10,7 +10,9 @@
 |---|---|---|---|---|
 | get_stock_info_batch | [批量获取股票基本信息](https://help.tdx.com.cn/quant/docs/markdown/mindoc-1ctuhthaq5qmg/mindoc-1hlnuonsp0amo.html) | collection/security_master.py：fetch_tqcenter_stock_info_batch、TQCenterBatchSecurityMasterCollector；scripts/collect_security_master.py | security_master RAW → NORMALIZED | 新增 1..10 代码适配器和本地批次发布 CLI；每批 RAW→NORMALIZED 并绑定 Manifest lineage；Windows 实测未做 |
 | get_stock_info | [获取证券基本信息](https://help.tdx.com.cn/quant/docs/markdown/mindoc-1ctuhthaq5qmg/mindoc-1h10jj7r7jol4.html) | 暂无独立 native collector | 与批量接口字段相近 | 文档已确认；批量接口优先，单只接口暂不重复实现 || get_stock_info | [获取证券基本信息](https://help.tdx.com.cn/quant/docs/markdown/mindoc-1ctuhthaq5qmg/mindoc-1h10jj7r7jol4.html) | 暂无独立 native collector | 与批量接口字段相近 | 文档已确认；批量接口优先，单只接口暂不重复实现 |
-| get_stock_list | [TQCenter 版本更新说明](https://help.tdx.com.cn/quant/docs/markdown/mindoc-1cfsjkbf8f3is/TdxQuantVersion.html)提及分类扩展 | 暂无 native collector | security universe discovery | 官方更新记录提到该接口，但本轮未找到可核对的本地模式详细参数页；TdxAiData/tqserver 示例不作为本地模式调用契约。暂不假设 market='5' 等参数，需 Windows 有界实测或本地模式专页确认 |
+| get_stock_list | [TQCenter 版本更新说明](https://help.tdx.com.cn/quant/docs/markdown/mindoc-1cfsjkbf8f3is/TdxQuantVersion.html)提及分类扩展 | 暂无 native collector | security universe discovery | 官方更新记录提到该接口，但本轮未找到可核对的本地模式详细参数页；TdxAiData/tqserver 示例不作为本地模式调用契约。暂不假设 market='5' 等参数，需 Windows 有界实测或本地模式专页确认 || get_stock_list | [TQCenter 版本更新说明](https://help.tdx.com.cn/quant/docs/markdown/mindoc-1cfsjkbf8f3is/TdxQuantVersion.html)提及分类扩展 | 暂无 native collector | security universe discovery | 官方更新记录提到该接口，但本轮未找到可核对的本地模式详细参数页；TdxAiData/tqserver 示例不作为本地模式调用契约。暂不假设 market='5' 等参数，需 Windows 有界实测或本地模式专页确认 |
+| get_sector_list | [TQCenter 数据能力说明](https://help.tdx.com.cn/quant/docs/markdown/mindoc-1ctuhthaq5qmg/)；[版本更新说明](https://help.tdx.com.cn/quant/docs/markdown/mindoc-1cfsjkbf8f3is/TdxQuantVersion.html) | 暂无 native adapter | industry/concept/style block catalog | 官方能力页确认支持行业/概念/风格板块；更新记录提到 list_type，但本轮未找到完整参数/返回结构页；不猜测参数 | 
+| get_stock_list_in_sector | [获取板块成份股](https://help.tdx.com.cn/quant/docs/markdown/mindoc-1ctuhttn72svo/mindoc-1h10r92mchgug.html) | collection/sector_membership.py：fetch_tqcenter_sector_members、TQCenterSectorMembershipCollector | sector_membership_raw → industry_member_snapshots / concept_member_snapshots | 已新增显式 block_code RAW snapshot adapter；block_type=0、list_type=1；必须由调用方用本地 get_sector_list 预先核验 block_code；不支持代码可能回退自选股；只代表当前快照，不是历史有效区间 |
 | get_market_data（日线） | [获取K线数据](https://help.tdx.com.cn/quant/docs/markdown/mindoc-1ctuhthaq5qmg/mindoc-1h10g60jt68sc.html) | collection/index_daily.py：fetch_tqcenter_index_daily_bars；collection/daily_bars.py：fetch_tqcenter_daily_bars、tqcenter_native_collector | index_daily、stock_daily | 股票日线新增 native 调用入口，复用同一市场数据响应提取；明确 dividend_type=none。成交量/成交额单位必须由本机版本实测确认并显式传入 |
 | get_trading_dates | [获取交易日列表](https://help.tdx.com.cn/quant/docs/markdown/mindoc-1ctuhthaq5qmg/mindoc-1h10q7i3702rk.html) | collection/calendar.py：fetch_tqcenter_trading_dates | trade_calendar_raw | 新增 native 入口；文档当前固定 SH，需要本地预先下载上证指数 999999 盘后数据；只提供开市日观测，不提供闭市日证据 |
 | get_divid_factors | [获取分红送配数据](https://help.tdx.com.cn/quant/docs/markdown/mindoc-1ctuhthaq5qmg/mindoc-1h10hsiat36k4.html) | collection/corporate_actions.py：fetch_tqcenter_dividend_factors、TQCenterDividendCollector；corporate_actions_pipeline.py：TQCenterCorporateActionAdapter | corporate_actions_raw | 已支持 native lazy client 和注入 callable；Pipeline 自动按每批最多 10 只证券分组；修复 DataFrame Date 索引提取。字段 Type/Bonus/AllotPrice/ShareBonus/Allotment 仍需实测核验业务语义 |
@@ -108,3 +110,14 @@ get_stock_info_batch 返回的大量股本、财务摘要、股东人数、ST/�
 - get_financial_data_by_date 只返回所选期的指标，没有公告日期/报告期字段，不作为 PIT 历史事实入口。
 - 新增单证券、最多 367 个自然日、最多 100 行的人工 Windows smoke。
 - 暂不新增 NORMALIZED Schema；需先建立 FN 字段字典、单位映射、报表修订与公告时间语义。
+
+
+## 12. T4 TQCenter 行业/概念当前成分快照
+
+- 官方本地模式文档明确 get_stock_list_in_sector(block_code, block_type=0, list_type=1)，可按板块指数代码或名称获取当前成员及名称。
+- 文档特别警告：不支持的板块指数代码可能回退为客户端自选股列表；因此本适配器要求调用方先通过本地 get_sector_list 核验 block_code，且一次最多 10 个 block。
+- 新增 RAW adapter 保留 taxonomy、block_code、snapshot_date、成员代码/名称和 source_payload，标记 temporal_precision=snapshot_only。
+- 仅允许 block_type=0（通达信行业/概念/风格板块指数）；不把 block_type=1 自定义板块当作公共分类体系。
+- 该接口只返回当前成员，不生成 valid_from/valid_to。后续映射到现有 industry_member_snapshots 或 concept_member_snapshots，不能伪造历史生效区间。
+- get_sector_list 的完整本地参数/返回结构页尚未定位，暂不自动发现板块目录；先支持经人工核验的显式 block_code。
+- 手动 smoke 一次只查一个 block，结果必须人工确认不是自选股回退。
