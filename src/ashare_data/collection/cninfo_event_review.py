@@ -169,7 +169,8 @@ def approve_cninfo_event_candidates(
     return {
         "review_schema_version": "1.0.0", "review_id": review_id,
         "announcement_id": announcement_id, "security_code": security,
-        "document_sha256": document_sha, "reviewer": reviewer,
+        "document_sha256": document_sha, "document_text_sha256": document_text_sha,
+        "reviewer": reviewer,
         "reviewed_at": reviewed_at.isoformat(), "decisions": audit,
         "normalized_events": normalized_events,
         "event_provenance": event_provenance,
