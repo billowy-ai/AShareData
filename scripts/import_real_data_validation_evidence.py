@@ -15,11 +15,17 @@ def main() -> int:
     parser.add_argument("--catalog", default="metadata/catalog.duckdb")
     parser.add_argument("--ledger", default="docs/real-data-validation-plan.md")
     parser.add_argument("--input", required=True, help="Bounded evidence package JSON")
+    parser.add_argument("--evidence-base-dir",
+                        help="Evidence bundle root (defaults to the directory containing --input)")
     args = parser.parse_args()
     ledger = load_real_data_validation_ledger(args.ledger)
     payload = json.loads(Path(args.input).read_text(encoding="utf-8"))
     with MetadataCatalog(args.catalog) as catalog:
-        result = register_validation_evidence(catalog, payload, ledger)
+        evidence_base_dir = (Path(args.evidence_base_dir).resolve() if args.evidence_base_dir
+                             else Path(args.input).resolve().parent)
+        result = register_validation_evidence(
+            catalog, payload, ledger, evidence_base_dir=evidence_base_dir
+        )
     print(json.dumps(result, ensure_ascii=False, indent=2))
     return 0
 
