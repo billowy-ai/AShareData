@@ -8,7 +8,7 @@
 
 | 接口 | 官方本地模式文档 | 当前代码入口 | 数据集/用途 | 当前状态与边界 |
 |---|---|---|---|---|
-| get_stock_info_batch | [批量获取股票基本信息](https://help.tdx.com.cn/quant/docs/markdown/mindoc-1ctuhthaq5qmg/mindoc-1hlnuonsp0amo.html) | collection/security_master.py：fetch_tqcenter_stock_info_batch、TQCenterBatchSecurityMasterCollector | security_master RAW；标准化只映射代码、名称、上市日期 | 本轮新增有界 1..10 代码批量适配器和 fixture 测试；本地 Windows 实测未做 |
+| get_stock_info_batch | [批量获取股票基本信息](https://help.tdx.com.cn/quant/docs/markdown/mindoc-1ctuhthaq5qmg/mindoc-1hlnuonsp0amo.html) | collection/security_master.py：fetch_tqcenter_stock_info_batch、TQCenterBatchSecurityMasterCollector；scripts/collect_security_master.py | security_master RAW → NORMALIZED | 新增 1..10 代码适配器和本地批次发布 CLI；每批 RAW→NORMALIZED 并绑定 Manifest lineage；Windows 实测未做 |
 | get_stock_info | [获取证券基本信息](https://help.tdx.com.cn/quant/docs/markdown/mindoc-1ctuhthaq5qmg/mindoc-1h10jj7r7jol4.html) | 暂无独立 native collector | 与批量接口字段相近 | 文档已确认；批量接口优先，单只接口暂不重复实现 |
 | get_market_data（日线） | [获取K线数据](https://help.tdx.com.cn/quant/docs/markdown/mindoc-1ctuhthaq5qmg/mindoc-1h10g60jt68sc.html) | collection/index_daily.py：fetch_tqcenter_index_daily_bars；collection/daily_bars.py：fetch_tqcenter_daily_bars、tqcenter_native_collector | index_daily、stock_daily | 股票日线新增 native 调用入口，复用同一市场数据响应提取；明确 dividend_type=none。成交量/成交额单位必须由本机版本实测确认并显式传入 |
 | get_trading_dates | [获取交易日列表](https://help.tdx.com.cn/quant/docs/markdown/mindoc-1ctuhthaq5qmg/mindoc-1h10q7i3702rk.html) | collection/calendar.py：fetch_tqcenter_trading_dates | trade_calendar_raw | 新增 native 入口；文档当前固定 SH，需要本地预先下载上证指数 999999 盘后数据；只提供开市日观测，不提供闭市日证据 |
@@ -81,3 +81,12 @@ get_stock_info_batch 返回的大量股本、财务摘要、股东人数、ST/�
 - 修复 TQCenter 返回 DataFrame 以 Date 作为索引时丢失除权日期的问题；在提取 records 前恢复索引字段。
 - 新增测试覆盖 Date 索引、max_rows、native client 注入和 11 只证券分批。
 - Windows 原生验证仍未执行；字段映射与历史覆盖仍不能标记通过。
+
+
+## 9. T1 证券主数据批次发布 CLI
+
+- scripts/collect_security_master.py 接受显式证券代码列表或文件，不调用全市场列表接口。
+- 固定每批最多 10 只，复用 get_stock_info_batch；每批分别产生 RAW JSONL、RAW Manifest、NORMALIZED Parquet 和 NORMALIZED Manifest。
+- NORMALIZED Manifest 的 parent_manifest_ids 绑定对应 RAW Manifest；parameters 保存 snapshot_id、batch_index 和 batch_count。
+- 同一 snapshot/run_id 重跑会复用 RAW 和 NORMALIZED Manifest，不重复请求 TQCenter、不覆盖 Parquet。
+- 该 CLI 只用于用户本地 Windows TQCenter 环境；GitHub Actions 不执行真实采集。
