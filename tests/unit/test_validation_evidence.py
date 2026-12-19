@@ -399,3 +399,17 @@ def test_health_report_summarizes_verified_manifest_evidence(tmp_path):
     assert section["evidence_records"][0]["artifact_integrity_status"] == "verified"
     assert section["evidence_records"][0]["manifest_status"] == "verified"
     assert ledger["items"][0]["status"] == "not_tested"
+
+
+
+def test_evidence_cli_bundle_root_defaults_to_input_parent_and_honors_override(tmp_path):
+    from ashare_data.validation_evidence import resolve_evidence_base_dir
+
+    package = tmp_path / "bundle"
+    package.mkdir()
+    evidence_file = package / "evidence.json"
+    evidence_file.write_text("{}", encoding="utf-8")
+    override = tmp_path / "explicit-root"
+    override.mkdir()
+    assert resolve_evidence_base_dir(evidence_file) == package.resolve()
+    assert resolve_evidence_base_dir(evidence_file, override) == override.resolve()
