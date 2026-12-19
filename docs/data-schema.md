@@ -297,7 +297,7 @@ Schema Registry 版本为 1.9.0，Quality Rules 版本为 1.5.0。
 
 `extract_cninfo_event_candidates` 只生成 review-only JSON 候选，不写入 `security_events`。事件类型候选从公告标题中的明确措辞匹配；日期证据从 PDF 提取文本中提取，并保留原文片段、字符位置和上下文。条件性/可能性表述会标记为 `conditional`。
 
-每条候选和日期证据均要求人工复核。输出不包含可直接用于 PIT 的 `effective_date`，不会自动修改 ST 状态、退市状态或 RT 验收台账。
+每条候选和日期证据均要求人工复核。候选 CLI 必须核对原始 PDF 与提取文本的 SHA-256/大小、公告 ID/证券代码/来源 URL；审核文件再绑定 PDF 与文本双哈希。输出不包含可直接用于 PIT 的 `effective_date`，不会自动修改 ST 状态、退市状态或 RT 验收台账。
 
 
 ## CNINFO 人工审核与事件晋升
