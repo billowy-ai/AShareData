@@ -44,7 +44,8 @@ def parse_args() -> argparse.Namespace:
                         help="Comma-separated subset of akshare,baostock,tqcenter")
     parser.add_argument("--baostock-year-type", choices=("operate", "report"), default="operate")
     parser.add_argument("--tqcenter-callable",
-                        help="Injected Windows wrapper as module.path:attribute")
+                        help="Optional injected Windows wrapper as module.path:attribute")
+    parser.add_argument("--tqcenter-initialize-path", default=str(Path(__file__).resolve()))
     parser.add_argument("--data-root", type=Path, default=ROOT / "data")
     parser.add_argument("--manifest-root", type=Path, default=ROOT / "metadata" / "manifests")
     parser.add_argument("--catalog-path", type=Path, default=ROOT / "metadata" / "catalog.duckdb")
@@ -68,9 +69,6 @@ def main() -> int:
     ))
     if not requested_sources or set(requested_sources) - {"akshare", "baostock", "tqcenter"}:
         raise SystemExit("--sources must be a non-empty subset of akshare,baostock,tqcenter")
-    if "tqcenter" in requested_sources and not args.tqcenter_callable:
-        raise SystemExit("--tqcenter-callable is required when tqcenter is selected")
-
     registry_path = ROOT / "configs" / "sources" / "registry.yaml"
     source_registry = load_source_registry(registry_path)
     priorities = {item["source_id"]: item["priority"] for item in source_registry["sources"]}
@@ -78,6 +76,8 @@ def main() -> int:
     adapters = CorporateActionReconciliationPipeline.default_adapters(
         baostock_year_type=args.baostock_year_type,
         tq_get_divid_factors=tq_callable,
+        tq_include="tqcenter" in requested_sources,
+        tq_initialize_path=args.tqcenter_initialize_path,
     )
     selected_adapters = {source: adapters[source] for source in requested_sources}
     run_id = args.run_id or datetime.now(timezone.utc).strftime("corporate-actions-%Y%m%dT%H%M%S%fZ")
