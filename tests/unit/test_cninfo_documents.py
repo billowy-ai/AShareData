@@ -166,3 +166,24 @@ def test_cninfo_pdf_download_and_extraction_limits_are_validated(tmp_path):
     pdf.write_bytes(b"%PDF-1.4")
     with pytest.raises(ValueError, match="max_pages"):
         extract_cninfo_pdf_text(pdf, max_pages=101, reader_factory=lambda path: None)
+
+
+
+def test_cninfo_pdf_download_refuses_overwrite_and_content_length_mismatch(tmp_path):
+    target = tmp_path / "existing.pdf"
+    target.write_bytes(b"previous")
+    with pytest.raises(FileExistsError, match="refusing to overwrite"):
+        download_cninfo_announcement_pdf(
+            "https://static.cninfo.com.cn/file.pdf", target,
+            opener=lambda *args: pytest.fail("must not make a request"),
+        )
+
+    mismatch = lambda request, timeout: FakeResponse(
+        b"%PDF-1.4", content_length=100,
+    )
+    with pytest.raises(ValueError, match="Content-Length"):
+        download_cninfo_announcement_pdf(
+            "https://static.cninfo.com.cn/file.pdf", tmp_path / "mismatch.pdf",
+            max_bytes=1024, opener=mismatch,
+        )
+    assert not (tmp_path / "mismatch.pdf").exists()
