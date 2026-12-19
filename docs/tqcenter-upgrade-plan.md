@@ -1,6 +1,6 @@
 # TQCenter 主数据源升级方案
 
-> 状态：已纳入开发基线；T0 文档与契约盘点启动中。
+> 状态：开发基线已建立；T0 代码盘点已完成首轮，T1 适配器开发进行中。
 > 分支：`future`。不修改 `main`。
 > 范围：仅 TQCenter 本地模式（Windows 通达信客户端）；不把 TQServer/tdxaidata 能力等同于本地模式。
 > 数据原则：TQCenter 优先采集，AShareData 自有 Schema、时间语义、公司行为归并、复权计算、PIT 和质量体系保持权威。
@@ -82,9 +82,9 @@
 ## 4. 分阶段实施
 
 ### T0：仓库盘点和接口契约（当前启动）
-- 盘点 `future` 当前 TQCenter 适配器、注册表、配置、Schema、采集脚本、测试和 CI。
+- [x] 盘点 `future` 当前 TQCenter 适配器、注册表、配置、Schema、采集脚本、测试和 CI（首轮）。
 - 为每个接口登记文档、参数、返回形状、字段、单位、权限、缓存依赖、日期范围、批量能力、实现位置和验证状态。
-- 对照现有 Schema，形成新增/复用/不做清单，禁止重复建表。
+- [x] 对照现有 Schema，形成首轮新增/复用/不做清单，禁止重复建表。
 - 修订来源能力矩阵和本路线图；T0 结束前不擅自新增猜测接口调用。
 - 离线检查现有代码与测试，不触发批次 CI，直到形成一批完整变更。
 
@@ -175,3 +175,14 @@ GitHub Actions 只跑离线代码/fixture/少量受控结构检查。TQCenter �
 - D3.5 CNINFO PDF/OCR：保留已有实现，暂停深化；先完成 TQCenter 覆盖能力调查。
 - TQServer/tdxaidata：不混入本地 TQCenter 主线。
 - 分钟行情、全量逐笔、公式指标引擎：不作为当前目标。
+
+
+### T0 首轮盘点与 T1 代码进展（2026-12-19）
+
+详细接口清单见 [TQCenter 本地模式接口与代码盘点](tqcenter-interface-inventory.md)。
+
+- 新增共享的本地 TQCenter 懒加载/初始化入口，native 客户端不在 import 时启动。
+- 已新增批量证券基础资料、native 股票日线和 native SH 交易日历入口。
+- 现有指数日线 native get_market_data 路径继续复用；公司行为仍保留注入式适配器及本地 smoke。
+- 本轮未新增 Schema；优先复用 security_master、stock_daily、index_daily、trade_calendar 和 corporate_actions_raw。
+- 当前离线测试尚未触发集中 CI；Windows TQCenter 原生验证未执行，行情单位未确认。
