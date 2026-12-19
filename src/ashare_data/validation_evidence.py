@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import re
+from hashlib import sha256
+from pathlib import Path
 from datetime import datetime
 from typing import Any
 
@@ -72,6 +74,47 @@ def _require_business_checks(test_id: str, evidence: dict[str, Any]) -> None:
             raise ValueError(f"{test_id} L4 business check requires check_id/result/reference/ruleset_version")
 
 
+def verify_artifact_integrity(evidence: dict[str, Any], *, base_dir: str | Path | None = None) -> dict[str, Any]:
+    """Verify declared evidence files before import; legacy packages remain explicitly unverified."""
+    integrity = evidence.get("artifact_integrity")
+    if integrity is None:
+        return {"status": "legacy_unverified", "verified_count": 0}
+    if not isinstance(integrity, dict) or integrity.get("algorithm") != "sha256":
+        raise ValueError("artifact_integrity must declare sha256")
+    artifacts = integrity.get("artifacts")
+    required = {"raw", "normalized", "report"}
+    if not isinstance(artifacts, dict) or set(artifacts) != required:
+        raise ValueError("artifact_integrity must contain raw, normalized and report")
+    root = Path(base_dir).resolve() if base_dir is not None else None
+    refs = {"raw": evidence.get("raw"), "report": evidence.get("report")}
+    verified = 0
+    for name in sorted(required):
+        item = artifacts[name]
+        if not isinstance(item, dict):
+            raise ValueError(f"{name} artifact integrity entry must be an object")
+        path_value, expected_hash, expected_size = item.get("path"), item.get("sha256"), item.get("size_bytes")
+        if not isinstance(path_value, str) or not path_value.strip():
+            raise ValueError(f"{name} artifact path is missing")
+        if not isinstance(expected_hash, str) or not re.fullmatch(r"[0-9a-f]{64}", expected_hash):
+            raise ValueError(f"{name} artifact SHA-256 is invalid")
+        if isinstance(expected_size, bool) or not isinstance(expected_size, int) or expected_size < 0:
+            raise ValueError(f"{name} artifact size_bytes is invalid")
+        path = Path(path_value).resolve()
+        if root is not None and not path.is_relative_to(root):
+            raise ValueError(f"{name} artifact path escapes evidence base directory")
+        if name in refs and refs[name] and Path(str(refs[name])).resolve() != path:
+            raise ValueError(f"{name} artifact path does not match evidence reference")
+        if not path.is_file():
+            raise ValueError(f"{name} artifact file is missing")
+        payload = path.read_bytes()
+        if len(payload) != expected_size:
+            raise ValueError(f"{name} artifact size mismatch")
+        if sha256(payload).hexdigest() != expected_hash:
+            raise ValueError(f"{name} artifact SHA-256 mismatch")
+        verified += 1
+    return {"status": "verified", "verified_count": verified}
+
+
 def register_validation_evidence(
     catalog: Any, payload: dict[str, Any], ledger: dict[str, Any],
 ) -> dict[str, int]:
@@ -118,6 +161,9 @@ def register_validation_evidence(
             _require_coverage_evidence(test_id, evidence)
         if levels.get("L4") in {"passed", "partial", "failed"}:
             _require_business_checks(test_id, evidence)
+        integrity_result = verify_artifact_integrity(evidence)
+        evidence = dict(evidence)
+        evidence["artifact_integrity_verification"] = integrity_result
         if _contains_sensitive_key(record):
             raise ValueError(f"{test_id} evidence must not contain credential fields")
         provider, api = record.get("provider"), record.get("api")
