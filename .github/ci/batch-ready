@@ -1,14 +1,9 @@
-batch_id: 2026-12-19-d3.6-independent-validation-gates
+batch_id: 2026-12-19-d3.8-integrity-import-regression
 branch: future
 scope:
-  - require independent source references for L2 claims
-  - require numerator/denominator and provenance for L3 coverage claims
-  - require versioned business checks for L4 claims
-  - reject over-counted coverage and timezone-naive reference timestamps
-  - keep RT ledger immutable after evidence import
-  - document ST/legacy event-source gap; do not mislabel current snapshots as historical events
-summary: "D3.6 offline evidence-gate regression. No live providers or full-history collection."
-
-D3.7: smoke RAW/NORMALIZED/report SHA-256 integrity metadata and unit verification; offline batch regression only.
-
-D3.8: verify RAW/NORMALIZED/report SHA-256 and size before evidence import; reject missing/tampered/mismatched artifacts; preserve legacy evidence as unverified.
+  - verify RAW/NORMALIZED/report SHA-256 and byte size before evidence import
+  - reject missing, tampered, size-mismatched and reference-mismatched artifacts
+  - preserve legacy evidence as explicitly unverified
+  - ensure tamper test isolates digest mismatch without changing byte length
+  - keep RT ledger immutable and do not run live data collection
+summary: "D3.8 evidence integrity import regression; offline CI only, live Smoke skipped."
