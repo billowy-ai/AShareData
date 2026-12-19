@@ -1110,3 +1110,10 @@ D3 当前完成了执行器、证据保存和层级验收门禁；未完成项�
 
 
 首轮接口代码清单和 Schema 复用判断见 [TQCenter 本地模式接口与代码盘点](tqcenter-interface-inventory.md)。
+
+
+### T2 股本接口 RAW 适配进展（2026-12-19）
+
+- 已新增 TQCenter get_gb_info_by_date 与 get_gb_info 两种 RAW 适配入口，保留 Zgb/Ltgb 原始值，不做单位推断。
+- 新增单证券、31 自然日以内的人工 Windows smoke 脚本；接口依赖本地下载对应证券日 K 线。
+- 暂不新增 NORMALIZED 股本 Schema；等待实测确认单位、历史覆盖、可用时间和重复日值语义。
