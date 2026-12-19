@@ -254,3 +254,10 @@ GitHub Actions 只跑离线代码/fixture/少量受控结构检查。TQCenter �
 - collect_concept_members.py：同样接入 native TQCenter，固定 taxonomy=tdx_concept；概念代码作为 API block_code 传入，显示名称仅用于标准化标签。
 - 两个脚本继续复用已有 RAW→NORMALIZED、Manifest lineage、幂等发布流程；没有新增行业/概念 Schema。
 - unsupported block code 可能返回自选股，因此代码 allowlist 和单 block 人工 smoke 是前置条件。
+
+
+### TQCenter T4 行业/概念快照批次 CI 记录（2026-12-19）
+
+- Batch CI Run #50 成功：**462 passed、0 failed、3 warnings**。
+- 覆盖 verified block code 校验、snapshot_only 语义、native fetcher、行业/概念脚本适配和 T3/T1 回归。
+- BaoStock/AKShare live sample 步骤在该 run 中 skipped；TQCenter Windows smoke 未执行。真实行业/概念成员正确性和 fallback 风险仍需本机单 block 人工验证。
