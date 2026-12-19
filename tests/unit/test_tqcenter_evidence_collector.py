@@ -49,7 +49,7 @@ def test_plan_rejects_excessive_date_range():
                 "endpoint": "get_market_data",
                 "parameters": {
                     "stock_list": ["600000.SH"],
-                    "start_time": "20000101",
+                    "start_time": "19600101",
                     "end_time": "20261218",
                 },
             }],
@@ -62,9 +62,13 @@ def test_json_safe_preserves_dataframe_like_index_columns_and_dtypes():
         def tolist(self):
             return ["2026-12-18"]
 
+    class Columns:
+        def tolist(self):
+            return ["Close"]
+
     class Frame:
         index = Index()
-        columns = ["Close"]
+        columns = Columns()
         dtypes = {"Close": "float64"}
         def to_dict(self, orient=None):
             assert orient == "records"
