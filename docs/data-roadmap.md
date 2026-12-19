@@ -1019,3 +1019,14 @@ D3 当前完成了执行器、证据保存和层级验收门禁；未完成项�
 - Data Health 1.3.0 展示每条证据的 artifact/manifest 状态及汇总计数；RT-001～RT-114 台账状态不自动升级。
 - Live Smoke 两个步骤均 skipped；没有请求 AKShare/BaoStock 实时接口，没有启动 TQCenter Windows 客户端，没有执行全市场或全历史采集。
 - D3.9 离线实现、导入入口、兼容性与回归全部完成。真实数据 L1-L4 验收仍按 RT 台账单独执行。
+
+
+## D3.5.1 CNINFO 风险公告候选采集（离线实现，待集中 CI）
+
+- 新增 `CNInfoEventAnnouncementCollector` 和有界 CNINFO 查询：单证券、单类别、最多 7 个日历日、单页、每页最多 30 条；固定两次 HTTP 请求（证券代码/orgId 映射 + 公告查询），无自动分页、无自动重试。
+- 支持 CNINFO 的“风险提示”“特别处理和退市”“退市整理期”三个公告类别；保留 total_count、returned_count 和 truncated，发现上游总量超过单页时明确标记截断，不声称覆盖完整。
+- 新增 NORMALIZED `security_event_announcements`：保存公告标题、公告日/精确公告时间、公告 ID、orgId、详情 URL、可选 PDF URL、查询类别和日期范围。
+- 新增 `scripts/collect_security_event_announcements.py`，接入 RAW JSONL → NORMALIZED Parquet → Manifest → DuckDB Catalog，固定 `max_retries=0`。
+- 空公告结果允许正常发布；若上游 total_count 大于零但实际返回空列表，拒绝发布不完整数据。
+- **不从标题推断 ST/*ST 类型、生效日期或撤销日期**；公告候选与 `security_events` 业务事件分层。后续必须读取原始公告/PDF，提取并核对公告日期与明确生效日期后才能形成业务事件。
+- 离线测试覆盖请求边界、单页/截断、代码匹配、重复公告、时间范围、URL 和不推断事件日期。真实数据尚未请求，RT-060～RT-072 状态保持未验证。
