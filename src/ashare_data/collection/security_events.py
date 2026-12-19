@@ -117,6 +117,10 @@ def fetch_cninfo_event_announcements(
         raise ValueError("CNINFO announcement response has invalid count or announcements")
     if len(rows) > max_rows:
         raise ValueError(f"CNINFO returned more than max_rows={max_rows}")
+    if total_count < len(rows):
+        raise ValueError("CNINFO totalAnnouncement is smaller than returned row count")
+    if total_count > 0 and not rows:
+        raise ValueError("CNINFO reported announcements but returned an empty first page")
     return {
         "security_code": canonical, "category": category,
         "start_date": start_date.isoformat(), "end_date": end_date.isoformat(),
@@ -225,6 +229,7 @@ class CNInfoEventAnnouncementCollector(BaseCollector):
             raise ValueError("request does not match CNINFO event-announcement collector")
         if len(request.security_codes) != 1 or request.start_date is None or request.end_date is None:
             raise ValueError("CNINFO announcement collection requires one security and explicit date bounds")
+        self.last_result_metadata = {}
         category = request.parameters.get("category", "风险提示")
         max_rows = request.parameters.get("max_rows", 30)
         result = self.fetcher(
