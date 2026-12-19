@@ -284,3 +284,10 @@ AKShare Eastmoney 当前概念接口只能生成当前列表和当前成分快�
 - 不包含 `event_type`、`effective_date` 或 `end_date`。只有解析原始公告并验证其明确表述后，才能写入 `security_events`。
 
 Schema Registry 版本为 1.9.0，Quality Rules 版本为 1.5.0。
+
+
+## CNINFO 原始公告文档证据
+
+公告候选的 `document_url` 只允许下载自 `static.cninfo.com.cn` 的 HTTPS PDF。下载器对单份 PDF 限制 20 MiB、单次请求、15 秒超时、无重试，并验证最终重定向主机、Content-Length、PDF magic bytes、SHA-256 和文件大小。已存在的目标文件不会被覆盖。
+
+文本提取使用 pypdf，默认最多 100 页、最多 2,000,000 字符。无可用文本或近似扫描件时返回 `ocr_required`，不自动 OCR、不推测公告内容。提取文本和 PDF 哈希是文档证据；仍不能自动生成 `security_events`，必须独立抽取并复核明确的业务生效日期。
