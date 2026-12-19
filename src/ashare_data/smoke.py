@@ -377,7 +377,7 @@ def run_bounded_real_data_smoke(
         "scope": scope, "artifacts": artifact_integrity["artifacts"],
     }
     manifest_bytes = (json.dumps(manifest, ensure_ascii=False, sort_keys=True,
-                                 indent=2, default=_json_default) + "\\n").encode("utf-8")
+                                 indent=2, default=_json_default) + "\n").encode("utf-8")
     manifest_path.write_bytes(manifest_bytes)
     manifest_sha256 = sha256(manifest_bytes).hexdigest()
     levels = {"L1": "failed" if execution_error_type else "passed",
