@@ -31,7 +31,7 @@ def _candidates(*, claim_status="asserted", role="risk_warning_effective_date_ca
 def _review(*, decision="approve", confirm=False, evidence_id="date-001"):
     return {
         "review_schema_version": "1.0.0", "announcement_id": "ann-001",
-        "security_code": "600000.SH", "reviewer": "reviewer-1",
+        "security_code": "600000.SH", "document_sha256": "a" * 64, "reviewer": "reviewer-1",
         "reviewed_at": "2026-12-20T02:00:00+08:00",
         "decisions": [{
             "candidate_id": "candidate-001", "decision": decision,
@@ -123,4 +123,12 @@ def test_manual_review_identity_and_review_notes_are_mandatory():
     review = _review()
     review["decisions"][0]["reviewer_note"] = " "
     with pytest.raises(ValueError, match="reviewer_note"):
+        approve_cninfo_event_candidates(_candidates(), review)
+
+
+
+def test_manual_review_rejects_document_hash_mismatch():
+    review = _review()
+    review["document_sha256"] = "b" * 64
+    with pytest.raises(ValueError, match="document_sha256"):
         approve_cninfo_event_candidates(_candidates(), review)
