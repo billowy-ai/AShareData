@@ -177,3 +177,15 @@ def akshare_calendar_collector(fetch_range=fetch_akshare_trading_dates):
 
 def tqcenter_calendar_collector(get_trading_dates, *, market="SH"):
     return TQCenterCalendarCollector(tqcenter_calendar_fetcher(get_trading_dates, market=market))
+
+
+def fetch_tqcenter_trading_dates(
+    start_date: date, end_date: date, *, initialize_path=None, market="SH",
+) -> list[dict[str, Any]]:
+    """Fetch the documented SH trading-date list from the native TQCenter client."""
+    from .tqcenter_client import get_tqcenter_client
+
+    tq = get_tqcenter_client(initialize_path or __file__)
+    return tqcenter_calendar_fetcher(
+        tq.get_trading_dates, market=market,
+    )(start_date, end_date)
