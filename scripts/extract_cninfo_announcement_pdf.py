@@ -1,0 +1,56 @@
+"""Download and inspect one CNINFO announcement PDF; no OCR or event inference."""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+from pathlib import Path
+
+from ashare_data.collection.cninfo_documents import (
+    DEFAULT_MAX_PAGES, DEFAULT_MAX_PDF_BYTES, DEFAULT_MAX_TEXT_CHARS,
+    download_cninfo_announcement_pdf, extract_cninfo_pdf_text,
+    write_cninfo_extraction_report,
+)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--url", required=True, help="CNINFO static PDF URL")
+    parser.add_argument("--output-dir", required=True)
+    parser.add_argument("--max-bytes", type=int, default=DEFAULT_MAX_PDF_BYTES)
+    parser.add_argument("--max-pages", type=int, default=DEFAULT_MAX_PAGES)
+    parser.add_argument("--max-text-chars", type=int, default=DEFAULT_MAX_TEXT_CHARS)
+    args = parser.parse_args()
+
+    output_dir = Path(args.output_dir).resolve()
+    output_dir.mkdir(parents=True, exist_ok=True)
+    pdf_path = output_dir / "announcement.pdf"
+    text_path = output_dir / "announcement.txt"
+    report_path = output_dir / "extraction-report.json"
+
+    download = download_cninfo_announcement_pdf(
+        args.url, pdf_path, max_bytes=args.max_bytes,
+    )
+    extraction = extract_cninfo_pdf_text(
+        pdf_path, max_pages=args.max_pages, max_text_chars=args.max_text_chars,
+    )
+    text_bytes = extraction["text"].encode("utf-8")
+    text_path.write_bytes(text_bytes)
+    extraction["text_path"] = str(text_path)
+    extraction["text_sha256"] = hashlib.sha256(text_bytes).hexdigest()
+    extraction["text_size_bytes"] = len(text_bytes)
+    write_cninfo_extraction_report(download, extraction, report_path)
+    print(json.dumps({
+        "pdf_path": str(pdf_path), "pdf_sha256": download["sha256"],
+        "pdf_size_bytes": download["size_bytes"], "text_path": str(text_path),
+        "text_sha256": extraction["text_sha256"], "text_chars": extraction["text_chars"],
+        "page_count": extraction["page_count"], "pages_extracted": extraction["pages_extracted"],
+        "status": extraction["status"], "truncated": extraction["truncated"],
+        "report_path": str(report_path),
+        "interpretation": "Text extraction only; no event type or effective date inferred.",
+    }, ensure_ascii=False, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
