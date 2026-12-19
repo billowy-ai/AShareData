@@ -26,7 +26,7 @@ def test_calendar_smoke_writes_raw_normalized_report_and_rt_evidence(tmp_path):
         "L1": "passed", "L2": "not_tested", "L3": "not_tested", "L4": "not_tested"
     }
     assert evidence["evidence_records"][0]["test_id"] == "RT-008"
-    integrity = evidence["evidence_records"][0]["artifact_integrity"]
+    integrity = evidence["evidence_records"][0]["evidence"]["artifact_integrity"]
     assert integrity["algorithm"] == "sha256"
     import hashlib
     for artifact_name in ("raw", "normalized", "report"):
