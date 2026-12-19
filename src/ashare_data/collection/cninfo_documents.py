@@ -1,0 +1,164 @@
+"""Bounded CNINFO PDF download and text extraction; no OCR or event inference."""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import tempfile
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Callable
+from urllib.parse import urlparse
+from urllib.request import Request, urlopen
+
+DEFAULT_MAX_PDF_BYTES = 20 * 1024 * 1024
+DEFAULT_MAX_PAGES = 100
+DEFAULT_MAX_TEXT_CHARS = 2_000_000
+_ALLOWED_HOST = "static.cninfo.com.cn"
+_HEADERS = {
+    "User-Agent": "Mozilla/5.0 (compatible; AShareData/1.0)",
+    "Referer": "https://www.cninfo.com.cn/",
+    "Accept": "application/pdf,application/octet-stream;q=0.9,*/*;q=0.1",
+}
+
+
+def _validate_cninfo_document_url(url: str) -> None:
+    parsed = urlparse(url)
+    if (parsed.scheme != "https" or parsed.hostname != _ALLOWED_HOST
+            or parsed.username or parsed.password or parsed.port not in (None, 443)):
+        raise ValueError("CNINFO PDF URL must use HTTPS on static.cninfo.com.cn")
+
+
+def download_cninfo_announcement_pdf(
+    url: str,
+    output_path: str | Path,
+    *,
+    max_bytes: int = DEFAULT_MAX_PDF_BYTES,
+    timeout: float = 15.0,
+    opener: Callable[..., Any] | None = None,
+) -> dict[str, Any]:
+    """Download one CNINFO PDF with a strict byte cap, one request and no retries."""
+    _validate_cninfo_document_url(url)
+    if isinstance(max_bytes, bool) or not isinstance(max_bytes, int) or not 1 <= max_bytes <= DEFAULT_MAX_PDF_BYTES:
+        raise ValueError(f"max_bytes must be between 1 and {DEFAULT_MAX_PDF_BYTES}")
+    if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or timeout <= 0:
+        raise ValueError("timeout must be a positive number")
+    opener = opener or urlopen
+    request = Request(url, headers=_HEADERS, method="GET")
+    target = Path(output_path).resolve()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    temp_name = None
+    digest = hashlib.sha256()
+    size = 0
+    prefix = bytearray()
+    try:
+        with opener(request, timeout=float(timeout)) as response:
+            final_url = response.geturl()
+            _validate_cninfo_document_url(final_url)
+            content_type = str(response.headers.get("Content-Type", "")).split(";", 1)[0].strip().lower()
+            if content_type and content_type not in {"application/pdf", "application/octet-stream"}:
+                raise ValueError(f"CNINFO document response has unexpected content type: {content_type}")
+            content_length = response.headers.get("Content-Length")
+            if content_length:
+                try:
+                    declared_size = int(content_length)
+                except (TypeError, ValueError) as exc:
+                    raise ValueError("CNINFO PDF Content-Length is invalid") from exc
+                if declared_size < 0 or declared_size > max_bytes:
+                    raise ValueError(f"CNINFO PDF exceeds max_bytes={max_bytes}")
+            fd, temp_name = tempfile.mkstemp(prefix=".cninfo-pdf.", suffix=".tmp", dir=target.parent)
+            with os.fdopen(fd, "wb") as stream:
+                while True:
+                    chunk = response.read(64 * 1024)
+                    if not chunk:
+                        break
+                    size += len(chunk)
+                    if size > max_bytes:
+                        raise ValueError(f"CNINFO PDF exceeds max_bytes={max_bytes}")
+                    if len(prefix) < 8:
+                        prefix.extend(chunk[:8 - len(prefix)])
+                    digest.update(chunk)
+                    stream.write(chunk)
+                stream.flush()
+                os.fsync(stream.fileno())
+        if not bytes(prefix).startswith(b"%PDF-"):
+            raise ValueError("CNINFO document payload is not a PDF")
+        os.replace(temp_name, target)
+        temp_name = None
+    finally:
+        if temp_name:
+            Path(temp_name).unlink(missing_ok=True)
+    return {
+        "source_url": url, "final_url": final_url, "path": str(target),
+        "sha256": digest.hexdigest(), "size_bytes": size,
+        "content_type": content_type or None,
+        "downloaded_at": datetime.now(timezone.utc).isoformat(),
+        "request_count": 1,
+    }
+
+
+def extract_cninfo_pdf_text(
+    pdf_path: str | Path,
+    *,
+    max_pages: int = DEFAULT_MAX_PAGES,
+    max_text_chars: int = DEFAULT_MAX_TEXT_CHARS,
+    reader_factory: Callable[[str | Path], Any] | None = None,
+) -> dict[str, Any]:
+    """Extract bounded text with pypdf; scanned/image-only PDFs are flagged for OCR."""
+    if isinstance(max_pages, bool) or not isinstance(max_pages, int) or not 1 <= max_pages <= DEFAULT_MAX_PAGES:
+        raise ValueError(f"max_pages must be between 1 and {DEFAULT_MAX_PAGES}")
+    if (isinstance(max_text_chars, bool) or not isinstance(max_text_chars, int)
+            or not 1 <= max_text_chars <= DEFAULT_MAX_TEXT_CHARS):
+        raise ValueError(f"max_text_chars must be between 1 and {DEFAULT_MAX_TEXT_CHARS}")
+    path = Path(pdf_path).resolve()
+    if not path.is_file():
+        raise FileNotFoundError(path)
+    if reader_factory is None:
+        try:
+            from pypdf import PdfReader
+        except ImportError as exc:
+            raise RuntimeError("pypdf is required for CNINFO PDF text extraction") from exc
+        reader_factory = PdfReader
+    reader = reader_factory(path)
+    page_count = len(reader.pages)
+    if page_count < 1:
+        raise ValueError("CNINFO PDF has no pages")
+    selected_pages = min(page_count, max_pages)
+    chunks, char_count = [], 0
+    for index in range(selected_pages):
+        page_text = reader.pages[index].extract_text() or ""
+        if not isinstance(page_text, str):
+            raise TypeError(f"PDF page {index + 1} extractor returned non-text")
+        remaining = max_text_chars - char_count
+        if remaining <= 0:
+            break
+        clipped = page_text[:remaining]
+        chunks.append(clipped)
+        char_count += len(clipped)
+    text = "\n\n".join(chunks)
+    normalized_length = len("".join(text.split()))
+    status = "ocr_required" if normalized_length < 30 else "extracted"
+    return {
+        "path": str(path), "page_count": page_count, "pages_extracted": selected_pages,
+        "text": text, "text_chars": len(text), "non_whitespace_chars": normalized_length,
+        "truncated": page_count > selected_pages or char_count >= max_text_chars,
+        "status": status, "extractor": "pypdf",
+        "extracted_at": datetime.now(timezone.utc).isoformat(),
+    }
+
+
+def write_cninfo_extraction_report(
+    download: dict[str, Any], extraction: dict[str, Any], output_path: str | Path,
+) -> Path:
+    """Write a compact, machine-readable extraction report without embedding full PDF text."""
+    report = {
+        "report_schema_version": "1.0.0",
+        "download": {key: value for key, value in download.items() if key != "text"},
+        "extraction": {key: value for key, value in extraction.items() if key != "text"},
+        "interpretation": "Announcement metadata/text only; no event type or effective date inferred.",
+    }
+    path = Path(output_path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(report, ensure_ascii=False, sort_keys=True, indent=2) + "\n",
+                    encoding="utf-8")
+    return path
