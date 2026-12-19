@@ -20,6 +20,7 @@ from ashare_data.collection.daily_bars import (
     baostock_collector,
     fetch_akshare_daily_bars,
     fetch_baostock_daily_bars,
+    fetch_tqcenter_daily_bars,
     raw_akshare_collector,
     raw_baostock_collector,
     raw_tqcenter_collector,
@@ -75,18 +76,25 @@ def _source_config(args):
              "close": "收盘", "volume": "成交量", "turnover": "成交额"},
             "lot", "CNY",
         )
-    if not args.tqcenter_callable:
-        raise ValueError("TQCenter requires --tqcenter-callable module.path:attribute")
-    if not args.tqcenter_columns:
-        raise ValueError("TQCenter requires --tqcenter-columns JSON mapping")
-    columns = _parse_columns(args.tqcenter_columns)
-    fetch_one = _load_callable(args.tqcenter_callable)
-    return (
-        raw_tqcenter_collector(fetch_one, date_column=columns["trade_date"]),
-        columns,
-        args.tqcenter_volume_unit,
-        args.tqcenter_turnover_unit,
-    )
+    if not args.tqcenter_volume_unit or not args.tqcenter_turnover_unit:
+        raise ValueError("TQCenter requires explicit volume and turnover units confirmed for the installed client")
+    if args.tqcenter_callable:
+        if not args.tqcenter_columns:
+            raise ValueError("custom TQCenter callable requires --tqcenter-columns JSON mapping")
+        columns = _parse_columns(args.tqcenter_columns)
+        fetch_one = _load_callable(args.tqcenter_callable)
+        provider = raw_tqcenter_collector(fetch_one, date_column=columns["trade_date"])
+    else:
+        columns = {
+            "trade_date": "trade_date", "open": "open", "high": "high",
+            "low": "low", "close": "close", "volume": "volume",
+            "turnover": "turnover",
+        }
+        fetch_one = lambda code, start, end: fetch_tqcenter_daily_bars(
+            code, start, end, initialize_path=args.tqcenter_initialize_path,
+        )
+        provider = raw_tqcenter_collector(fetch_one, date_column="trade_date")
+    return provider, columns, args.tqcenter_volume_unit, args.tqcenter_turnover_unit
 
 
 def main() -> None:
@@ -104,11 +112,15 @@ def main() -> None:
     parser.add_argument("--code-version", default=os.environ.get("GITHUB_SHA", "local"))
     parser.add_argument("--max-rows", type=int, default=None,
                         help="Optional normalized-row safety cap; omitted for full local collection")
-    parser.add_argument("--tqcenter-callable")
+    parser.add_argument("--tqcenter-callable",
+                        help="Optional custom module.path:callable; native Windows client is used by default")
+    parser.add_argument("--tqcenter-initialize-path", default=str(Path(__file__).resolve()))
     parser.add_argument("--tqcenter-columns",
-                        help='JSON map, e.g. {"trade_date":"date","open":"open",...}')
-    parser.add_argument("--tqcenter-volume-unit", choices=("share", "lot"), default="share")
-    parser.add_argument("--tqcenter-turnover-unit", choices=("CNY", "10k_CNY"), default="CNY")
+                        help='Required only with a custom callable; JSON map of provider columns')
+    parser.add_argument("--tqcenter-volume-unit", choices=("share", "lot"),
+                        help="Required for TQCenter; confirm against the installed client")
+    parser.add_argument("--tqcenter-turnover-unit", choices=("CNY", "10k_CNY"),
+                        help="Required for TQCenter; confirm against the installed client")
     args = parser.parse_args()
 
     codes = tuple(code.strip().upper() for code in args.security_codes.split(",") if code.strip())
