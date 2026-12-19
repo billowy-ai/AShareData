@@ -56,7 +56,7 @@ def _write_manifest(record, bundle):
         "artifacts": evidence["artifact_integrity"]["artifacts"],
     }
     path = bundle / "manifest.json"
-    raw = (json.dumps(manifest, ensure_ascii=False, sort_keys=True, indent=2) + "\\n").encode()
+    raw = (json.dumps(manifest, ensure_ascii=False, sort_keys=True, indent=2) + "\n").encode()
     path.write_bytes(raw)
     digest = hashlib.sha256(raw).hexdigest()
     evidence.update(manifest_path=str(path.resolve()), manifest_id=digest, manifest_sha256=digest)
@@ -170,8 +170,8 @@ def test_import_verifies_all_hashed_artifacts_before_catalog_write(tmp_path):
     record = payload["evidence_records"][0]
     evidence_dir = tmp_path / "bundle"
     evidence_dir.mkdir()
-    files = {"raw": b'{"raw":1}\\n', "normalized": b'{"normalized":1}\\n',
-             "report": b'{"status":"ok"}\\n'}
+    files = {"raw": b'{"raw":1}\n', "normalized": b'{"normalized":1}\n',
+             "report": b'{"status":"ok"}\n'}
     integrity = {"algorithm": "sha256", "artifacts": {}}
     for name, content in files.items():
         filename = "report.json" if name == "report" else f"{name}.jsonl"
@@ -302,7 +302,7 @@ def test_import_rejects_manifest_identity_mismatch(tmp_path):
     manifest_path = bundle / "manifest.json"
     manifest = json.loads(manifest_path.read_text())
     manifest["commit"] = "b" * 40
-    raw = (json.dumps(manifest, ensure_ascii=False, sort_keys=True, indent=2) + "\\n").encode()
+    raw = (json.dumps(manifest, ensure_ascii=False, sort_keys=True, indent=2) + "\n").encode()
     manifest_path.write_bytes(raw)
     digest = hashlib.sha256(raw).hexdigest()
     record["evidence"].update(manifest_id=digest, manifest_sha256=digest)
