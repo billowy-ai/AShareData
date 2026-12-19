@@ -237,3 +237,12 @@ GitHub Actions 只跑离线代码/fixture/少量受控结构检查。TQCenter �
 - 最新 Batch CI Run #49 成功：**456 passed、0 failed、3 warnings**。
 - 覆盖专业财务 RAW adapter、FN 字段与公告/报告期双日期验证、人工 smoke 参数、TQCenter 证券主数据分批发布、RAW lineage 和幂等重跑。
 - TQCenter Windows 客户端真实 Smoke 仍未执行；专业财务包下载状态、字段覆盖、单位和公告发布时间语义均未通过真实数据验收。
+
+
+### T4 行业/概念当前成员快照适配启动（2026-12-19）
+
+- 已根据本地模式官方文档新增 get_stock_list_in_sector RAW adapter。
+- 每次显式指定 1..10 个 block_code，要求调用方提供已通过本地 get_sector_list 核验的 allowlist；固定 block_type=0、list_type=1。
+- 官方文档警告不支持的板块代码可能回退为客户端自选股列表，因此新增单 block 手动 smoke 并要求人工确认返回成员。
+- 输出只标记 snapshot_date 和 temporal_precision=snapshot_only，不产生 valid_from/valid_to；后续映射现有 industry_member_snapshots / concept_member_snapshots。
+- get_sector_list 详细参数页尚未定位，当前不自动发现板块目录。
