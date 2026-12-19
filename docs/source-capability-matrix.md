@@ -182,3 +182,36 @@ CNINFO's announcement search exposes distinct categories for `风险提示`, `�
 ### CNINFO 事件候选规则提取（D3.5.3）
 
 标题规则可识别风险警示实施/撤销/变更、停牌/复牌、进入退市整理期和终止上市等候选；正文日期规则只提取明确年月日，并附带原文上下文与字符位置。可能、拟实施、事先告知等措辞标记为 conditional。候选始终要求人工复核，不能自动转成 PIT 生效事件。
+
+
+## TQCenter-first upgrade baseline (2026-12-19)
+
+本项目将 TQCenter **本地模式**设为主要数据来源；AKShare 为补充和交叉验证来源，BaoStock 仅在其实际覆盖的数据域补充/核验，交易所与巨潮资讯用于官方证据。该优先级不代表 TQCenter 数据未经核验即可视为权威。TQServer/tdxaidata 的能力不得映射为本地 tqcenter 能力。
+
+### 当前可作为 T0 盘点起点的接口
+
+| 接口 | 数据域 | 当前证据状态 | 尚需确认 |
+|---|---|---|---|
+| `get_stock_list` | 证券列表 | 仓库既有能力矩阵有记录 | 参数、市场/证券类别覆盖、退市证券范围 |
+| `get_stock_info` | 单证券基础资料 | 已查阅官方字段文档 | 字段值空值语义、时间语义、证券类型差异 |
+| `get_stock_info_batch` | 批量基础资料 | 已查阅官方字段文档 | 批量上限、字段筛选、不同证券类型字段覆盖 |
+| `get_market_data` | 股票/指数/板块行情 | 仓库既有适配和文档记录 | 本地缓存范围、成交量单位、日期范围和复权参数 |
+| `get_trading_dates` | 交易日历 | 仓库既有文档记录 | 当前 market 参数限制及 SH/SZ/BJ 覆盖 |
+| `get_divid_factors` | 公司行为/复权相关数据 | 仓库既有文档记录 | 原始字段、事件类型、修订语义及历史覆盖 |
+| `get_gb_info` / `get_gb_info_by_date` | 股本 | 仓库既有文档记录 | 历史时点含义、单位、日期覆盖和本地缓存依赖 |
+| `get_financial_data` / `get_financial_data_by_date` | 财务 | 仓库既有文档记录 | 字段字典、报告期/公告时间、空值和修订语义 |
+| `get_sector_list` / `get_stock_list_in_sector` / `get_relation` | 板块和成员 | 仓库既有文档记录 | 板块类型、taxonomy、历史快照和生效日期能力 |
+| `get_zdt_data` | 涨跌停 | 仓库既有文档记录 | 历史日期、字段定义、证券覆盖和权限 |
+| `get_exday_data` | 个股资金统计 | 仓库既有文档记录 | 权限、单位、历史日期和字段口径 |
+
+`get_more_info`、`get_more_info_batch`、`get_scjy_value`、`get_gpjy_value`、`get_bkjy_value` 等接口作为调查候选，不在官方本地模式文档、参数和返回结构完成核对前视为已确认能力。接口清单以 [TQCenter 升级方案](tqcenter-upgrade-plan.md) 的状态登记为准。
+
+### 重要边界
+
+- `get_stock_info_batch` 的当前状态字段（如 ST 标记）只能作为当前属性候选，不能代替历史风险事件；退市历史事件当前暂缓。
+- 原始行情统一使用未复权数据；通达信 `ForwardFactor` 非必需，不作为自有复权计算输入，只可在低成本且口径明确时作为可选对账证据。
+- 自有复权因子由标准化公司行为计算；动态复权区分 `adjustment_as_of` 与 `knowledge_cutoff`。
+- 所有快照保留 `snapshot_date`；只有来源明确提供业务生效日期，才生成 `valid_from/valid_to`。
+- 文档可确认、离线适配完成、Windows 本地真实接口通过、历史覆盖通过、业务一致性通过必须分别标记。
+- 本轮不新增指标/公式引擎；所有指标和因子由 AShareData 自行计算。
+- TQCenter 本地模式需要 Windows 客户端及其本地缓存/权限，Linux fixture 只能验证适配契约，不能作为真实数据验收。
