@@ -241,3 +241,12 @@ Manifest 中的文件路径一律使用相对于仓库/数据根目录的 POSIX 
 
 
 - `data/normalized/events/security_event_announcements`：CNINFO 公告元数据候选；与 `security_events` 业务事件事实分开存储。
+
+
+### CNINFO 公告 PDF 证据目录
+
+- RAW PDF：`data/raw/cninfo/announcement_documents/{announcement_id}/raw/announcement.pdf`
+- DERIVED 文本：`data/derived/events/announcement_text/{announcement_id}/announcement.txt`
+- 提取报告：`metadata/document_extraction_reports/{announcement_id}/extraction-report.json`
+
+PDF 是原始来源证据；文本是可复现的派生内容；报告记录来源 URL、PDF SHA-256/大小、页数、文本 SHA-256 和 OCR-required 状态。提取结果不自动构成业务事件。
