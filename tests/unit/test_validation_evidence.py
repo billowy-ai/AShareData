@@ -189,8 +189,10 @@ def test_import_verifies_all_hashed_artifacts_before_catalog_write(tmp_path):
     _write_manifest(record, evidence_dir)
     with MetadataCatalog(tmp_path / "integrity.duckdb") as catalog:
         result = register_validation_evidence(catalog, payload, _ledger(), evidence_base_dir=evidence_dir)
+        second_result = register_validation_evidence(catalog, payload, _ledger(), evidence_base_dir=evidence_dir)
         rows = catalog.real_data_validation_evidence()
     assert result["registered_evidence_count"] == 1
+    assert second_result == result
     assert '"status": "verified"' in rows[0]["evidence_json"]
     assert '"artifact_manifest_verification": {"manifest_id":' in rows[0]["evidence_json"]
 
