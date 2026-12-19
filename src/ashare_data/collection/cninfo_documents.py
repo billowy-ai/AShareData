@@ -223,9 +223,13 @@ def verify_cninfo_extraction_package(
     text_bytes = text_file.read_bytes()
     text = text_bytes.decode("utf-8")
     text_sha = hashlib.sha256(text_bytes).hexdigest()
+    declared_text_chars = extraction.get("text_chars")
+    if (isinstance(declared_text_chars, bool) or not isinstance(declared_text_chars, int)
+            or not 0 <= declared_text_chars <= DEFAULT_MAX_TEXT_CHARS):
+        raise ValueError("CNINFO extracted text character count is outside the configured bound")
     if (text_sha != extraction.get("text_sha256")
-            or len(text_bytes) != extraction.get("text_size_bytes")
-            or len(text) != extraction.get("text_chars")):
+            or len(text_bytes) != declared_text_size
+            or len(text) != declared_text_chars):
         raise ValueError("extracted text hash/size does not match extraction report")
     if extraction.get("status") not in {"extracted", "ocr_required"}:
         raise ValueError("extraction report status is invalid")
