@@ -1078,3 +1078,14 @@ D3 当前完成了执行器、证据保存和层级验收门禁；未完成项�
 - 标题规则候选覆盖风险警示实施/撤销/变更、停牌/复牌、退市整理期与终止上市；正文日期候选保留原文上下文与字符位置。
 - “可能/拟/预计/事先告知”等措辞标记 conditional；所有候选均要求人工复核。
 - Live Smoke skipped；没有请求 CNINFO，也没有下载真实 PDF。RT-060～RT-072 真实验收状态保持不变。
+
+
+## D3.5.4 CNINFO 人工审核与事件晋升门禁（离线实现，待集中 CI）
+
+- 新增稳定的 `date_evidence_id`，供人工审核精确引用日期证据。
+- 新增审核契约：announcement_id/security_code/reviewer/reviewed_at 必须一致；每个 candidate_id 只能决策一次；decision 只能 approve/reject/defer。
+- approve 必须引用与 event_type 对应的日期角色（风险警示、停牌、复牌、退市整理期、终止上市）；不能把公告日期当作生效日期。
+- conditional 候选必须显式 `confirm_conditional_claim=true` 并填写审核说明；缺少 PDF SHA-256、原始公告 ID/URL、审核人或带时区审核时间时拒绝晋升。
+- 批准结果调用既有 `normalize_security_events` 生成规范化事件 JSON；reject/defer 不生成事件。
+- 输出包含 review_id、审核记录、文档 SHA-256 与 `published=false`；本阶段不写入 DuckDB/Parquet，不自动更新 RT 台账。
+- 新增 `scripts/approve_cninfo_event_candidates.py`，作为人工审核后生成待导入事件文件的 CLI。
