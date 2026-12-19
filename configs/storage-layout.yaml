@@ -8,6 +8,7 @@ directories:
   - data/raw/tqcenter
   - data/raw/akshare
   - data/raw/cninfo
+  - data/raw/cninfo/announcement_documents
   - data/raw/exchange
   - data/normalized/reference/security
   - data/normalized/reference/calendar
@@ -34,6 +35,8 @@ directories:
   - data/derived/qlib/csv
   - data/derived/qlib/bin
   - data/derived/research
+  - data/derived/events/announcement_text
+  - metadata/document_extraction_reports
   - metadata/manifests
   - metadata/quality_reports
   - scripts/collectors
