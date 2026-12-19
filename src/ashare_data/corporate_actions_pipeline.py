@@ -89,7 +89,7 @@ class TQCenterCorporateActionAdapter:
             batch = codes[offset:offset + 10]
             request = CollectionRequest(
                 source_id=self.source_id, dataset_name="corporate_actions_raw",
-                run_id=f"{run_id}-batch-{offset // 10 + 1}",
+                run_id=f"{run_id[:65]}-batch-{offset // 10 + 1}",
                 start_date=start_date, end_date=end_date,
                 security_codes=batch,
             )
