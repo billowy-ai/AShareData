@@ -156,3 +156,15 @@ def test_manual_tqcenter_financial_smoke_is_bounded_and_marks_pit_limits(monkeyp
     assert result["row_count"] == 1
     assert "available_at remains date-granular" in result["pit_note"]
     assert "not converted to NULL" in result["null_semantics"]
+
+
+def test_tqcenter_financial_data_rejects_omitted_requested_metric():
+    with pytest.raises(ValueError, match="omitted requested fields"):
+        fetch_tqcenter_financial_data(
+            lambda **_: {
+                "600000.SH": [{
+                    "FN1": 1.25, "announce_time": 20250403, "tag_time": 20241231,
+                }],
+            },
+            ["600000.SH"], ["FN1", "FN96"], date(2025, 1, 1),
+        )
