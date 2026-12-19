@@ -187,7 +187,7 @@ def test_import_rejects_tampered_missing_or_mismatched_artifacts(tmp_path, damag
     record["evidence"]["report"] = integrity["artifacts"]["report"]["path"]
     record["evidence"]["artifact_integrity"] = integrity
     if damage == "tamper":
-        (bundle / "raw.jsonl").write_bytes(b"changed")
+        (bundle / "raw.jsonl").write_bytes(b"RAW-DATA")
     elif damage == "missing":
         (bundle / "normalized.jsonl").unlink()
     elif damage == "size":
