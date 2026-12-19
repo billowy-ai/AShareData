@@ -304,4 +304,4 @@ Schema Registry 版本为 1.9.0，Quality Rules 版本为 1.5.0。
 
 人工审核 JSON 必须绑定 announcement_id、security_code、reviewer、带时区 reviewed_at，以及唯一 candidate_id 决策。批准事件时必须引用与事件类型语义匹配的 date_evidence_id；条件性标题必须显式确认并填写审核说明。审批器从被引用日期证据生成 effective_date，再调用统一 `normalize_security_events`。
 
-输出仅是待导入的规范化事件 JSON，带 review_id、reviewer、reviewed_at、document_sha256 和 decision audit；`published=false`，不会写入 Catalog、Parquet 或 RT 验收台账。
+输出仅是待导入的规范化事件 JSON，带 review_id、reviewer、reviewed_at、document_sha256、decision audit，以及 event_id → candidate_id/date_evidence_id/document_sha256 的逐事件 provenance；`published=false`，不会写入 Catalog、Parquet 或 RT 验收台账。
