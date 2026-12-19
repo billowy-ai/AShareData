@@ -1021,7 +1021,7 @@ D3 当前完成了执行器、证据保存和层级验收门禁；未完成项�
 - D3.9 离线实现、导入入口、兼容性与回归全部完成。真实数据 L1-L4 验收仍按 RT 台账单独执行。
 
 
-## D3.5.1 CNINFO 风险公告候选采集（离线实现，待集中 CI）
+## D3.5.1 CNINFO 风险公告候选采集（离线实现与回归完成）
 
 - 新增 `CNInfoEventAnnouncementCollector` 和有界 CNINFO 查询：单证券、单类别、最多 7 个日历日、单页、每页最多 30 条；固定两次 HTTP 请求（证券代码/orgId 映射 + 公告查询），无自动分页、无自动重试。
 - 支持 CNINFO 的“风险提示”“特别处理和退市”“退市整理期”三个公告类别；保留 total_count、returned_count 和 truncated，发现上游总量超过单页时明确标记截断，不声称覆盖完整。
@@ -1030,3 +1030,12 @@ D3 当前完成了执行器、证据保存和层级验收门禁；未完成项�
 - 空公告结果允许正常发布；若上游 total_count 大于零但实际返回空列表，拒绝发布不完整数据。
 - **不从标题推断 ST/*ST 类型、生效日期或撤销日期**；公告候选与 `security_events` 业务事件分层。后续必须读取原始公告/PDF，提取并核对公告日期与明确生效日期后才能形成业务事件。
 - 离线测试覆盖请求边界、单页/截断、代码匹配、重复公告、时间范围、URL 和不推断事件日期。真实数据尚未请求，RT-060～RT-072 状态保持未验证。
+
+
+### D3.5.1 集中回归结项（2026-12-19）
+
+- 最终集中回归 [Run #39](https://github.com/billowy-ai/AShareData/actions/runs/50425284194)：**405 passed，0 failed，3 warnings**。
+- Python 3.12 `compileall src scripts` 通过；完整 pytest 通过；CNINFO adapter、CollectorEngine 接口、Schema 1.9.0、Quality Rules 1.5.0 与采集发布 CLI 均纳入离线回归。
+- CNINFO Live Smoke 未执行；没有发起真实 CNINFO 请求，也没有批量下载公告/PDF。
+- D3.5.1 只完成公告候选元数据接入。CNINFO 源能力仍标记 unverified；RT-060～RT-072 真实验收状态不变。
+- 下一步 D3.5.2：受控下载单份原始 PDF，验证 SHA-256、文件大小与来源 URL；提取文本并标记 OCR-required；建立“明确日期证据”抽取与人工复核门禁，禁止从标题推断业务生效日期。
