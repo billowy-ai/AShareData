@@ -121,6 +121,10 @@ def extract_cninfo_event_candidates(
     return {
         "announcement_id": announcement_id, "security_code": canonical,
         "announcement_title": title,
+        "announcement_date": announcement.get("announcement_date"),
+        "announced_at": announcement.get("announced_at"),
+        "query_category": announcement.get("query_category"),
+        "source": announcement.get("source", "cninfo"),
         "source_record_id": announcement.get("source_record_id"),
         "source_url": announcement.get("source_url"),
         "document_sha256": announcement.get("document_sha256"),
