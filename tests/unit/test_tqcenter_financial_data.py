@@ -117,3 +117,42 @@ def test_tqcenter_financial_collector_uses_shared_native_client(monkeypatch):
     rows = list(collector.collect(request))
     assert rows[0]["report_period"] == "2024-12-31"
     assert calls[0]["field_list"] == ["FN1"]
+
+
+def test_manual_tqcenter_financial_smoke_is_bounded_and_marks_pit_limits(monkeypatch, capsys):
+    import importlib.util
+    import json
+    import sys
+    from pathlib import Path
+
+    script = Path(__file__).resolve().parents[2] / "scripts/smoke_tqcenter_financial_data.py"
+    spec = importlib.util.spec_from_file_location("smoke_tqcenter_financial_test", script)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+
+    class FakeCollector:
+        def __init__(self, **kwargs):
+            pass
+        def collect(self, request):
+            assert request.parameters["field_list"] == ["FN1", "FN96"]
+            assert request.parameters["report_type"] == "announce_time"
+            return [{
+                "security_code": "600000.SH",
+                "report_period": "2024-12-31",
+                "announcement_date": "2025-04-03",
+                "source_payload": {"FN1": 1.25},
+            }]
+
+    monkeypatch.setattr(module, "TQCenterFinancialDataCollector", FakeCollector)
+    monkeypatch.setattr(sys, "argv", [
+        "smoke_tqcenter_financial_data.py",
+        "--security-code", "600000.SH",
+        "--fields", "FN1,FN96",
+        "--start-date", "2025-01-01",
+        "--end-date", "2025-12-31",
+    ])
+    module.main()
+    result = json.loads(capsys.readouterr().out)
+    assert result["row_count"] == 1
+    assert "available_at remains date-granular" in result["pit_note"]
+    assert "not converted to NULL" in result["null_semantics"]
