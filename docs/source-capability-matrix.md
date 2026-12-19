@@ -276,3 +276,6 @@ TQCenter T3 专业财务 RAW 适配离线回归：Batch CI Run #49，456 passed�
 
 
 TQCenter 当前成员快照已接入现有行业/概念采集脚本：industry 使用 tdx_industry，concept 使用 tdx_concept；native 模式要求调用方传入经 get_sector_list 核验的 block code 列表，限制 10 个 block，并将 snapshot_date 限制为当天。RAW→NORMALIZED 复用现有 schema 和 Manifest lineage。
+
+
+TQCenter T4 行业/概念快照适配离线回归：Batch CI Run #50，462 passed、0 failed、3 warnings；真实 Windows TQCenter block code 和返回成员尚未核验。
