@@ -188,8 +188,9 @@ def normalize_cninfo_event_announcements(
             "stockCode": base, "announcementId": record_id, "orgId": org_id,
             "announcementTime": announced_at.astimezone(local_tz).strftime("%Y-%m-%d %H:%M:%S"),
         })
-        adjunct = str(raw.get("adjunctUrl", "") or "").lstrip("/")
-        document_url = CNINFO_DOCUMENT_BASE_URL + adjunct if adjunct else None
+        adjunct = str(raw.get("adjunctUrl", "") or "").strip()
+        document_url = (adjunct if adjunct.startswith(("https://", "http://")) else
+                        CNINFO_DOCUMENT_BASE_URL + adjunct.lstrip("/") if adjunct else None)
         normalized.append({
             "announcement_id": announcement_id, "security_code": canonical,
             "announcement_title": title, "announcement_date": announcement_date,
