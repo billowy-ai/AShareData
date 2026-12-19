@@ -78,7 +78,7 @@ def approve_cninfo_event_candidates(
         raise ValueError("source_record_id and source_url are required for approval")
 
     seen_decisions = set()
-    audit, event_inputs = [], []
+    audit, event_inputs, approved_provenance = [], [], []
     for index, item in enumerate(decisions):
         if not isinstance(item, Mapping):
             raise TypeError(f"review decision {index} must be an object")
@@ -131,6 +131,10 @@ def approve_cninfo_event_candidates(
                 "end_date": None, "reason": note, "source_record_id": source_record_id,
                 "source_url": source_url, "revision_id": revision_id,
             })
+            approved_provenance.append({
+                "candidate_id": candidate_id, "date_evidence_id": str(date_evidence_id),
+                "revision_id": revision_id, "reviewer_note": note,
+            })
         elif date_evidence_id is not None:
             raise ValueError("reject/defer decisions must not set effective_date_evidence_id")
         audit.append({
@@ -147,12 +151,19 @@ def approve_cninfo_event_candidates(
     review_id = sha256(
         f"{announcement_id}|{reviewer}|{reviewed_at.isoformat()}".encode("utf-8")
     ).hexdigest()
+    events_by_revision = {row["revision_id"]: row for row in normalized_events}
+    event_provenance = [{
+        **item, "event_id": events_by_revision[item["revision_id"]]["event_id"],
+        "review_id": review_id, "document_sha256": document_sha,
+        "reviewer": reviewer, "reviewed_at": reviewed_at.isoformat(),
+    } for item in approved_provenance]
     return {
         "review_schema_version": "1.0.0", "review_id": review_id,
         "announcement_id": announcement_id, "security_code": security,
         "document_sha256": document_sha, "reviewer": reviewer,
         "reviewed_at": reviewed_at.isoformat(), "decisions": audit,
         "normalized_events": normalized_events,
+        "event_provenance": event_provenance,
         "approved_event_count": len(normalized_events),
         "published": False, "ready_for_catalog_import": bool(normalized_events),
         "no_automatic_event_publish": True,
