@@ -261,7 +261,22 @@ def analyze_data_health(
         "levels": json.loads(entry["levels_json"]),
         "evidence": json.loads(entry["evidence_json"]),
         "issues": json.loads(entry["issues_json"]),
+        "artifact_integrity_status": json.loads(entry["evidence_json"]).get(
+            "artifact_integrity_verification", {}).get("status", "missing"),
+        "manifest_status": json.loads(entry["evidence_json"]).get(
+            "artifact_manifest_verification", {}).get("status", "missing"),
     } for entry in validation_evidence_rows]
+    integrity_statuses = [entry["artifact_integrity_status"] for entry in validation_evidence_records]
+    manifest_statuses = [entry["manifest_status"] for entry in validation_evidence_records]
+    evidence_integrity_summary = {
+        "evidence_count": len(validation_evidence_records),
+        "artifact_integrity_verified_count": integrity_statuses.count("verified"),
+        "artifact_integrity_legacy_unverified_count": integrity_statuses.count("legacy_unverified"),
+        "artifact_integrity_missing_count": integrity_statuses.count("missing"),
+        "manifest_verified_count": manifest_statuses.count("verified"),
+        "manifest_legacy_unverified_count": manifest_statuses.count("legacy_unverified"),
+        "manifest_missing_count": manifest_statuses.count("missing"),
+    }
     assessed_datasets = [item for item in dataset_reports if item["score"] is not None]
     total = len(dataset_reports)
     critical_findings = []
@@ -275,7 +290,7 @@ def analyze_data_health(
     assessed_dimension_count = sum(item["assessed_dimensions"] for item in dataset_reports)
     possible_dimension_count = total * len(DIMENSIONS)
     return {
-        "report_schema_version": "1.2.0",
+        "report_schema_version": "1.3.0",
         "generated_at": now.isoformat(),
         "assessment_scope": "metadata_catalog_plus_real_data_validation_ledger",
         "status": "not_assessed" if not total or not assessed_datasets else
@@ -342,12 +357,14 @@ def analyze_data_health(
         "real_data_validation": ({**validation_ledger,
                                   "status": "ledger_imported_not_independently_verified",
                                   "evidence_count": len(validation_evidence_records),
+                                  "evidence_integrity_summary": evidence_integrity_summary,
                                   "evidence_records": validation_evidence_records,
                                   "note": "RT statuses are copied from the authoritative ledger; evidence links do not upgrade them automatically."
                                   } if validation_ledger is not None else {
                                       "ledger": "docs/real-data-validation-plan.md",
                                       "status": "not_loaded",
                                       "evidence_count": len(validation_evidence_records),
+                                      "evidence_integrity_summary": evidence_integrity_summary,
                                       "evidence_records": validation_evidence_records,
                                       "note": "No RT item is upgraded by this report."
                                   }),
