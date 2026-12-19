@@ -49,6 +49,20 @@ def test_cninfo_fetch_is_one_security_one_category_one_page_and_marks_truncation
     assert calls[1][2]["seDate"] == "2026-12-15~2026-12-19"
 
 
+def test_cninfo_fetch_rejects_positive_total_with_empty_first_page():
+    def get_json(url, params, timeout):
+        return {"stockList": [{"code": "600000", "orgId": "gssh0600000"}]}
+
+    def post_json(url, data, timeout):
+        return {"totalAnnouncement": "12", "announcements": []}
+
+    with pytest.raises(ValueError, match="empty first page"):
+        fetch_cninfo_event_announcements(
+            "600000.SH", date(2026, 12, 18), date(2026, 12, 18),
+            get_json=get_json, post_json=post_json,
+        )
+
+
 def test_cninfo_fetch_rejects_unbounded_or_invalid_requests_before_network():
     def forbidden(*args):
         raise AssertionError("network transport must not be called")
