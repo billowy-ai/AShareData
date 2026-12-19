@@ -30,7 +30,7 @@ Each call contains:
 
 The collector does not guess or rewrite API parameters. It executes the plan exactly as written, captures the raw return structure, and records errors without stopping later calls.
 
-Only explicitly named securities are accepted, with at most 10 securities per call. Date ranges are capped at 4,000 calendar days per call. At most 100 calls are allowed in one run. The collector has no retry loop and never discovers or downloads the full market automatically.
+Only explicitly named securities are accepted, with at most 10 securities per call. Date ranges are capped at 15,000 calendar days per call. At most 100 calls are allowed in one run. The collector has no retry loop and never discovers or downloads the full market automatically.
 
 ## Output structure
 
