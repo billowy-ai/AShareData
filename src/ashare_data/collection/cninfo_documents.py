@@ -131,13 +131,13 @@ def extract_cninfo_pdf_text(
     selected_pages = min(page_count, max_pages)
     chunks, char_count, pages_read = [], 0, 0
     for index in range(selected_pages):
+        remaining = max_text_chars - char_count
+        if remaining <= 0:
+            break
         page_text = reader.pages[index].extract_text() or ""
         pages_read += 1
         if not isinstance(page_text, str):
             raise TypeError(f"PDF page {index + 1} extractor returned non-text")
-        remaining = max_text_chars - char_count
-        if remaining <= 0:
-            break
         clipped = page_text[:remaining]
         chunks.append(clipped)
         char_count += len(clipped)
