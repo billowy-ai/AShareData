@@ -786,3 +786,37 @@ def test_akshare_daily_smoke_reports_rate_limit_without_retry(tmp_path, monkeypa
     assert len(calls) == 1
     assert result["status"] == "deferred_rate_limited"
     assert result["live_validation"] == "not_completed"
+
+
+def test_tqcenter_native_stock_collector_reuses_native_market_data_adapter(monkeypatch):
+    from ashare_data.collection import index_daily
+    from ashare_data.collection.daily_bars import (
+        fetch_tqcenter_daily_bars, tqcenter_native_collector,
+    )
+
+    calls = []
+    def fake_fetch(code, start, end, *, initialize_path=None):
+        calls.append((code, start, end, initialize_path))
+        return [{
+            "trade_date": "2026-12-14", "open": "10", "high": "11",
+            "low": "9", "close": "10.5", "volume": "12", "turnover": "1.2345",
+        }]
+    monkeypatch.setattr(index_daily, "fetch_tqcenter_index_daily_bars", fake_fetch)
+    start = date(2026, 12, 14)
+    end = date(2026, 12, 14)
+    assert fetch_tqcenter_daily_bars(
+        "600000.SH", start, end, initialize_path="C:/tdx/client.py",
+    )[0]["close"] == "10.5"
+
+    collector = tqcenter_native_collector(
+        volume_unit="lot", turnover_unit="10k_CNY",
+        initialize_path="C:/tdx/client.py",
+    )
+    rows = collector.collect(request("tqcenter", start=start, end=end))
+    assert rows[0]["volume"] == 1200
+    assert rows[0]["turnover"] == 12345
+    assert rows[0]["adjustment"] == "none"
+    assert calls == [
+        ("600000.SH", start, end, "C:/tdx/client.py"),
+        ("600000.SH", start, end, "C:/tdx/client.py"),
+    ]
