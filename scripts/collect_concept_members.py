@@ -14,6 +14,7 @@ from ashare_data.collection.concepts import (
     normalize_concept_member_snapshot,
 )
 from ashare_data.collection.engine import CollectionEngine
+from ashare_data.collection.sector_membership import native_tqcenter_sector_fetcher
 from ashare_data.collection.protocol import BaseCollector, CollectionRequest, CollectorRegistry
 from ashare_data.dataset_pipeline import build_dataset_table, publish_dataset
 from ashare_data.metadata import MetadataCatalog, file_record, read_manifest
@@ -45,7 +46,8 @@ class RawConceptSnapshotCollector(BaseCollector):
         params = request.parameters
         total = 0
         for code in params["concept_codes"]:
-            rows = list(self.fetch_one(params["concept_name_by_code"].get(code, code)))
+            fetch_key = code if self.source_id == "tqcenter" else params["concept_name_by_code"].get(code, code)
+            rows = list(self.fetch_one(fetch_key))
             if not rows:
                 raise ValueError(f"empty concept membership response: {code}")
             for row in rows:
@@ -70,7 +72,9 @@ def main():
     parser.add_argument("--snapshot-date", required=True)
     parser.add_argument("--concept-codes", required=True, help="Comma-separated selected concept codes; maximum 20")
     parser.add_argument("--concept-names", help="AKShare JSON mapping concept code to Eastmoney concept name")
-    parser.add_argument("--tqcenter-callable", help="TQCenter module:function accepting concept name/code")
+    parser.add_argument("--tqcenter-callable", help="Optional custom TQCenter module:function accepting a block code")
+    parser.add_argument("--tqcenter-verified-codes", help="Comma-separated block codes checked against local get_sector_list")
+    parser.add_argument("--tqcenter-initialize-path", default=str(Path(__file__).resolve()))
     parser.add_argument("--member-code-column", default="代码")
     parser.add_argument("--max-rows", type=int, default=10_000)
     parser.add_argument("--run-id", required=True)
@@ -98,11 +102,26 @@ def main():
         fetch_one = fetch_akshare_concept_members
         member_column = "代码"
     else:
-        if not args.tqcenter_callable:
-            raise SystemExit("TQCenter requires --tqcenter-callable")
+        if args.taxonomy != "tdx_concept":
+            raise SystemExit("native TQCenter concept source requires --taxonomy tdx_concept")
+        if snapshot_date != datetime.now(ZoneInfo("Asia/Shanghai")).date():
+            raise SystemExit("TQCenter get_stock_list_in_sector is current-only; --snapshot-date must be today in Asia/Shanghai")
+        verified = [v.strip().upper() for v in (args.tqcenter_verified_codes or "").split(",") if v.strip()]
+        if not verified or set(codes) - set(verified):
+            raise SystemExit("TQCenter requires --tqcenter-verified-codes covering every requested block code")
+        if len(codes) > 10:
+            raise SystemExit("TQCenter local membership collection is limited to 10 blocks per run")
         names = json.loads(args.concept_names) if args.concept_names else {}
-        fetch_one = _callable(args.tqcenter_callable)
-        member_column = args.member_code_column
+        fetch_one = (
+            _callable(args.tqcenter_callable) if args.tqcenter_callable
+            else native_tqcenter_sector_fetcher(
+                taxonomy="tdx_concept", snapshot_date=snapshot_date,
+                verified_block_codes=verified,
+                initialize_path=args.tqcenter_initialize_path,
+                max_members=min(args.max_rows, 10000),
+            )
+        )
+        member_column = args.member_code_column if args.tqcenter_callable else "Code"
 
     collector = RawConceptSnapshotCollector(args.source, fetch_one, member_column)
     registry = CollectorRegistry()
