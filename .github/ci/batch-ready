@@ -1,12 +1,11 @@
-batch_id: 2026-12-19-d3.5.4-cninfo-human-approval
+batch_id: 2026-12-19-d3.5.4-cninfo-human-approval-fix1
 branch: future
 scope:
-  - add stable date_evidence_id references and review-only candidate package identity
   - verify original PDF and extracted text SHA-256, sizes, paths, source URL and announcement identity before parsing
   - bind human review to announcement_id, security_code, PDF hash and extracted text hash
   - require timezone-aware reviewer identity, unique decisions and role-matched explicit date evidence
   - block OCR-required/truncated text and require explicit confirmation for conditional notices
   - generate normalized security_events JSON only for approved decisions with per-event provenance
   - preserve published=false and no Catalog/Parquet/RT ledger writes
-  - test hash tampering, identity mismatch, date-role mismatch, conditional approval, reject/defer and provenance
-summary: "D3.5.4 CNINFO human approval and evidence-binding gate; offline CI only, no real PDF or event publication."
+  - align artifact-tamper assertion with early text-size validation
+summary: "D3.5.4 human approval and evidence binding consolidated regression retry; offline only."
