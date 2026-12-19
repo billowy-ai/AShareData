@@ -1,4 +1,4 @@
-"""One-symbol security-master end-to-end smoke test."""
+"""One-symbol security-master end-to-end smoke test for configured sources."""
 from __future__ import annotations
 
 import argparse
@@ -14,6 +14,8 @@ from ashare_data.collection.security_master import (
     fetch_akshare_security,
     fetch_baostock_security,
     fetch_efinance_security,
+    TQCenterBatchSecurityMasterCollector,
+    TQCENTER_SECURITY_COLUMNS,
 )
 from ashare_data.metadata import MetadataCatalog
 from ashare_data.metadata.source_registry import load_source_registry
@@ -27,24 +29,29 @@ ROOT = Path(__file__).resolve().parents[1]
 def main() -> None:
     parser = argparse.ArgumentParser(description="Fetch exactly one security record.")
     parser.add_argument("--security-code", required=True, help="One explicit code, e.g. 600000.SH")
-    parser.add_argument("--source", choices=("akshare", "baostock", "efinance"), default="baostock")
+    parser.add_argument("--source", choices=("akshare", "baostock", "efinance", "tqcenter"), default="baostock")\n    parser.add_argument("--tqcenter-initialize-path", default=str(Path(__file__).resolve()))
     args = parser.parse_args()
 
     code = args.security_code.strip().upper()
     if not re.fullmatch(r"\d{6}\.(SH|SZ|BJ)", code):
         raise SystemExit("security-code must be exactly one code with .SH, .SZ or .BJ suffix")
 
-    if args.source == "akshare":
-        fetch_one = fetch_akshare_security
-        columns = {"code": "代码", "name": "名称", "list_date": "上市时间"}
-    elif args.source == "baostock":
-        fetch_one = fetch_baostock_security
-        columns = {"code": "代码", "name": "名称", "list_date": "上市时间", "delisting_date": "退市时间", "status": "状态"}
+    if args.source == "tqcenter":
+        collector = TQCenterBatchSecurityMasterCollector(
+            initialize_path=args.tqcenter_initialize_path,
+        )
+        columns = TQCENTER_SECURITY_COLUMNS
     else:
-        fetch_one = fetch_efinance_security
-        columns = {"code": "代码", "name": "名称"}
-
-    collector = SecurityMasterCollector(args.source, fetch_one, columns)
+        if args.source == "akshare":
+            fetch_one = fetch_akshare_security
+            columns = {"code": "代码", "name": "名称", "list_date": "上市时间"}
+        elif args.source == "baostock":
+            fetch_one = fetch_baostock_security
+            columns = {"code": "代码", "name": "名称", "list_date": "上市时间", "delisting_date": "退市时间", "status": "状态"}
+        else:
+            fetch_one = fetch_efinance_security
+            columns = {"code": "代码", "name": "名称"}
+        collector = SecurityMasterCollector(args.source, fetch_one, columns)
     request = CollectionRequest(
         args.source, "security_master", f"manual-one-symbol-{args.source}",
         security_codes=(code,),
