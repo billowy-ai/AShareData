@@ -309,3 +309,37 @@ def test_import_rejects_manifest_identity_mismatch(tmp_path):
     with MetadataCatalog(tmp_path / "manifest-mismatch.duckdb") as catalog:
         with pytest.raises(ValueError, match="manifest commit does not match"):
             register_validation_evidence(catalog, payload, _ledger(), evidence_base_dir=bundle)
+
+
+
+@pytest.mark.parametrize("damage, message", [
+    ("missing", "requires manifest_path"),
+    ("escape", "manifest path escapes evidence base directory"),
+    ("tamper", "manifest SHA-256 mismatch"),
+])
+def test_import_rejects_missing_escaped_or_tampered_manifest(tmp_path, damage, message):
+    import hashlib
+
+    payload = _payload()
+    record = payload["evidence_records"][0]
+    bundle = tmp_path / "manifest-bundle"
+    bundle.mkdir()
+    artifacts = {}
+    for name, content in {"raw": b"raw", "normalized": b"normalized", "report": b"report"}.items():
+        path = bundle / f"{name}.json"
+        path.write_bytes(content)
+        artifacts[name] = {"path": str(path.resolve()), "sha256": hashlib.sha256(content).hexdigest(),
+                           "size_bytes": len(content)}
+    record["evidence"].update(raw=artifacts["raw"]["path"], report=artifacts["report"]["path"],
+                              artifact_integrity={"algorithm": "sha256", "artifacts": artifacts})
+    _write_manifest(record, bundle)
+    if damage == "missing":
+        record["evidence"].pop("manifest_path")
+    elif damage == "escape":
+        record["evidence"]["manifest_path"] = str((tmp_path / "outside-manifest.json").resolve())
+    else:
+        with (bundle / "manifest.json").open("ab") as handle:
+            handle.write(b" ")
+    with MetadataCatalog(tmp_path / f"manifest-{damage}.duckdb") as catalog:
+        with pytest.raises(ValueError, match=message):
+            register_validation_evidence(catalog, payload, _ledger(), evidence_base_dir=bundle)
