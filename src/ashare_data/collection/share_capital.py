@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Callable, Mapping
-from datetime import date
+from datetime import date, datetime
 from typing import Any
 
 from ..security_master import security_code
@@ -23,7 +23,9 @@ def _canonical_code(value: str) -> str:
 
 
 def _date_value(value: Any) -> date:
-    if isinstance(value, date):
+    if isinstance(value, datetime):
+        return value.date()
+    if type(value) is date:
         return value
     if isinstance(value, bool):
         raise ValueError("TQCenter share-capital Date must not be boolean")
@@ -70,7 +72,7 @@ def _envelope_rows(payload: Any, *, code: str, start: date | None = None,
         if not {"Date", "Zgb", "Ltgb"}.issubset(row):
             raise ValueError("TQCenter share-capital row requires Date, Zgb and Ltgb")
         day = _date_value(row["Date"])
-        if start is not None and day < start or end is not None and day > end:
+        if (start is not None and day < start) or (end is not None and day > end):
             raise ValueError(f"TQCenter share-capital date outside requested range: {day}")
         if day in seen:
             raise ValueError(f"TQCenter returned duplicate share-capital date: {day}")
@@ -133,6 +135,8 @@ def fetch_tqcenter_share_capital_on_dates(
     canonical = _canonical_code(code)
     if not callable(get_gb_info):
         raise TypeError("get_gb_info must be callable")
+    if date_list is None:
+        raise ValueError("date_list is required for selected-date queries")
     dates = list(date_list)
     if not dates or any(type(day) is not date for day in dates):
         raise ValueError("date_list must contain explicit datetime.date values")
