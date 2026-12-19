@@ -184,10 +184,10 @@ def normalize_cninfo_event_announcements(
         if announcement_id in seen:
             raise ValueError("duplicate CNINFO announcement in bounded result")
         seen.add(announcement_id)
-        detail_url = (
-            f"{CNINFO_DETAIL_URL}?stockCode={base}&announcementId={record_id}"
-            f"&orgId={org_id}&announcementTime={announced_at.astimezone(local_tz).strftime('%Y-%m-%d %H:%M:%S')}"
-        )
+        detail_url = CNINFO_DETAIL_URL + "?" + urlencode({
+            "stockCode": base, "announcementId": record_id, "orgId": org_id,
+            "announcementTime": announced_at.astimezone(local_tz).strftime("%Y-%m-%d %H:%M:%S"),
+        })
         adjunct = str(raw.get("adjunctUrl", "") or "").lstrip("/")
         document_url = CNINFO_DOCUMENT_BASE_URL + adjunct if adjunct else None
         normalized.append({
