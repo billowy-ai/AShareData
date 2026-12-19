@@ -131,3 +131,76 @@ def test_l3_coverage_rejects_observation_above_denominator(tmp_path):
     with MetadataCatalog(tmp_path / "l3-overcount.duckdb") as catalog:
         with pytest.raises(ValueError, match="coverage counts are invalid"):
             register_validation_evidence(catalog, payload, _ledger())
+
+
+def test_import_verifies_all_hashed_artifacts_before_catalog_write(tmp_path):
+    import hashlib
+
+    payload = _payload()
+    record = payload["evidence_records"][0]
+    evidence_dir = tmp_path / "bundle"
+    evidence_dir.mkdir()
+    files = {"raw": b'{"raw":1}\\n', "normalized": b'{"normalized":1}\\n',
+             "report": b'{"status":"ok"}\\n'}
+    integrity = {"algorithm": "sha256", "artifacts": {}}
+    for name, content in files.items():
+        filename = "report.json" if name == "report" else f"{name}.jsonl"
+        artifact_path = evidence_dir / filename
+        artifact_path.write_bytes(content)
+        integrity["artifacts"][name] = {
+            "path": str(artifact_path.resolve()),
+            "sha256": hashlib.sha256(content).hexdigest(),
+            "size_bytes": len(content),
+        }
+    record["evidence"]["raw"] = integrity["artifacts"]["raw"]["path"]
+    record["evidence"]["report"] = integrity["artifacts"]["report"]["path"]
+    record["evidence"]["artifact_integrity"] = integrity
+    with MetadataCatalog(tmp_path / "integrity.duckdb") as catalog:
+        result = register_validation_evidence(catalog, payload, _ledger())
+        rows = catalog.real_data_validation_evidence()
+    assert result["registered_evidence_count"] == 1
+    assert '"status": "verified"' in rows[0]["evidence_json"]
+
+
+@pytest.mark.parametrize("damage, message", [
+    ("tamper", "SHA-256 mismatch"),
+    ("missing", "artifact file is missing"),
+    ("size", "artifact size mismatch"),
+    ("path", "does not match evidence reference"),
+])
+def test_import_rejects_tampered_missing_or_mismatched_artifacts(tmp_path, damage, message):
+    import hashlib
+
+    payload = _payload()
+    record = payload["evidence_records"][0]
+    bundle = tmp_path / "bundle"
+    bundle.mkdir()
+    files = {"raw": b"raw-data", "normalized": b"normalized-data", "report": b"report-data"}
+    integrity = {"algorithm": "sha256", "artifacts": {}}
+    for name, content in files.items():
+        filename = "report.json" if name == "report" else f"{name}.jsonl"
+        artifact_path = bundle / filename
+        artifact_path.write_bytes(content)
+        integrity["artifacts"][name] = {"path": str(artifact_path.resolve()),
+            "sha256": hashlib.sha256(content).hexdigest(), "size_bytes": len(content)}
+    record["evidence"]["raw"] = integrity["artifacts"]["raw"]["path"]
+    record["evidence"]["report"] = integrity["artifacts"]["report"]["path"]
+    record["evidence"]["artifact_integrity"] = integrity
+    if damage == "tamper":
+        (bundle / "raw.jsonl").write_bytes(b"changed")
+    elif damage == "missing":
+        (bundle / "normalized.jsonl").unlink()
+    elif damage == "size":
+        integrity["artifacts"]["raw"]["size_bytes"] += 1
+    else:
+        record["evidence"]["raw"] = str(bundle / "other.jsonl")
+    with MetadataCatalog(tmp_path / f"{damage}.duckdb") as catalog:
+        with pytest.raises(ValueError, match=message):
+            register_validation_evidence(catalog, payload, _ledger())
+
+
+def test_legacy_evidence_without_hashes_is_imported_as_unverified(tmp_path):
+    with MetadataCatalog(tmp_path / "legacy.duckdb") as catalog:
+        register_validation_evidence(catalog, _payload(), _ledger())
+        rows = catalog.real_data_validation_evidence()
+    assert '"status": "legacy_unverified"' in rows[0]["evidence_json"]
