@@ -170,3 +170,57 @@ def write_cninfo_extraction_report(
     path.write_text(json.dumps(report, ensure_ascii=False, sort_keys=True, indent=2) + "\n",
                     encoding="utf-8")
     return path
+
+
+def verify_cninfo_extraction_package(
+    announcement: dict[str, Any],
+    text_path: str | Path,
+    report_path: str | Path,
+) -> tuple[dict[str, Any], str, dict[str, Any]]:
+    """Verify PDF/text artifacts and bind them to one announcement before parsing."""
+    if not isinstance(announcement, dict):
+        raise TypeError("announcement metadata must be an object")
+    report_file = Path(report_path).resolve()
+    text_file = Path(text_path).resolve()
+    report = json.loads(report_file.read_text(encoding="utf-8"))
+    if not isinstance(report, dict) or report.get("report_schema_version") != "1.0.0":
+        raise ValueError("unsupported CNINFO extraction report schema")
+    download, extraction = report.get("download"), report.get("extraction")
+    if not isinstance(download, dict) or not isinstance(extraction, dict):
+        raise ValueError("CNINFO extraction report is missing download/extraction metadata")
+    if (download.get("announcement_id") != announcement.get("announcement_id")
+            or download.get("security_code") != announcement.get("security_code")):
+        raise ValueError("PDF extraction report does not match announcement identity")
+    if download.get("source_url") != announcement.get("document_url"):
+        raise ValueError("PDF extraction source URL does not match announcement metadata")
+    final_url = urlparse(str(download.get("final_url", "")))
+    if final_url.scheme != "https" or final_url.hostname != _ALLOWED_HOST:
+        raise ValueError("PDF extraction report final URL is outside the CNINFO static host")
+    pdf_file = Path(str(download.get("path", ""))).resolve()
+    if not pdf_file.is_file():
+        raise FileNotFoundError("original CNINFO PDF is missing")
+    pdf_bytes = pdf_file.read_bytes()
+    pdf_sha = hashlib.sha256(pdf_bytes).hexdigest()
+    if (not pdf_bytes.startswith(b"%PDF-") or pdf_sha != download.get("sha256")
+            or len(pdf_bytes) != download.get("size_bytes")):
+        raise ValueError("original CNINFO PDF hash/size does not match extraction report")
+    if Path(str(extraction.get("text_path", ""))).resolve() != text_file:
+        raise ValueError("text file path does not match extraction report")
+    text_bytes = text_file.read_bytes()
+    text = text_bytes.decode("utf-8")
+    text_sha = hashlib.sha256(text_bytes).hexdigest()
+    if (text_sha != extraction.get("text_sha256")
+            or len(text_bytes) != extraction.get("text_size_bytes")
+            or len(text) != extraction.get("text_chars")):
+        raise ValueError("extracted text hash/size does not match extraction report")
+    if extraction.get("status") not in {"extracted", "ocr_required"}:
+        raise ValueError("extraction report status is invalid")
+    if not isinstance(extraction.get("truncated"), bool):
+        raise ValueError("extraction report truncated flag is invalid")
+    enriched = dict(announcement)
+    enriched.update(
+        document_sha256=pdf_sha, document_text_sha256=text_sha,
+        document_text_status=extraction["status"],
+        document_text_truncated=extraction["truncated"],
+    )
+    return enriched, text, report
