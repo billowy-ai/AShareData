@@ -1,6 +1,11 @@
-batch_id: 2026-12-19-tqcenter-t1-native-adapters-batch1-retry
+batch_id: 2026-12-19-tqcenter-t2-share-capital-corporate-actions-batch1
 branch: future
 scope:
-  - rerun consolidated validation after correcting the TQCenter stock daily test to assert native get_market_data dividend_type=none
-  - retain all TQCenter batch security, native calendar, shared client, docs and existing D3.5.4 integrity test changes from the preceding batch
-summary: "Retry the single consolidated offline regression after correcting the new unadjusted-market-data assertion; no live provider calls."
+  - add get_gb_info_by_date and get_gb_info bounded RAW adapters with strict dates and row limits
+  - preserve Zgb/Ltgb provider values without guessing units or creating normalized share-capital facts
+  - add one-security 31-calendar-day manual TQCenter share-capital smoke
+  - add native lazy get_divid_factors collection path and retain injected callable support
+  - chunk TQCenter corporate-action pipeline requests into at most 10 securities per request
+  - preserve DataFrame Date index when extracting TQCenter dividend-factor records
+  - add fixture coverage for share-capital validation, manual smoke, dividend Date index and native pipeline wiring
+summary: "TQCenter T2 RAW share-capital and corporate-action native adapter batch; offline regression only, no live provider calls."
