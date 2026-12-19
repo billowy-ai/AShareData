@@ -487,3 +487,6 @@ Added `corporate_actions_pipeline.py` as the application-service abstraction (`C
 - 重跑同一 snapshot/run_id 会复用已完成的 RAW 和 NORMALIZED Manifest，不重复请求或覆盖 Parquet。
 - 新增 11 只证券跨两批的 fixture E2E 测试，覆盖批次大小、lineage 和重复运行幂等。
 - Windows 原生验证尚未执行；当前仅完成代码与 fixture 验证。
+
+
+- 2026-12-19 集中 CI Run #48：448 passed，0 failed，3 warnings；11 只证券跨两批的 RAW/NORMALIZED lineage 和幂等重跑测试通过。Windows 原生 TQCenter smoke 未执行。
