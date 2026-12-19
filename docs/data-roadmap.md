@@ -1061,7 +1061,7 @@ D3 当前完成了执行器、证据保存和层级验收门禁；未完成项�
 - D3.5.2 离线实现与回归完成；下一步 D3.5.3 建立规则化事件类型/明确日期候选提取，并保留人工复核门禁。
 
 
-## D3.5.3 CNINFO 事件类型与明确日期候选提取（离线实现，待集中 CI）
+## D3.5.3 CNINFO 事件类型与明确日期候选提取（离线实现与回归完成）
 
 - 新增规则解析器，从公告标题提取风险警示实施/撤销/变更、停牌/复牌、进入退市整理期、终止上市等事件类型候选。
 - 从 PDF 提取文本中识别明确年月日，保留命中原文、字符位置和上下文，并标注日期角色候选（风险警示、停牌、复牌、退市等）。
@@ -1069,3 +1069,12 @@ D3 当前完成了执行器、证据保存和层级验收门禁；未完成项�
 - 新增 `scripts/classify_cninfo_announcement.py`，输入单条公告元数据与提取文本，输出 review-only JSON。
 - 所有候选始终 `requires_manual_review=true`，并显式 `no_automatic_event_publish=true`；不生成可直接用于 PIT 的 `effective_date`，不写入 `security_events`，不改变 RT 台账。
 - 测试覆盖多事件标题、停复牌组合、明确日期上下文、条件性表述、无关公告、非法日期和文本长度上限。
+
+
+### D3.5.3 集中回归结项（2026-12-19）
+
+- 最终集中回归 [Run #41](https://github.com/billowy-ai/AShareData/actions/runs/50426150766)：**419 passed，0 failed，3 warnings**。
+- Python 3.12 `compileall src scripts` 与完整 pytest 通过。
+- 标题规则候选覆盖风险警示实施/撤销/变更、停牌/复牌、退市整理期与终止上市；正文日期候选保留原文上下文与字符位置。
+- “可能/拟/预计/事先告知”等措辞标记 conditional；所有候选均要求人工复核。
+- Live Smoke skipped；没有请求 CNINFO，也没有下载真实 PDF。RT-060～RT-072 真实验收状态保持不变。
