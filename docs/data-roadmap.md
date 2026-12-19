@@ -1137,3 +1137,8 @@ D3 当前完成了执行器、证据保存和层级验收门禁；未完成项�
 ### TQCenter T3 批次验证记录（2026-12-19）
 
 Batch CI Run #49 成功：456 passed、0 failed、3 warnings。专业财务 RAW adapter 和 T1 证券主数据分批发布代码通过离线回归。Live TQCenter smoke 未执行，真实数据验收状态不变。
+
+
+### T4 TQCenter 行业/概念成分快照适配进展（2026-12-19）
+
+已新增 get_stock_list_in_sector RAW adapter：显式 block_code、taxonomy、snapshot_date；调用方需先核验板块代码，固定 block_type=0/list_type=1。返回仅作为当前成员快照，不伪造历史有效区间。由于不支持代码可能回退到自选股，必须单 block 人工 smoke 核验；get_sector_list 详细参数契约仍待确认。
