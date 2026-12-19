@@ -1,0 +1,155 @@
+{
+  "profile": "phase-1b-adjustment-experiment",
+  "description": "Controlled adjustment-mode experiment on one security with three different end dates.",
+  "notes": [
+    "Run after phase-1. All requests use the same security and start date; only adjustment mode and end date vary.",
+    "Use the exact dividend_type values supported by the installed TQCenter client. This profile uses documented front/back/none values.",
+    "Keep the complete response structures. Do not compare only the latest adjusted close; compare overlapping historical dates."
+  ],
+  "calls": [
+    {
+      "request_id": "none-end-2023",
+      "endpoint": "get_market_data",
+      "parameters": {
+        "field_list": [],
+        "stock_list": [
+          "600000.SH"
+        ],
+        "start_time": "20200101",
+        "end_time": "20231229",
+        "count": 0,
+        "dividend_type": "none",
+        "period": "1d",
+        "fill_data": false
+      }
+    },
+    {
+      "request_id": "front-end-2023",
+      "endpoint": "get_market_data",
+      "parameters": {
+        "field_list": [],
+        "stock_list": [
+          "600000.SH"
+        ],
+        "start_time": "20200101",
+        "end_time": "20231229",
+        "count": 0,
+        "dividend_type": "front",
+        "period": "1d",
+        "fill_data": false
+      }
+    },
+    {
+      "request_id": "back-end-2023",
+      "endpoint": "get_market_data",
+      "parameters": {
+        "field_list": [],
+        "stock_list": [
+          "600000.SH"
+        ],
+        "start_time": "20200101",
+        "end_time": "20231229",
+        "count": 0,
+        "dividend_type": "back",
+        "period": "1d",
+        "fill_data": false
+      }
+    },
+    {
+      "request_id": "none-end-2024",
+      "endpoint": "get_market_data",
+      "parameters": {
+        "field_list": [],
+        "stock_list": [
+          "600000.SH"
+        ],
+        "start_time": "20200101",
+        "end_time": "20241231",
+        "count": 0,
+        "dividend_type": "none",
+        "period": "1d",
+        "fill_data": false
+      }
+    },
+    {
+      "request_id": "front-end-2024",
+      "endpoint": "get_market_data",
+      "parameters": {
+        "field_list": [],
+        "stock_list": [
+          "600000.SH"
+        ],
+        "start_time": "20200101",
+        "end_time": "20241231",
+        "count": 0,
+        "dividend_type": "front",
+        "period": "1d",
+        "fill_data": false
+      }
+    },
+    {
+      "request_id": "back-end-2024",
+      "endpoint": "get_market_data",
+      "parameters": {
+        "field_list": [],
+        "stock_list": [
+          "600000.SH"
+        ],
+        "start_time": "20200101",
+        "end_time": "20241231",
+        "count": 0,
+        "dividend_type": "back",
+        "period": "1d",
+        "fill_data": false
+      }
+    },
+    {
+      "request_id": "none-end-latest",
+      "endpoint": "get_market_data",
+      "parameters": {
+        "field_list": [],
+        "stock_list": [
+          "600000.SH"
+        ],
+        "start_time": "20200101",
+        "end_time": "20261218",
+        "count": 0,
+        "dividend_type": "none",
+        "period": "1d",
+        "fill_data": false
+      }
+    },
+    {
+      "request_id": "front-end-latest",
+      "endpoint": "get_market_data",
+      "parameters": {
+        "field_list": [],
+        "stock_list": [
+          "600000.SH"
+        ],
+        "start_time": "20200101",
+        "end_time": "20261218",
+        "count": 0,
+        "dividend_type": "front",
+        "period": "1d",
+        "fill_data": false
+      }
+    },
+    {
+      "request_id": "back-end-latest",
+      "endpoint": "get_market_data",
+      "parameters": {
+        "field_list": [],
+        "stock_list": [
+          "600000.SH"
+        ],
+        "start_time": "20200101",
+        "end_time": "20261218",
+        "count": 0,
+        "dividend_type": "back",
+        "period": "1d",
+        "fill_data": false
+      }
+    }
+  ]
+}
