@@ -4,6 +4,7 @@ from collections.abc import Callable, Mapping
 from datetime import date
 from typing import Any
 from .protocol import BaseCollector, CollectionRequest
+from ..security_master import optional_date
 
 
 def _code_parts(code: str) -> tuple[str, str]:
@@ -110,17 +111,35 @@ def fetch_akshare_dividend_history(code: str) -> list[dict[str, Any]]:
     ]
 
 
-def fetch_tqcenter_dividend_factors(get_divid_factors: Callable[..., Any], code: str,
-                                    start_date: date, end_date: date) -> list[dict[str, Any]]:
-    """Injected TQCenter query for one security over a provider-supported range."""
+def fetch_tqcenter_dividend_factors(
+    get_divid_factors: Callable[..., Any], code: str,
+    start_date: date, end_date: date, *, max_rows: int | None = None,
+) -> list[dict[str, Any]]:
+    """Fetch one security's TQCenter dividend factors as source-native evidence."""
     canonical = _validated_range(code, start_date, end_date)
     if not callable(get_divid_factors):
         raise TypeError("get_divid_factors must be callable")
-    # Use a caller-supplied positional wrapper around the installed Windows API.
-    frame = get_divid_factors(canonical, start_date.strftime("%Y%m%d"), end_date.strftime("%Y%m%d"))
+    if max_rows is not None and (
+        isinstance(max_rows, bool) or not isinstance(max_rows, int) or max_rows < 1
+    ):
+        raise ValueError("max_rows must be a positive integer")
+    frame = get_divid_factors(
+        canonical, start_date.strftime("%Y%m%d"), end_date.strftime("%Y%m%d"),
+    )
     if frame is None:
         return []
-    rows = frame.to_dict(orient="records") if hasattr(frame, "to_dict") else list(frame)
+    if getattr(frame, "empty", False):
+        return []
+    if hasattr(frame, "to_dict"):
+        # The documented DataFrame sample uses Date as its index, not a column.
+        if (hasattr(frame, "columns") and "Date" not in frame.columns
+                and "date" not in frame.columns and hasattr(frame, "index")):
+            frame = frame.reset_index()
+        rows = frame.to_dict(orient="records")
+    else:
+        rows = list(frame)
+    if max_rows is not None and len(rows) > max_rows:
+        raise ValueError(f"TQCenter returned more than {max_rows} dividend rows")
     output, seen = [], set()
     for row in rows:
         if not isinstance(row, Mapping):
@@ -128,13 +147,18 @@ def fetch_tqcenter_dividend_factors(get_divid_factors: Callable[..., Any], code:
         raw_date = row.get("Date", row.get("date"))
         if raw_date is None:
             raise ValueError("TQCenter row missing Date")
-        day = date.fromisoformat(str(raw_date)[:10])
-        if not start_date <= day <= end_date:
+        if isinstance(raw_date, float) and raw_date.is_integer():
+            raw_date = int(raw_date)
+        day = optional_date(raw_date)
+        if day is None or not start_date <= day <= end_date:
             raise ValueError(f"TQCenter ex-date outside requested range: {day}")
         if day in seen:
             raise ValueError(f"TQCenter duplicate ex-date: {day}")
         seen.add(day)
-        output.append({"security_code": canonical, "ex_date": day.isoformat(), "source_payload": dict(row)})
+        output.append({
+            "security_code": canonical, "ex_date": day.isoformat(),
+            "source_payload": dict(row),
+        })
     return output
 
 
@@ -192,15 +216,25 @@ class AKShareDividendDetailCollector(BaseCollector):
 
 class TQCenterDividendCollector(BaseCollector):
     source_id, dataset_name = "tqcenter", "corporate_actions_raw"
-    def __init__(self, get_divid_factors: Callable[..., Any]):
+
+    def __init__(self, get_divid_factors: Callable[..., Any] | None = None,
+                 *, initialize_path=None):
         self.get_divid_factors = get_divid_factors
+        self.initialize_path = initialize_path
+
     def collect(self, request: CollectionRequest):
         if request.source_id != self.source_id or request.dataset_name != self.dataset_name:
             raise ValueError("request does not match TQCenter dividend collector")
-        if not request.security_codes or request.start_date is None or request.end_date is None:
-            raise ValueError("TQCenter requires securities and explicit dates")
+        if not 1 <= len(request.security_codes) <= 10 or request.start_date is None or request.end_date is None:
+            raise ValueError("TQCenter requires 1..10 securities and explicit dates")
+        fetch = self.get_divid_factors
+        if fetch is None:
+            from .tqcenter_client import get_tqcenter_client
+            fetch = get_tqcenter_client(self.initialize_path or __file__).get_divid_factors
         rows = []
         for code in request.security_codes:
-            rows.extend(fetch_tqcenter_dividend_factors(self.get_divid_factors, code,
-                request.start_date, request.end_date))
+            rows.extend(fetch_tqcenter_dividend_factors(
+                fetch, code, request.start_date, request.end_date,
+                max_rows=request.parameters.get("max_rows"),
+            ))
         return rows
