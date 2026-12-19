@@ -59,7 +59,7 @@ def _records(payload: Any) -> list[dict[str, Any]]:
 
 def _envelope_rows(payload: Any, *, code: str, start: date | None = None,
                    end: date | None = None, max_rows: int | None = None,
-                   endpoint: str) -> list[dict[str, Any]]:
+                   endpoint: str, expected_dates: set[date] | None = None) -> list[dict[str, Any]]:
     if max_rows is not None and (
         isinstance(max_rows, bool) or not isinstance(max_rows, int) or max_rows < 1
     ):
@@ -72,6 +72,8 @@ def _envelope_rows(payload: Any, *, code: str, start: date | None = None,
         if not {"Date", "Zgb", "Ltgb"}.issubset(row):
             raise ValueError("TQCenter share-capital row requires Date, Zgb and Ltgb")
         day = _date_value(row["Date"])
+        if expected_dates is not None and day not in expected_dates:
+            raise ValueError(f"TQCenter returned an unrequested share-capital date: {day}")
         if (start is not None and day < start) or (end is not None and day > end):
             raise ValueError(f"TQCenter share-capital date outside requested range: {day}")
         if day in seen:
@@ -155,6 +157,7 @@ def fetch_tqcenter_share_capital_on_dates(
     return _envelope_rows(
         payload, code=canonical, start=dates[0], end=dates[-1],
         max_rows=max_rows, endpoint="get_gb_info",
+        expected_dates=set(dates),
     )
 
 
