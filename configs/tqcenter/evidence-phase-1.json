@@ -1,0 +1,117 @@
+{
+  "profile": "phase-1-core",
+  "description": "Bounded first evidence batch. Explicit securities only; daily unadjusted bars and calendar samples.",
+  "notes": [
+    "This profile does not enumerate the market.",
+    "The batch security-master call uses an empty field_list to request all documented fields.",
+    "Daily bars are unadjusted only. Separate adjustment experiments are provided in the phase-1 extended profile after checking local client support.",
+    "The end date should be the last fully downloaded trading date in the local TQCenter client."
+  ],
+  "calls": [
+    {
+      "request_id": "security-master-batch",
+      "endpoint": "get_stock_info_batch",
+      "parameters": {
+        "stock_list": [
+          "600000.SH",
+          "000001.SZ",
+          "300750.SZ",
+          "688318.SH",
+          "600519.SH"
+        ],
+        "field_list": [],
+        "return_df": false
+      }
+    },
+    {
+      "request_id": "calendar-recent",
+      "endpoint": "get_trading_dates",
+      "parameters": {
+        "market": "SH",
+        "start_time": "20240101",
+        "end_time": "20261218",
+        "count": -1
+      }
+    },
+    {
+      "request_id": "bars-600000-none",
+      "endpoint": "get_market_data",
+      "parameters": {
+        "field_list": [],
+        "stock_list": [
+          "600000.SH"
+        ],
+        "start_time": "20200101",
+        "end_time": "20261218",
+        "count": 0,
+        "dividend_type": "none",
+        "period": "1d",
+        "fill_data": false
+      }
+    },
+    {
+      "request_id": "bars-000001-none",
+      "endpoint": "get_market_data",
+      "parameters": {
+        "field_list": [],
+        "stock_list": [
+          "000001.SZ"
+        ],
+        "start_time": "20200101",
+        "end_time": "20261218",
+        "count": 0,
+        "dividend_type": "none",
+        "period": "1d",
+        "fill_data": false
+      }
+    },
+    {
+      "request_id": "bars-300750-none",
+      "endpoint": "get_market_data",
+      "parameters": {
+        "field_list": [],
+        "stock_list": [
+          "300750.SZ"
+        ],
+        "start_time": "20180701",
+        "end_time": "20261218",
+        "count": 0,
+        "dividend_type": "none",
+        "period": "1d",
+        "fill_data": false
+      }
+    },
+    {
+      "request_id": "bars-688318-none",
+      "endpoint": "get_market_data",
+      "parameters": {
+        "field_list": [],
+        "stock_list": [
+          "688318.SH"
+        ],
+        "start_time": "20190701",
+        "end_time": "20261218",
+        "count": 0,
+        "dividend_type": "none",
+        "period": "1d",
+        "fill_data": false
+      }
+    },
+    {
+      "request_id": "bars-600519-none",
+      "endpoint": "get_market_data",
+      "parameters": {
+        "field_list": [],
+        "stock_list": [
+          "600519.SH"
+        ],
+        "start_time": "20200101",
+        "end_time": "20261218",
+        "count": 0,
+        "dividend_type": "none",
+        "period": "1d",
+        "fill_data": false
+      }
+    }
+  ]
+}
