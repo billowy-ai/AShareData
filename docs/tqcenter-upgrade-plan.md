@@ -186,3 +186,14 @@ GitHub Actions 只跑离线代码/fixture/少量受控结构检查。TQCenter �
 - 现有指数日线 native get_market_data 路径继续复用；公司行为仍保留注入式适配器及本地 smoke。
 - 本轮未新增 Schema；优先复用 security_master、stock_daily、index_daily、trade_calendar 和 corporate_actions_raw。
 - 当前离线测试尚未触发集中 CI；Windows TQCenter 原生验证未执行，行情单位未确认。
+
+
+### T2 前置适配进展（2026-12-19）
+
+已先实现 TQCenter 股本接口的 RAW 层适配：
+- get_gb_info_by_date：单证券日期区间查询。
+- get_gb_info：单证券显式升序日期列表查询。
+- 结果只保留 Date/Zgb/Ltgb 原始 payload 和规范证券/日期 envelope，不声明单位、不生成股本变更事件。
+- 手动 Windows smoke 限制单证券和 31 个自然日；依赖本地已下载对应证券日 K 线。
+
+尚未新增 NORMALIZED Schema，也未做真实客户端验证。后续必须先核实 Zgb/Ltgb 单位、重复日值的含义、历史可用范围和可用时间，再决定历史股本模型。
