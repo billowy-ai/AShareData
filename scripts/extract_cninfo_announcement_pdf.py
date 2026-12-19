@@ -6,6 +6,7 @@ import hashlib
 import json
 from pathlib import Path
 
+from ashare_data.security_master import security_code
 from ashare_data.collection.cninfo_documents import (
     DEFAULT_MAX_PAGES, DEFAULT_MAX_PDF_BYTES, DEFAULT_MAX_TEXT_CHARS,
     download_cninfo_announcement_pdf, extract_cninfo_pdf_text,
@@ -16,11 +17,21 @@ from ashare_data.collection.cninfo_documents import (
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--url", required=True, help="CNINFO static PDF URL")
+    parser.add_argument("--announcement-id", required=True)
+    parser.add_argument("--security-code", required=True, help="Canonical CODE.SH/SZ/BJ")
     parser.add_argument("--output-dir", required=True)
     parser.add_argument("--max-bytes", type=int, default=DEFAULT_MAX_PDF_BYTES)
     parser.add_argument("--max-pages", type=int, default=DEFAULT_MAX_PAGES)
     parser.add_argument("--max-text-chars", type=int, default=DEFAULT_MAX_TEXT_CHARS)
     args = parser.parse_args()
+
+    try:
+        base, exchange = args.security_code.strip().upper().rsplit(".", 1)
+        canonical_code = security_code(base, exchange)
+    except (ValueError, TypeError) as exc:
+        raise SystemExit(f"--security-code must be canonical CODE.SH/SZ/BJ: {exc}") from exc
+    if not args.announcement_id.strip():
+        raise SystemExit("--announcement-id must be non-empty")
 
     output_dir = Path(args.output_dir).resolve()
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -34,6 +45,8 @@ def main() -> int:
     download = download_cninfo_announcement_pdf(
         args.url, pdf_path, max_bytes=args.max_bytes,
     )
+    download["announcement_id"] = args.announcement_id.strip()
+    download["security_code"] = canonical_code
     extraction = extract_cninfo_pdf_text(
         pdf_path, max_pages=args.max_pages, max_text_chars=args.max_text_chars,
     )
