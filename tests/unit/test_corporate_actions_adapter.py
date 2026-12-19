@@ -304,3 +304,25 @@ def test_tqcenter_corporate_action_pipeline_chunks_large_security_universe():
     )
     assert rows == []
     assert calls == list(codes)
+
+
+def test_corporate_action_pipeline_can_opt_in_to_native_tqcenter(monkeypatch):
+    from ashare_data.collection import tqcenter_client
+    from ashare_data.corporate_actions_pipeline import CorporateActionReconciliationPipeline
+
+    calls = []
+    class FakeTQ:
+        def get_divid_factors(self, *args):
+            calls.append(args)
+            return [{"Date": "2026-06-15", "Type": 1, "Bonus": 5.0}]
+
+    monkeypatch.setattr(tqcenter_client, "get_tqcenter_client", lambda path: FakeTQ())
+    adapters = CorporateActionReconciliationPipeline.default_adapters(
+        tq_include=True, tq_initialize_path="C:/tdx/corporate.py",
+    )
+    rows = adapters["tqcenter"].collect(
+        ("600000.SH",), start_date=date(2026, 1, 1),
+        end_date=date(2026, 12, 31), run_id="tq-ca-native-pipeline",
+    )
+    assert calls == [("600000.SH", "20260101", "20261231")]
+    assert rows[0]["ex_date"] == "2026-06-15"
