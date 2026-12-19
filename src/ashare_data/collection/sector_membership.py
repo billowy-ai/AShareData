@@ -64,8 +64,9 @@ def fetch_tqcenter_sector_members(
         raise ValueError(
             "block_code must be pre-verified against local TQCenter get_sector_list"
         )
-    if isinstance(max_members, bool) or not isinstance(max_members, int) or max_members < 1:
-        raise ValueError("max_members must be a positive integer")
+    if (isinstance(max_members, bool) or not isinstance(max_members, int)
+            or not 1 <= max_members <= 10000):
+        raise ValueError("max_members must be between 1 and 10000")
 
     payload = get_stock_list_in_sector(
         block_code=block_code, block_type=0, list_type=1,
@@ -115,8 +116,11 @@ class TQCenterSectorMembershipCollector(BaseCollector):
             raise ValueError("request does not match TQCenter sector-membership collector")
         params = request.parameters
         block_codes = params.get("block_codes")
+        if isinstance(block_codes, (str, bytes)) or not isinstance(block_codes, (list, tuple)):
+            raise TypeError("block_codes must be a list or tuple")
         if not block_codes or not 1 <= len(block_codes) <= 10:
             raise ValueError("sector request requires 1..10 explicit block_codes")
+        block_codes = [str(code).strip().upper() for code in block_codes]
         if len(set(block_codes)) != len(block_codes):
             raise ValueError("sector request contains duplicate block_codes")
         taxonomy = params.get("taxonomy")
@@ -124,6 +128,8 @@ class TQCenterSectorMembershipCollector(BaseCollector):
         if isinstance(snapshot_date, str):
             snapshot_date = date.fromisoformat(snapshot_date)
         verified = params.get("verified_block_codes", ())
+        if isinstance(verified, (str, bytes)):
+            raise TypeError("verified_block_codes must be a list or tuple")
         fetch = self.get_stock_list_in_sector
         if fetch is None:
             from .tqcenter_client import get_tqcenter_client
