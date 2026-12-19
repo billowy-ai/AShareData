@@ -187,3 +187,27 @@ def test_cninfo_pdf_download_refuses_overwrite_and_content_length_mismatch(tmp_p
             max_bytes=1024, opener=mismatch,
         )
     assert not (tmp_path / "mismatch.pdf").exists()
+
+
+
+def test_cninfo_pdf_text_extraction_enforces_character_cap_and_report_is_immutable(tmp_path):
+    pdf = tmp_path / "fixture.pdf"
+    pdf.write_bytes(b"%PDF-1.4")
+
+    class Page:
+        def extract_text(self):
+            return "公告正文内容" * 100
+
+    class Reader:
+        def __init__(self, path):
+            self.pages = [Page(), Page()]
+
+    extracted = extract_cninfo_pdf_text(
+        pdf, max_pages=2, max_text_chars=50, reader_factory=Reader,
+    )
+    assert extracted["text_chars"] == 50
+    assert extracted["truncated"] is True
+
+    report_path = write_cninfo_extraction_report({}, extracted, tmp_path / "report.json")
+    with pytest.raises(FileExistsError, match="refusing to overwrite"):
+        write_cninfo_extraction_report({}, extracted, report_path)
