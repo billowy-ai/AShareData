@@ -19,12 +19,12 @@ def test_tqcenter_sector_members_are_explicit_verified_current_snapshots():
         ]
 
     rows = fetch_tqcenter_sector_members(
-        fetch, "880001.SH", taxonomy="tdx_industry",
+        fetch, "TEST_BLOCK", taxonomy="tdx_industry",
         snapshot_date=date(2026, 12, 19),
-        verified_block_codes=["880001.SH"],
+        verified_block_codes=["TEST_BLOCK"],
     )
     assert calls == [{
-        "block_code": "880001.SH", "block_type": 0, "list_type": 1,
+        "block_code": "TEST_BLOCK", "block_type": 0, "list_type": 1,
     }]
     assert [row["security_code"] for row in rows] == ["600000.SH", "000001.SZ"]
     assert all(row["temporal_precision"] == "snapshot_only" for row in rows)
@@ -35,13 +35,13 @@ def test_tqcenter_sector_members_reject_unverified_or_empty_blocks():
     with pytest.raises(ValueError, match="pre-verified"):
         fetch_tqcenter_sector_members(
             lambda **_: [{"Code": "600000.SH", "Name": "浦发银行"}],
-            "880001.SH", taxonomy="tdx_industry",
+            "TEST_BLOCK", taxonomy="tdx_industry",
             snapshot_date=date(2026, 12, 19), verified_block_codes=[],
         )
     with pytest.raises(ValueError, match="verify the block code"):
         fetch_tqcenter_sector_members(
-            lambda **_: [], "880001.SH", taxonomy="tdx_industry",
-            snapshot_date=date(2026, 12, 19), verified_block_codes=["880001.SH"],
+            lambda **_: [], "TEST_BLOCK", taxonomy="tdx_industry",
+            snapshot_date=date(2026, 12, 19), verified_block_codes=["TEST_BLOCK"],
         )
 
 
@@ -49,22 +49,22 @@ def test_tqcenter_sector_members_validate_taxonomy_codes_names_and_limits():
     args = {
         "taxonomy": "tdx_concept",
         "snapshot_date": date(2026, 12, 19),
-        "verified_block_codes": ["880001.SH"],
+        "verified_block_codes": ["TEST_BLOCK"],
     }
     with pytest.raises(ValueError, match="taxonomy"):
         fetch_tqcenter_sector_members(
             lambda **_: [{"Code": "600000.SH", "Name": "浦发银行"}],
-            "880001.SH", taxonomy="industry", **{k: v for k, v in args.items() if k != "taxonomy"},
+            "TEST_BLOCK", taxonomy="industry", **{k: v for k, v in args.items() if k != "taxonomy"},
         )
     with pytest.raises(ValueError, match="invalid A-share member code"):
         fetch_tqcenter_sector_members(
             lambda **_: [{"Code": "600000", "Name": "浦发银行"}],
-            "880001.SH", **args,
+            "TEST_BLOCK", **args,
         )
     with pytest.raises(ValueError, match="no Name"):
         fetch_tqcenter_sector_members(
             lambda **_: [{"Code": "600000.SH", "Name": ""}],
-            "880001.SH", **args,
+            "TEST_BLOCK", **args,
         )
     with pytest.raises(ValueError, match="duplicate member"):
         fetch_tqcenter_sector_members(
@@ -72,7 +72,7 @@ def test_tqcenter_sector_members_validate_taxonomy_codes_names_and_limits():
                 {"Code": "600000.SH", "Name": "浦发银行"},
                 {"Code": "600000.SH", "Name": "浦发银行"},
             ],
-            "880001.SH", **args,
+            "TEST_BLOCK", **args,
         )
     with pytest.raises(ValueError, match="more than 1"):
         fetch_tqcenter_sector_members(
@@ -80,7 +80,7 @@ def test_tqcenter_sector_members_validate_taxonomy_codes_names_and_limits():
                 {"Code": "600000.SH", "Name": "浦发银行"},
                 {"Code": "000001.SZ", "Name": "平安银行"},
             ],
-            "880001.SH", max_members=1, **args,
+            "TEST_BLOCK", max_members=1, **args,
         )
 
 
@@ -98,10 +98,10 @@ def test_tqcenter_sector_membership_collector_uses_native_client_and_bounded_blo
     request = CollectionRequest(
         "tqcenter", "sector_membership_raw", "tq-sector-snapshot",
         parameters={
-            "block_codes": ["880001.SH"],
+            "block_codes": ["TEST_BLOCK"],
             "taxonomy": "tdx_industry",
             "snapshot_date": "2026-12-19",
-            "verified_block_codes": ["880001.SH"],
+            "verified_block_codes": ["TEST_BLOCK"],
             "max_members": 100,
         },
     )
@@ -109,7 +109,7 @@ def test_tqcenter_sector_membership_collector_uses_native_client_and_bounded_blo
     assert len(rows) == 1
     assert rows[0]["snapshot_date"] == "2026-12-19"
     assert calls == [{
-        "block_code": "880001.SH", "block_type": 0, "list_type": 1,
+        "block_code": "TEST_BLOCK", "block_type": 0, "list_type": 1,
     }]
 
     too_many = CollectionRequest(
