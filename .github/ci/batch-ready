@@ -1,11 +1,12 @@
-batch_id: 2026-12-19-d3.5.3-cninfo-event-candidates
+batch_id: 2026-12-19-d3.5.4-cninfo-human-approval
 branch: future
 scope:
-  - extract title-based risk warning applied/changed/removed candidates
-  - identify suspension/resumption, delisting arrangement and termination candidates
-  - extract explicit Chinese dates with original text context and character spans
-  - mark possible/proposed/preliminary notices as conditional
-  - retain announcement identity and document SHA while requiring manual review
-  - add classify_cninfo_announcement.py review-only JSON CLI; never publish security_events
-  - test multi-event titles, date roles, conditional wording, invalid dates and text limits
-summary: "D3.5.3 review-only CNINFO event and date candidate extraction; offline CI only, no real PDF or live data."
+  - add stable date_evidence_id references and review-only candidate package identity
+  - verify original PDF and extracted text SHA-256, sizes, paths, source URL and announcement identity before parsing
+  - bind human review to announcement_id, security_code, PDF hash and extracted text hash
+  - require timezone-aware reviewer identity, unique decisions and role-matched explicit date evidence
+  - block OCR-required/truncated text and require explicit confirmation for conditional notices
+  - generate normalized security_events JSON only for approved decisions with per-event provenance
+  - preserve published=false and no Catalog/Parquet/RT ledger writes
+  - test hash tampering, identity mismatch, date-role mismatch, conditional approval, reject/defer and provenance
+summary: "D3.5.4 CNINFO human approval and evidence-binding gate; offline CI only, no real PDF or event publication."
