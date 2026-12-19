@@ -10,3 +10,5 @@ scope:
 summary: "D3.6 offline evidence-gate regression. No live providers or full-history collection."
 
 D3.7: smoke RAW/NORMALIZED/report SHA-256 integrity metadata and unit verification; offline batch regression only.
+
+D3.8: verify RAW/NORMALIZED/report SHA-256 and size before evidence import; reject missing/tampered/mismatched artifacts; preserve legacy evidence as unverified.
