@@ -43,3 +43,88 @@ def test_tq_offline():
     with pytest.raises(ValueError):
         map_tqcenter_record({"c": "000001"}, exchange="SZ",
             columns={"code": "c"}, collected_at=datetime(2026, 1, 1))
+
+
+def test_tqcenter_batch_security_master_is_bounded_and_preserves_provider_fields():
+    from ashare_data.collection.security_master import (
+        TQCenterBatchSecurityMasterCollector, TQCENTER_SECURITY_COLUMNS,
+    )
+    from ashare_data.collection.protocol import CollectionRequest
+
+    calls = []
+    def fake_batch(**kwargs):
+        calls.append(kwargs)
+        return {
+            "600000.SH": {"Name": "浦发银行", "J_start": "19991110",
+                          "IsSTGP": "0", "J_gdrs": "151091.00", "ErrorId": "0"},
+            "000001.SZ": {"Name": "平安银行", "J_start": "19910403",
+                          "IsSTGP": "0", "ErrorId": "0"},
+        }
+
+    collector = TQCenterBatchSecurityMasterCollector(fake_batch)
+    request = CollectionRequest(
+        "tqcenter", "security_master", "tq-batch-security",
+        security_codes=("600000.SH", "000001.SZ"),
+    )
+    rows = list(collector.collect(request))
+    assert len(calls) == 1
+    assert calls[0] == {
+        "stock_list": ["600000.SH", "000001.SZ"],
+        "field_list": [], "return_df": False,
+    }
+    assert [row["security_code"] for row in rows] == ["600000.SH", "000001.SZ"]
+    assert rows[0]["Code"] == "600000"
+    assert rows[0]["IsSTGP"] == "0"
+    assert TQCENTER_SECURITY_COLUMNS == {
+        "code": "Code", "name": "Name", "list_date": "J_start",
+    }
+
+
+def test_tqcenter_batch_security_master_rejects_unbounded_or_incomplete_results():
+    from ashare_data.collection.security_master import fetch_tqcenter_stock_info_batch
+
+    with pytest.raises(ValueError, match="1..10"):
+        fetch_tqcenter_stock_info_batch([], get_stock_info_batch=lambda **_: {})
+    with pytest.raises(ValueError, match="1..10"):
+        fetch_tqcenter_stock_info_batch(
+            [f"{i:06d}.SZ" for i in range(1, 12)],
+            get_stock_info_batch=lambda **_: {},
+        )
+    with pytest.raises(ValueError, match="omitted"):
+        fetch_tqcenter_stock_info_batch(
+            ["600000.SH", "000001.SZ"],
+            get_stock_info_batch=lambda **_: {
+                "600000.SH": {"Name": "浦发银行"},
+            },
+        )
+    with pytest.raises(ValueError, match="unrequested"):
+        fetch_tqcenter_stock_info_batch(
+            ["600000.SH"],
+            get_stock_info_batch=lambda **_: {
+                "000001.SZ": {"Name": "平安银行"},
+            },
+        )
+
+
+def test_tqcenter_batch_security_master_rejects_provider_errors_and_bad_identity():
+    from ashare_data.collection.security_master import fetch_tqcenter_stock_info_batch
+
+    with pytest.raises(RuntimeError, match="ErrorId"):
+        fetch_tqcenter_stock_info_batch(
+            ["600000.SH"],
+            get_stock_info_batch=lambda **_: {
+                "600000.SH": {"Name": "浦发银行", "ErrorId": "7"},
+            },
+        )
+    with pytest.raises(ValueError, match="identity"):
+        fetch_tqcenter_stock_info_batch(
+            ["600000.SH"],
+            get_stock_info_batch=lambda **_: {
+                "600000.SH": {"Name": "浦发银行", "Code": "000001"},
+            },
+        )
+    with pytest.raises(ValueError, match="no Name"):
+        fetch_tqcenter_stock_info_batch(
+            ["600000.SH"],
+            get_stock_info_batch=lambda **_: {"600000.SH": {"Name": ""}},
+        )
