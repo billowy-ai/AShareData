@@ -9,7 +9,8 @@
 | 接口 | 官方本地模式文档 | 当前代码入口 | 数据集/用途 | 当前状态与边界 |
 |---|---|---|---|---|
 | get_stock_info_batch | [批量获取股票基本信息](https://help.tdx.com.cn/quant/docs/markdown/mindoc-1ctuhthaq5qmg/mindoc-1hlnuonsp0amo.html) | collection/security_master.py：fetch_tqcenter_stock_info_batch、TQCenterBatchSecurityMasterCollector；scripts/collect_security_master.py | security_master RAW → NORMALIZED | 新增 1..10 代码适配器和本地批次发布 CLI；每批 RAW→NORMALIZED 并绑定 Manifest lineage；Windows 实测未做 |
-| get_stock_info | [获取证券基本信息](https://help.tdx.com.cn/quant/docs/markdown/mindoc-1ctuhthaq5qmg/mindoc-1h10jj7r7jol4.html) | 暂无独立 native collector | 与批量接口字段相近 | 文档已确认；批量接口优先，单只接口暂不重复实现 |
+| get_stock_info | [获取证券基本信息](https://help.tdx.com.cn/quant/docs/markdown/mindoc-1ctuhthaq5qmg/mindoc-1h10jj7r7jol4.html) | 暂无独立 native collector | 与批量接口字段相近 | 文档已确认；批量接口优先，单只接口暂不重复实现 || get_stock_info | [获取证券基本信息](https://help.tdx.com.cn/quant/docs/markdown/mindoc-1ctuhthaq5qmg/mindoc-1h10jj7r7jol4.html) | 暂无独立 native collector | 与批量接口字段相近 | 文档已确认；批量接口优先，单只接口暂不重复实现 |
+| get_stock_list | [TQCenter 版本更新说明](https://help.tdx.com.cn/quant/docs/markdown/mindoc-1cfsjkbf8f3is/TdxQuantVersion.html)提及分类扩展 | 暂无 native collector | security universe discovery | 官方更新记录提到该接口，但本轮未找到可核对的本地模式详细参数页；TdxAiData/tqserver 示例不作为本地模式调用契约。暂不假设 market='5' 等参数，需 Windows 有界实测或本地模式专页确认 |
 | get_market_data（日线） | [获取K线数据](https://help.tdx.com.cn/quant/docs/markdown/mindoc-1ctuhthaq5qmg/mindoc-1h10g60jt68sc.html) | collection/index_daily.py：fetch_tqcenter_index_daily_bars；collection/daily_bars.py：fetch_tqcenter_daily_bars、tqcenter_native_collector | index_daily、stock_daily | 股票日线新增 native 调用入口，复用同一市场数据响应提取；明确 dividend_type=none。成交量/成交额单位必须由本机版本实测确认并显式传入 |
 | get_trading_dates | [获取交易日列表](https://help.tdx.com.cn/quant/docs/markdown/mindoc-1ctuhthaq5qmg/mindoc-1h10q7i3702rk.html) | collection/calendar.py：fetch_tqcenter_trading_dates | trade_calendar_raw | 新增 native 入口；文档当前固定 SH，需要本地预先下载上证指数 999999 盘后数据；只提供开市日观测，不提供闭市日证据 |
 | get_divid_factors | [获取分红送配数据](https://help.tdx.com.cn/quant/docs/markdown/mindoc-1ctuhthaq5qmg/mindoc-1h10hsiat36k4.html) | collection/corporate_actions.py：fetch_tqcenter_dividend_factors、TQCenterDividendCollector；corporate_actions_pipeline.py：TQCenterCorporateActionAdapter | corporate_actions_raw | 已支持 native lazy client 和注入 callable；Pipeline 自动按每批最多 10 只证券分组；修复 DataFrame Date 索引提取。字段 Type/Bonus/AllotPrice/ShareBonus/Allotment 仍需实测核验业务语义 |
@@ -90,3 +91,8 @@ get_stock_info_batch 返回的大量股本、财务摘要、股东人数、ST/�
 - NORMALIZED Manifest 的 parent_manifest_ids 绑定对应 RAW Manifest；parameters 保存 snapshot_id、batch_index 和 batch_count。
 - 同一 snapshot/run_id 重跑会复用 RAW 和 NORMALIZED Manifest，不重复请求 TQCenter、不覆盖 Parquet。
 - 该 CLI 只用于用户本地 Windows TQCenter 环境；GitHub Actions 不执行真实采集。
+
+
+## 10. 全市场证券列表接口边界
+
+当前证券主数据 CLI 仅接收用户显式提供的证券代码列表/文件。get_stock_list 虽出现在 TQCenter 版本更新说明中，但本轮没有找到详细的本地模式参数与返回结构说明；网上的 get_stock_list(market="5") 示例使用 TdxAiData/tqs，不能直接移植到 TQCenter/tq。下一步需要先确认本地模式的参数、市场分类、证券后缀、退市/暂停品种覆盖，再决定是否增加自动证券池发现。未确认前不自动枚举全市场。
