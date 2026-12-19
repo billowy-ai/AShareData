@@ -10,6 +10,7 @@ import importlib
 import json
 import os
 from datetime import date, datetime, timezone
+from zoneinfo import ZoneInfo
 from pathlib import Path
 
 from ashare_data.collection.engine import CollectionEngine
@@ -60,7 +61,7 @@ def main():
     args = parser.parse_args()
 
     snapshot_date = date.fromisoformat(args.snapshot_date)
-    codes = [value.strip() for value in args.industry_codes.split(",") if value.strip()]
+    codes = [value.strip().upper() for value in args.industry_codes.split(",") if value.strip()]
     if not codes or len(codes) != len(set(codes)):
         raise SystemExit("--industry-codes must be non-empty and unique")
     if args.max_rows < 1:
@@ -74,6 +75,8 @@ def main():
             raise SystemExit("--industry-names must map every requested industry code to a name")
         collector = akshare_industry_member_collector(names)
     else:
+        if snapshot_date != datetime.now(ZoneInfo("Asia/Shanghai")).date():
+            raise SystemExit("TQCenter get_stock_list_in_sector is current-only; --snapshot-date must be today in Asia/Shanghai")
         if args.classification_system != "tdx_industry":
             raise SystemExit("native TQCenter industry source requires --classification-system tdx_industry")
         verified = [v.strip().upper() for v in (args.tqcenter_verified_codes or "").split(",") if v.strip()]
