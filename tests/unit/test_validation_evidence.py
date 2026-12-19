@@ -59,7 +59,8 @@ def _write_manifest(record, bundle):
     raw = (json.dumps(manifest, ensure_ascii=False, sort_keys=True, indent=2) + "\n").encode()
     path.write_bytes(raw)
     digest = hashlib.sha256(raw).hexdigest()
-    evidence.update(manifest_path=str(path.resolve()), manifest_id=digest, manifest_sha256=digest)
+    evidence.update(manifest_path=str(path.resolve()), manifest_id=digest, manifest_sha256=digest,
+                    manifest_required=True)
 
 
 def test_import_evidence_is_linked_to_rt_without_changing_ledger_status(tmp_path):
