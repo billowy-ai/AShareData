@@ -108,3 +108,13 @@ python scripts/reconcile_daily_bars.py \
 - 提交 `d872d36` 的 A1.7 Run [50304525181](https://github.com/billowy-ai/AShareData/actions/runs/50304525181) 成功，68 项测试通过；BaoStock 有界日线 smoke 返回 8 行，质量校验通过，Manifest 与 DuckDB Catalog 注册成功。
 - 对账报告现在能区分单源模式与多源覆盖缺口：多源请求中某个证券/交易日缺少部分来源时标记 `coverage_gap` 并列出 `missing_source_ids`；若同时存在数值差异，状态仍标记 `mismatch`，但缺失来源信息保留。
 - CLI 的 `coverage_gap` 或 `mismatch` 都会使 DERIVED 质量状态失败并以非零状态退出；单源输入仍保留 `single_source`，不误报为覆盖缺口。
+
+
+## TQCenter native 股票日线入口（2026-12-19）
+
+- 新增 native 股票日线 fetcher，复用现有 get_market_data DataFrame 响应提取逻辑；股票和指数均使用单证券、显式日期范围请求。
+- 股票日线请求保持 dividend_type=none，原始行情不复权；复权仍由公司行为和自有 adjustment_factors 派生。
+- collect_daily_bars.py 在不提供自定义 callable 时可直接使用本地 Windows TQCenter 客户端。
+- TQCenter 成交量单位（share/lot）与成交额单位（CNY/10k_CNY）取消默认值，必须显式指定，防止未实测单位导致静默错误。
+- 新增 fixture 测试覆盖 native 股票入口对公共市场数据解析器的调用及单位换算。
+- Windows 客户端原生字段/单位验证仍未执行；本次 fixture 不代表真实行情验收。
