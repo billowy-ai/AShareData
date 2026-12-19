@@ -26,6 +26,15 @@ def test_calendar_smoke_writes_raw_normalized_report_and_rt_evidence(tmp_path):
         "L1": "passed", "L2": "not_tested", "L3": "not_tested", "L4": "not_tested"
     }
     assert evidence["evidence_records"][0]["test_id"] == "RT-008"
+    integrity = evidence["evidence_records"][0]["artifact_integrity"]
+    assert integrity["algorithm"] == "sha256"
+    import hashlib
+    for artifact_name in ("raw", "normalized", "report"):
+        filename = f"{artifact_name}.jsonl" if artifact_name != "report" else "report.json"
+        payload = (target / filename).read_bytes()
+        artifact = integrity["artifacts"][artifact_name]
+        assert artifact["sha256"] == hashlib.sha256(payload).hexdigest()
+        assert artifact["size_bytes"] == len(payload)
     from ashare_data.metadata import MetadataCatalog
     from ashare_data.real_data_validation import parse_real_data_validation_ledger
     from ashare_data.validation_evidence import register_validation_evidence
