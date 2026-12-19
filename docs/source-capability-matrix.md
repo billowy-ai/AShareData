@@ -279,3 +279,8 @@ TQCenter 当前成员快照已接入现有行业/概念采集脚本：industry �
 
 
 TQCenter T4 行业/概念快照适配离线回归：Batch CI Run #50，462 passed、0 failed、3 warnings；真实 Windows TQCenter block code 和返回成员尚未核验。
+
+
+### Windows TQCenter Evidence Collector
+
+新增 Windows 端真实接口证据采集工具及三个 profile。当前代码/配置已提交，尚未执行真实 Windows 请求；数据包交付后再验收接口字段、单位、覆盖和业务一致性。
