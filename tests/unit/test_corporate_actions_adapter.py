@@ -242,3 +242,49 @@ def test_akshare_dividend_detail_rejects_response_above_max_rows(monkeypatch):
         fetch_akshare_dividend_detail(
             "600000.SH", date(2026, 12, 16), max_rows=1
         )
+
+
+def test_tqcenter_dividend_dataframe_date_index_is_preserved():
+    import pandas as pd
+
+    frame = pd.DataFrame(
+        {"Type": [1], "Bonus": [5.0], "AllotPrice": [0.0],
+         "ShareBonus": [4.0], "Allotment": [0.0]},
+        index=pd.to_datetime(["2026-06-15"]),
+    )
+    frame.index.name = "Date"
+    rows = fetch_tqcenter_dividend_factors(
+        lambda *_: frame, "600000.SH", date(2026, 1, 1), date(2026, 12, 31),
+    )
+    assert rows[0]["ex_date"] == "2026-06-15"
+    assert rows[0]["source_payload"]["Date"] == "2026-06-15"
+    assert rows[0]["source_payload"]["Bonus"] == 5.0
+
+
+def test_tqcenter_dividend_max_rows_and_native_collector(monkeypatch):
+    from ashare_data.collection import tqcenter_client
+
+    with pytest.raises(ValueError, match="more than 1"):
+        fetch_tqcenter_dividend_factors(
+            lambda *_: [
+                {"Date": "2026-06-15"}, {"Date": "2026-07-15"},
+            ],
+            "600000.SH", date(2026, 1, 1), date(2026, 12, 31), max_rows=1,
+        )
+
+    calls = []
+    class FakeTQ:
+        def get_divid_factors(self, *args):
+            calls.append(args)
+            return [{"Date": "2026-06-15", "Type": 1, "Bonus": 5.0}]
+
+    monkeypatch.setattr(tqcenter_client, "get_tqcenter_client", lambda path: FakeTQ())
+    collector = TQCenterDividendCollector(initialize_path="C:/tdx/ca.py")
+    request = CollectionRequest(
+        "tqcenter", "corporate_actions_raw", "ca-tq-native",
+        security_codes=("600000.SH",), start_date=date(2026, 1, 1),
+        end_date=date(2026, 12, 31), parameters={"max_rows": 10},
+    )
+    rows = collector.collect(request)
+    assert calls == [("600000.SH", "20260101", "20261231")]
+    assert rows[0]["source_payload"]["Bonus"] == 5.0
