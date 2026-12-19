@@ -13,7 +13,8 @@ def _candidates(*, claim_status="asserted", role="risk_warning_effective_date_ca
         "announced_at": "2026-12-18T08:00:00+00:00",
         "source": "cninfo", "source_record_id": "source-001",
         "source_url": "https://www.cninfo.com.cn/new/disclosure/detail?announcementId=source-001",
-        "document_sha256": "a" * 64,
+        "document_sha256": "a" * 64, "document_text_sha256": "b" * 64,
+        "document_text_status": "extracted", "document_text_truncated": False,
         "no_automatic_event_publish": True,
         "candidate_events": [{
             "candidate_id": "candidate-001", "event_type_candidate": "risk_warning_applied",
@@ -31,7 +32,8 @@ def _candidates(*, claim_status="asserted", role="risk_warning_effective_date_ca
 def _review(*, decision="approve", confirm=False, evidence_id="date-001"):
     return {
         "review_schema_version": "1.0.0", "announcement_id": "ann-001",
-        "security_code": "600000.SH", "document_sha256": "a" * 64, "reviewer": "reviewer-1",
+        "security_code": "600000.SH", "document_sha256": "a" * 64,
+        "document_text_sha256": "b" * 64, "reviewer": "reviewer-1",
         "reviewed_at": "2026-12-20T02:00:00+08:00",
         "decisions": [{
             "candidate_id": "candidate-001", "decision": decision,
@@ -59,6 +61,7 @@ def test_manual_review_promotes_only_approved_candidate_to_normalized_event():
     assert result["event_provenance"][0]["event_id"] == event["event_id"]
     assert result["event_provenance"][0]["date_evidence_id"] == "date-001"
     assert result["event_provenance"][0]["document_sha256"] == "a" * 64
+    assert result["event_provenance"][0]["document_text_sha256"] == "b" * 64
     assert result["event_provenance"][0]["review_id"] == result["review_id"]
     assert result["no_automatic_event_publish"] is True
 
@@ -132,3 +135,18 @@ def test_manual_review_rejects_document_hash_mismatch():
     review["document_sha256"] = "b" * 64
     with pytest.raises(ValueError, match="document_sha256"):
         approve_cninfo_event_candidates(_candidates(), review)
+
+
+
+def test_manual_review_rejects_text_hash_mismatch_and_incomplete_extraction():
+    review = _review()
+    review["document_text_sha256"] = "c" * 64
+    with pytest.raises(ValueError, match="document_text_sha256"):
+        approve_cninfo_event_candidates(_candidates(), review)
+
+    for status, truncated in (("ocr_required", False), ("extracted", True)):
+        candidates = _candidates()
+        candidates["document_text_status"] = status
+        candidates["document_text_truncated"] = truncated
+        with pytest.raises(ValueError, match="complete extracted text"):
+            approve_cninfo_event_candidates(candidates, _review())
