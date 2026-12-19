@@ -144,3 +144,27 @@ class TQCenterSectorMembershipCollector(BaseCollector):
                 verified_block_codes=verified, max_members=max_members,
             )
         ]
+
+
+def native_tqcenter_sector_fetcher(
+    *, taxonomy: str, snapshot_date: date, verified_block_codes,
+    initialize_path=None, max_members: int = 5000,
+):
+    """Create a verified native fetcher compatible with industry/concept pipelines."""
+    from .tqcenter_client import get_tqcenter_client
+
+    tq = get_tqcenter_client(initialize_path or __file__)
+    verified = tuple(verified_block_codes)
+
+    def fetch_one(block_code: str):
+        rows = fetch_tqcenter_sector_members(
+            tq.get_stock_list_in_sector, block_code,
+            taxonomy=taxonomy, snapshot_date=snapshot_date,
+            verified_block_codes=verified, max_members=max_members,
+        )
+        return [
+            {"Code": row["security_code"], "Name": row["security_name"]}
+            for row in rows
+        ]
+
+    return fetch_one
