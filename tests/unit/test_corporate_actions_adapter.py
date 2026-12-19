@@ -288,3 +288,19 @@ def test_tqcenter_dividend_max_rows_and_native_collector(monkeypatch):
     rows = collector.collect(request)
     assert calls == [("600000.SH", "20260101", "20261231")]
     assert rows[0]["source_payload"]["Bonus"] == 5.0
+
+
+def test_tqcenter_corporate_action_pipeline_chunks_large_security_universe():
+    from ashare_data.corporate_actions_pipeline import TQCenterCorporateActionAdapter
+
+    calls = []
+    def fetch(code, start, end):
+        calls.append(code)
+        return []
+    codes = tuple(f"{value:06d}.SZ" for value in range(1, 12))
+    adapter = TQCenterCorporateActionAdapter(fetch)
+    rows = adapter.collect(
+        codes, start_date=START, end_date=END, run_id="tq-ca-chunking",
+    )
+    assert rows == []
+    assert calls == list(codes)
