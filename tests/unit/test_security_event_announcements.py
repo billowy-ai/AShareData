@@ -4,7 +4,7 @@ from urllib.parse import parse_qs, urlparse
 import pytest
 
 from ashare_data.collection.security_events import (
-    CNINFO_ANNOUNCEMENT_URL, CNINFO_STOCK_LIST_URL,
+    CNINFO_ANNOUNCEMENT_URL, CNINFO_STOCK_LIST_URL, CNInfoEventAnnouncementCollector,
     fetch_cninfo_event_announcements, normalize_cninfo_event_announcements,
 )
 
@@ -122,3 +122,41 @@ def test_cninfo_normalization_rejects_wrong_security_duplicate_and_out_of_range_
         normalize_cninfo_event_announcements(
             outside, collected_at=datetime(2026, 12, 19, tzinfo=timezone.utc),
         )
+
+
+
+def test_cninfo_collector_enforces_single_security_and_carries_bounded_query_metadata():
+    from ashare_data.collection.protocol import CollectionRequest
+
+    calls = []
+
+    def fetcher(security, start, end, *, category, max_rows):
+        calls.append((security, start, end, category, max_rows))
+        return {
+            "security_code": security, "category": category,
+            "start_date": start.isoformat(), "end_date": end.isoformat(),
+            "total_count": 3, "returned_count": 1, "truncated": True,
+            "max_rows": max_rows, "request_count": 2, "rows": [_raw()],
+        }
+
+    collector = CNInfoEventAnnouncementCollector(fetcher)
+    request = CollectionRequest(
+        source_id="cninfo", dataset_name="security_event_announcements",
+        run_id="cninfo-smoke", start_date=date(2026, 12, 18), end_date=date(2026, 12, 18),
+        security_codes=("600000.SH",), parameters={"category": "风险提示", "max_rows": 1},
+    )
+    rows = list(collector.collect(request))
+    assert len(rows) == 1
+    assert rows[0]["security_code"] == "600000.SH"
+    assert rows[0]["_query_total_count"] == 3
+    assert rows[0]["_query_truncated"] is True
+    assert collector.last_result_metadata["request_count"] == 2
+    assert calls == [("600000.SH", date(2026, 12, 18), date(2026, 12, 18), "风险提示", 1)]
+
+    unbounded = CollectionRequest(
+        source_id="cninfo", dataset_name="security_event_announcements",
+        run_id="cninfo-unbounded", start_date=date(2026, 12, 18), end_date=date(2026, 12, 18),
+        security_codes=("600000.SH", "000001.SZ"), parameters={"category": "风险提示", "max_rows": 1},
+    )
+    with pytest.raises(ValueError, match="one security"):
+        list(collector.collect(unbounded))
