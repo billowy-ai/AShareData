@@ -477,3 +477,13 @@ Added `corporate_actions_pipeline.py` as the application-service abstraction (`C
 - 新增 fixture 测试覆盖批量请求边界、顺序、字段保留和异常响应。
 - 官方文档：https://help.tdx.com.cn/quant/docs/markdown/mindoc-1ctuhthaq5qmg/mindoc-1hlnuonsp0amo.html
 - 当前仅为代码实现与离线测试待集中 CI；TQCenter Windows 原生验证、历史覆盖和财务字段 PIT 语义均未完成。
+
+
+## TQCenter 证券主数据本地批次发布入口（2026-12-19）
+
+- 新增 scripts/collect_security_master.py，支持显式证券代码逗号列表或 UTF-8 codes file。
+- 代码按每批最多 10 只分组，调用 get_stock_info_batch；不调用全市场列表发现接口，也不在 GitHub Actions 运行真实采集。
+- 每批发布 RAW JSONL/Manifest 和 NORMALIZED Parquet/Manifest；NORMALIZED Manifest 绑定对应 RAW parent，记录统一 snapshot_id 与 batch 序号。
+- 重跑同一 snapshot/run_id 会复用已完成的 RAW 和 NORMALIZED Manifest，不重复请求或覆盖 Parquet。
+- 新增 11 只证券跨两批的 fixture E2E 测试，覆盖批次大小、lineage 和重复运行幂等。
+- Windows 原生验证尚未执行；当前仅完成代码与 fixture 验证。
