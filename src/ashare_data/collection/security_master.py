@@ -193,7 +193,6 @@ def fetch_efinance_security(code: str):
 
 
 # TQCenter batch basic-information endpoint (local Windows client only).
-_TQCENTER_SECURITY_INITIALIZED = False
 TQCENTER_SECURITY_COLUMNS = {"code": "Code", "name": "Name", "list_date": "J_start"}
 
 
@@ -223,17 +222,9 @@ def fetch_tqcenter_stock_info_batch(
     if len(set(canonical)) != len(canonical):
         raise ValueError("TQCenter batch request contains duplicate security codes")
 
-    global _TQCENTER_SECURITY_INITIALIZED
     if get_stock_info_batch is None:
-        try:
-            from tqcenter import tq
-        except ImportError as exc:
-            raise RuntimeError(
-                "TQCenter is available only in the configured Windows client environment"
-            ) from exc
-        if not _TQCENTER_SECURITY_INITIALIZED:
-            tq.initialize(str(initialize_path or __file__))
-            _TQCENTER_SECURITY_INITIALIZED = True
+        from .tqcenter_client import get_tqcenter_client
+        tq = get_tqcenter_client(initialize_path or __file__)
         get_stock_info_batch = tq.get_stock_info_batch
     if not callable(get_stock_info_batch):
         raise TypeError("get_stock_info_batch must be callable")
