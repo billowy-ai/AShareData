@@ -1,9 +1,8 @@
-batch_id: 2026-12-19-d3.8-integrity-import-regression
+batch_id: 2026-12-19-d3.9-evidence-boundary
 branch: future
 scope:
-  - verify RAW/NORMALIZED/report SHA-256 and byte size before evidence import
-  - reject missing, tampered, size-mismatched and reference-mismatched artifacts
+  - require evidence_base_dir for hashed evidence imports
+  - reject artifacts resolving outside the evidence bundle root
   - preserve legacy evidence as explicitly unverified
-  - ensure tamper test isolates digest mismatch without changing byte length
-  - keep RT ledger immutable and do not run live data collection
-summary: "D3.8 evidence integrity import regression; offline CI only, live Smoke skipped."
+  - verify duplicate import remains idempotent and RT ledger remains unchanged
+summary: "D3.9 evidence bundle boundary and idempotency regression; offline CI only."
