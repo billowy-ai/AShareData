@@ -89,6 +89,8 @@ def validate_plan(plan: dict[str, Any]) -> list[dict[str, Any]]:
             raise ValueError(f"calls[{i}] endpoint is not allowlisted: {endpoint!r}")
         if not isinstance(call.get("parameters", {}), dict):
             raise ValueError(f"calls[{i}].parameters must be an object")
+        if not isinstance(call.get("args", []), list):
+            raise ValueError(f"calls[{i}].args must be an array")
         params = call.get("parameters", {})
         for key in ("stock_list", "security_codes"):
             if key in params:
@@ -161,6 +163,7 @@ def main() -> int:
     try:
         from tqcenter import tq
         tq.initialize(str(args.initialize_path.resolve()))
+        environment["tqcenter_client_version"] = str(getattr(tq, "__version__", "not_exposed_by_client"))
     except Exception as exc:
         write_json(output / "initialization_error.json", {
             "error_type": type(exc).__name__, "error": str(exc),
@@ -177,13 +180,13 @@ def main() -> int:
         entry = {
             "request_id": request_id, "endpoint": endpoint,
             "request_time": datetime.now().astimezone().isoformat(),
-            "parameters": params,
+            "parameters": params, "args": call.get("args", []),
         }
         try:
             method = getattr(tq, endpoint)
             if not callable(method):
                 raise TypeError(f"{endpoint} is not callable")
-            raw = method(**params)
+            raw = method(*call.get("args", []), **params)
             serialized = json_safe(raw)
             raw_path = output / "responses" / f"{index:04d}-{endpoint}.json"
             write_json(raw_path, serialized)
