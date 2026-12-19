@@ -102,6 +102,10 @@ def approve_cninfo_event_candidates(
         if not note:
             raise ValueError(f"review decision {index} requires reviewer_note")
         candidate = candidate_by_id[candidate_id]
+        if candidate.get("requires_manual_review") is not True:
+            raise ValueError("candidate is missing its manual-review guard")
+        if candidate.get("claim_status") not in {"asserted", "conditional"}:
+            raise ValueError("candidate claim_status is invalid")
         date_evidence_id = item.get("effective_date_evidence_id")
         effective_date = None
         if decision == "approve":
@@ -115,6 +119,10 @@ def approve_cninfo_event_candidates(
             if evidence is None:
                 raise ValueError(f"review decision {index} requires a valid effective_date_evidence_id")
             roles = evidence.get("date_roles")
+            if (evidence.get("requires_manual_review") is not True
+                    or not isinstance(evidence.get("context"), str) or not evidence.get("context").strip()
+                    or not isinstance(evidence.get("matched_text"), str) or not evidence.get("matched_text").strip()):
+                raise ValueError("date evidence is missing its manual-review text context")
             if not isinstance(roles, list) or required_role not in roles:
                 raise ValueError(f"date evidence does not support {event_type}")
             effective_date = evidence.get("date_candidate")
