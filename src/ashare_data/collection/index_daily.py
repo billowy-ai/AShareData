@@ -182,9 +182,6 @@ def fetch_akshare_index_daily_bars(code: str, start_date: date, end_date: date):
 
 
 
-_TQ_INITIALIZED = False
-
-
 def fetch_tqcenter_index_daily_bars(
     code: str, start_date: date, end_date: date, *, initialize_path: str | Path | None = None,
 ):
@@ -194,15 +191,9 @@ def fetch_tqcenter_index_daily_bars(
     be oriented either with the requested code in columns or in the index, so
     both layouts are normalized to one record per trading date.
     """
-    global _TQ_INITIALIZED
     canonical = _validated_scope(code, start_date, end_date)
-    try:
-        from tqcenter import tq
-    except ImportError as exc:
-        raise RuntimeError("TQCenter is available only in the configured Windows client environment") from exc
-    if not _TQ_INITIALIZED:
-        tq.initialize(str(initialize_path or Path(__file__).resolve()))
-        _TQ_INITIALIZED = True
+    from .tqcenter_client import get_tqcenter_client
+    tq = get_tqcenter_client(initialize_path or Path(__file__).resolve())
     try:
         payload = tq.get_market_data(
             field_list=[], stock_list=[canonical],
