@@ -227,3 +227,13 @@ CNINFO's announcement search exposes distinct categories for `风险提示`, `�
 - 新增共享的懒加载 TQCenter 客户端初始化模块；普通 import、fixture 和 CI 不启动 Windows 客户端。
 - get_divid_factors 继续使用现有注入式 collector 与本地 smoke，尚未完成批量采集入口的统一初始化改造。
 - 所有上述新增功能目前只有离线适配/fixture 证据；Windows 原生验证、历史覆盖和业务一致性均未通过。
+
+
+### 9.1 T2 股本接口文档补充
+
+官方本地模式文档进一步确认：
+
+- [get_gb_info](https://help.tdx.com.cn/quant/docs/markdown/mindoc-1ctuhthaq5qmg/mindoc-1h3ru0b1tssrc.html)：单证券 + 升序日期数组 + count，返回 Date/Zgb/Ltgb。
+- [get_gb_info_by_date](https://help.tdx.com.cn/quant/docs/markdown/mindoc-1ctuhthaq5qmg/mindoc-1hc4303vsv1fk.html)：按开始/截止日期返回 Date/Zgb/Ltgb 日频序列，要求本地先下载该证券日 K 线。
+
+文档未注明 Zgb/Ltgb 单位，也未说明历史修订和历史起始覆盖。按日返回的相同股本值不能解释成每天都发生一次股本变更。T2 必须先做一只证券、窄日期范围的单位和日期语义核验，再设计股本历史 Schema。
