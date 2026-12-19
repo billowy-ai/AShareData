@@ -271,3 +271,16 @@ NORMALIZED `corporate_actions` is published as a complete current snapshot, not 
 | `concept_membership_observations` | DERIVED | taxonomy + version + concept + member + observed_from + source | 从完整快照归并的 snapshot_only 观测区间 |
 
 AKShare Eastmoney 当前概念接口只能生成当前列表和当前成分快照；采集入口强制使用 Asia/Shanghai 当日作为 snapshot_date。不能用查询时指定的任意历史日期给当前成分回填日期。TQCenter 原生接口需 Windows 授权客户端实测。快照差异不能推断精确调入/调出日，PIT 仅返回 `temporal_precision=effective_interval` 的来源证据区间，并按 knowledge cutoff 过滤未来信息。
+
+
+## CNINFO 风险公告候选（security_event_announcements）
+
+`security_event_announcements` 是公告元数据候选层，不等同于 `security_events` 业务事件层。
+
+- 主键：`announcement_id + query_category`，其中 announcement_id 基于 CNINFO 公告 ID、证券代码和查询类别生成。
+- 时间字段：`announcement_date` 是上海时区公告日；`announced_at` 是 UTC 精确公告时间；查询日期范围单独保留。
+- 来源字段：保留 CNINFO announcementId、orgId、公告详情 URL 和可选 PDF URL。
+- 允许空结果：指定证券/类别/日期范围内没有公告是合法情况。
+- 不包含 `event_type`、`effective_date` 或 `end_date`。只有解析原始公告并验证其明确表述后，才能写入 `security_events`。
+
+Schema Registry 版本为 1.9.0，Quality Rules 版本为 1.5.0。
