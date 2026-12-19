@@ -1046,6 +1046,6 @@ D3 当前完成了执行器、证据保存和层级验收门禁；未完成项�
 - 新增单份 CNINFO PDF 下载器：仅允许 `static.cninfo.com.cn` HTTPS，检查重定向最终主机；默认 20 MiB、15 秒、单请求、无重试。
 - 下载后验证 Content-Length、PDF magic bytes、SHA-256、文件大小；原始 PDF 和报告不允许覆盖既有文件。
 - 新增 pypdf 文本提取，默认最多 100 页和 2,000,000 字符；扫描版/无文本文件标记 `ocr_required`，不在 CI 自动 OCR。
-- 新增 `scripts/extract_cninfo_announcement_pdf.py`，输出原始 PDF、UTF-8 文本和不包含全文的提取报告。
+- 新增 `scripts/extract_cninfo_announcement_pdf.py`，要求传入 announcement_id 与 security_code，将原始 PDF、UTF-8 文本和不包含全文的提取报告分别发布到 RAW/DERIVED/metadata 标准目录，并在报告中绑定公告身份。
 - 不从公告标题或提取文本直接创建 `security_events`，有效日期仍需明确证据与人工复核。
 - 离线测试覆盖域名限制、重定向、Content-Type、文件大小、PDF 文件头、SHA-256、页数/字符数上限、OCR-required 标记和不可覆盖规则；不发起真实 CNINFO 下载。
