@@ -86,7 +86,7 @@ def main():
     args = parser.parse_args()
 
     snapshot_date = date.fromisoformat(args.snapshot_date)
-    codes = [v.strip() for v in args.concept_codes.split(",") if v.strip()]
+    codes = [v.strip().upper() for v in args.concept_codes.split(",") if v.strip()]
     if not codes or len(codes) > 20 or len(codes) != len(set(codes)):
         raise SystemExit("--concept-codes must contain 1..20 unique concept codes")
     if args.max_rows < 1:
