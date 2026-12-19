@@ -126,6 +126,11 @@ def fetch_tqcenter_financial_data(
         for row in rows:
             if "announce_time" not in row or "tag_time" not in row:
                 raise ValueError("financial row requires announce_time and tag_time")
+            missing_fields = set(fields) - set(row)
+            if missing_fields:
+                raise ValueError(
+                    f"TQCenter financial row omitted requested fields: {sorted(missing_fields)}"
+                )
             announcement_date = _parse_financial_date(row["announce_time"])
             report_period = _parse_financial_date(row["tag_time"])
             filter_date = announcement_date if report_type == "announce_time" else report_period
