@@ -215,3 +215,40 @@ def raw_akshare_collector() -> RawDailyBarsCollector:
 
 def raw_tqcenter_collector(fetch_one, *, date_column: str = "trade_date") -> RawDailyBarsCollector:
     return RawDailyBarsCollector("tqcenter", fetch_one, date_column=date_column)
+
+
+def fetch_tqcenter_daily_bars(
+    code: str, start_date: date, end_date: date, *, initialize_path=None,
+):
+    """Fetch one unadjusted stock daily series using the native TQCenter client.
+
+    The get_market_data extraction is shared with the index adapter because the
+    provider returns the same field-to-DataFrame structure for both instruments.
+    """
+    from .index_daily import fetch_tqcenter_index_daily_bars
+
+    return fetch_tqcenter_index_daily_bars(
+        code, start_date, end_date, initialize_path=initialize_path,
+    )
+
+
+def tqcenter_native_collector(
+    *, volume_unit: str, turnover_unit: str, initialize_path=None,
+) -> DailyBarsCollector:
+    """Build the native Windows TQCenter stock collector.
+
+    Units remain mandatory inputs: they must be confirmed against the user's
+    installed client/version and are never inferred from fixture data.
+    """
+    return DailyBarsCollector(
+        "tqcenter",
+        lambda code, start, end: fetch_tqcenter_daily_bars(
+            code, start, end, initialize_path=initialize_path,
+        ),
+        columns={
+            "trade_date": "trade_date", "open": "open", "high": "high",
+            "low": "low", "close": "close", "volume": "volume",
+            "turnover": "turnover",
+        },
+        volume_unit=volume_unit, turnover_unit=turnover_unit,
+    )
