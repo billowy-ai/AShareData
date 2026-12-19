@@ -168,3 +168,12 @@ AKShare candidate calls are isolated in the concept adapter and must be confirme
 CNINFO's announcement search exposes distinct categories for `风险提示`, `特别处理和退市`, and `退市整理期`. The current adapter uses the official CNINFO stock-code/orgId mapping and one `hisAnnouncement/query` page for one security, one category and at most seven calendar days. It caps `pageSize` at 30, performs no automatic pagination or retry, and reports truncation when the upstream total exceeds the returned page. The normalized dataset is announcement metadata only: title, publication date/time, source record ID, detail URL and optional PDF URL.
 
 **Important semantic boundary:** an announcement candidate is not a confirmed ST/*ST or delisting event. The adapter does not infer `event_type`, `effective_date`, or `end_date` from a title. Those require reading and validating the original announcement document and extracting the explicitly stated business effective date. The source is marked unverified until bounded live samples and original-document checks are completed.
+
+
+### CNINFO 原始公告 PDF 证据（D3.5.2）
+
+- 单份 PDF 下载只允许 `static.cninfo.com.cn` HTTPS 域名；检查最终 URL，禁止跨域重定向。
+- 默认上限 20 MiB、单请求、15 秒超时、无自动重试；验证 Content-Length、PDF 文件头、SHA-256 和文件大小。
+- pypdf 文本提取默认限制 100 页/2,000,000 字符；扫描版或无文本文件标记 `ocr_required`，不自动 OCR。
+- PDF 与文本输出不可覆盖既有文件；提取报告不嵌入全文，只记录哈希、字节数、页数与提取状态。
+- 文本提取不是业务事件识别；不得从标题推断风险警示类型或有效日期。
