@@ -1,11 +1,11 @@
-batch_id: 2026-12-19-d3.5.4-cninfo-human-approval-fix1
+batch_id: 2026-12-19-tqcenter-t1-native-adapters-batch1
 branch: future
 scope:
-  - verify original PDF and extracted text SHA-256, sizes, paths, source URL and announcement identity before parsing
-  - bind human review to announcement_id, security_code, PDF hash and extracted text hash
-  - require timezone-aware reviewer identity, unique decisions and role-matched explicit date evidence
-  - block OCR-required/truncated text and require explicit confirmation for conditional notices
-  - generate normalized security_events JSON only for approved decisions with per-event provenance
-  - preserve published=false and no Catalog/Parquet/RT ledger writes
-  - align artifact-tamper assertion with early text-size validation
-summary: "D3.5.4 human approval and evidence binding consolidated regression retry; offline only."
+  - add shared lazy native TQCenter client initialization without import-time desktop connection
+  - add bounded get_stock_info_batch security master adapter and one-symbol manual smoke option
+  - add native unadjusted TQCenter stock daily-bars CLI path with mandatory explicit units
+  - add native SH get_trading_dates collection path while retaining injected offline adapter
+  - add fixture tests for security batch bounds, daily-bars adapter routing and calendar request contract
+  - document TQCenter local interface inventory and reuse existing schemas without schema expansion
+  - correct CNINFO extraction tamper test to accept early PDF size validation
+summary: "TQCenter T1 native adapter batch and D3.5.4 integrity assertion correction; offline regression only, no live provider calls."
