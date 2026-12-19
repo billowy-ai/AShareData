@@ -1145,3 +1145,8 @@ Batch CI Run #49 成功：456 passed、0 failed、3 warnings。专业财务 RAW 
 
 
 T4 进一步接入：collect_industry_members.py 与 collect_concept_members.py 已支持 native TQCenter get_stock_list_in_sector，分别映射到现有行业/概念当前成员快照流水线。每次最多 10 个经核验的 block_code，snapshot_date 限制为当天，不生成历史有效期。
+
+
+### TQCenter T4 批次验证记录（2026-12-19）
+
+Batch CI Run #50 成功：462 passed、0 failed、3 warnings。行业/概念 native 快照适配器与脚本、verified block allowlist、snapshot_only 语义通过离线测试。所有真实数据步骤均未在本次 run 验证。
