@@ -1,10 +1,10 @@
-batch_id: 2026-12-19-d3.9.2-manifest-integrity
+batch_id: 2026-12-19-d3.9.3-manifest-cli-integration
 branch: future
 scope:
-  - emit a versioned manifest.json for every new bounded Smoke evidence package
-  - bind RT test_id, run_id, provider/API, Git branch/commit, tested_at and bounded scope
-  - verify manifest SHA-256, manifest_id, package-root boundary and artifact declaration equality
-  - preserve D3.7/D3.8 pre-manifest hashed package compatibility as manifest legacy_unverified
-  - expose artifact and manifest verification status in Data Health report schema 1.3.0
-  - test manifest tampering, missing files, path escape, identity mismatch and idempotent imports
-summary: "D3.9.2 versioned evidence manifest, identity binding and Data Health integrity status; offline regression only, no live data requests."
+  - versioned evidence manifest generation and RT/run/provider/API/Git/scope identity binding
+  - SHA-256, manifest_id, artifact declaration and package-root verification
+  - preserve legacy D3.7/D3.8 hashed packages with explicit manifest legacy_unverified status
+  - Data Health 1.3.0 per-record and aggregate artifact/manifest verification status
+  - evidence import CLI resolves package root from evidence.json parent or explicit override
+  - test manifest tampering, missing manifest, path escape, identity mismatch, compatibility and idempotency
+summary: "D3.9 evidence manifest, importer CLI integration and health report; consolidated offline CI only."
