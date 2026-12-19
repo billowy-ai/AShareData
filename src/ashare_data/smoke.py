@@ -6,6 +6,7 @@ import os
 import subprocess
 from datetime import date, datetime, timezone
 from decimal import Decimal
+from hashlib import sha256
 from importlib.metadata import version
 from pathlib import Path
 from typing import Any, Callable
@@ -358,6 +359,16 @@ def run_bounded_real_data_smoke(
     }
     report_path.write_text(json.dumps(report, ensure_ascii=False, sort_keys=True, indent=2) + "\n",
                            encoding="utf-8")
+    # Hash finalized artifacts to detect accidental modification or path mix-ups.
+    # evidence.json is excluded to avoid a self-referential digest.
+    artifact_integrity = {
+        "algorithm": "sha256",
+        "artifacts": {
+            "raw": {"path": str(raw_path.resolve()), "sha256": sha256(raw_path.read_bytes()).hexdigest(), "size_bytes": raw_path.stat().st_size},
+            "normalized": {"path": str(normalized_path.resolve()), "sha256": sha256(normalized_path.read_bytes()).hexdigest(), "size_bytes": normalized_path.stat().st_size},
+            "report": {"path": str(report_path.resolve()), "sha256": sha256(report_path.read_bytes()).hexdigest(), "size_bytes": report_path.stat().st_size},
+        },
+    }
     levels = {"L1": "failed" if execution_error_type else "passed",
               "L2": "not_tested", "L3": "not_tested", "L4": "not_tested"}
     issues = [execution_error_type] if execution_error_type else (
@@ -370,6 +381,7 @@ def run_bounded_real_data_smoke(
             "branch": branch, "commit": commit_sha, "scope": scope, "levels": levels,
             "evidence": {"raw": str(raw_path.resolve()), "report": str(report_path.resolve()),
                          "run_id": run_id},
+            "artifact_integrity": artifact_integrity,
             "issues": issues,
             "notes": "Manual-only bounded smoke; L1 only. No automatic retry or independent L2-L4 verification.",
         }]
