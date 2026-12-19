@@ -1117,3 +1117,8 @@ D3 当前完成了执行器、证据保存和层级验收门禁；未完成项�
 - 已新增 TQCenter get_gb_info_by_date 与 get_gb_info 两种 RAW 适配入口，保留 Zgb/Ltgb 原始值，不做单位推断。
 - 新增单证券、31 自然日以内的人工 Windows smoke 脚本；接口依赖本地下载对应证券日 K 线。
 - 暂不新增 NORMALIZED 股本 Schema；等待实测确认单位、历史覆盖、可用时间和重复日值语义。
+
+
+### T1 证券主数据批次发布进展（2026-12-19）
+
+已新增 scripts/collect_security_master.py：显式输入代码列表或文件，固定每批最多 10 只，发布 RAW JSONL/Manifest 和 NORMALIZED Parquet/Manifest，并建立 parent lineage。相同 snapshot/run_id 重跑复用已有产物，不会重复调用或覆盖文件。真实 TQCenter Windows 客户端验证仍待执行。
