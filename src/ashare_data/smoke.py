@@ -380,8 +380,7 @@ def run_bounded_real_data_smoke(
             "provider": provider, "api": api, "provider_version": provider_version,
             "branch": branch, "commit": commit_sha, "scope": scope, "levels": levels,
             "evidence": {"raw": str(raw_path.resolve()), "report": str(report_path.resolve()),
-                         "run_id": run_id},
-            "artifact_integrity": artifact_integrity,
+                         "run_id": run_id, "artifact_integrity": artifact_integrity},
             "issues": issues,
             "notes": "Manual-only bounded smoke; L1 only. No automatic retry or independent L2-L4 verification.",
         }]
