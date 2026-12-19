@@ -190,3 +190,111 @@ def fetch_efinance_security(code: str):
         raise ValueError(f"efinance response has no security name for {canonical}")
     return {"代码": str(source_code).strip(), "名称": str(name).strip(),
             "行业": info.get("所处行业")}
+
+
+# TQCenter batch basic-information endpoint (local Windows client only).
+_TQCENTER_SECURITY_INITIALIZED = False
+TQCENTER_SECURITY_COLUMNS = {"code": "Code", "name": "Name", "list_date": "J_start"}
+
+
+def fetch_tqcenter_stock_info_batch(
+    security_codes,
+    *,
+    get_stock_info_batch=None,
+    initialize_path=None,
+    field_list=None,
+):
+    """Fetch at most ten explicitly requested securities through TQCenter.
+
+    The official batch endpoint returns a mapping from security code to fields.
+    This function never enumerates the market and preserves provider fields.
+    """
+    if isinstance(security_codes, (str, bytes)):
+        raise TypeError("security_codes must be a sequence of explicit codes")
+    codes = list(security_codes)
+    if not 1 <= len(codes) <= 10:
+        raise ValueError("TQCenter batch request requires 1..10 explicit security codes")
+    canonical = []
+    for value in codes:
+        if not isinstance(value, str) or "." not in value:
+            raise ValueError("each TQCenter security code must include an exchange suffix")
+        base, exchange = value.strip().upper().rsplit(".", 1)
+        canonical.append(security_code(base, exchange))
+    if len(set(canonical)) != len(canonical):
+        raise ValueError("TQCenter batch request contains duplicate security codes")
+
+    global _TQCENTER_SECURITY_INITIALIZED
+    if get_stock_info_batch is None:
+        try:
+            from tqcenter import tq
+        except ImportError as exc:
+            raise RuntimeError(
+                "TQCenter is available only in the configured Windows client environment"
+            ) from exc
+        if not _TQCENTER_SECURITY_INITIALIZED:
+            tq.initialize(str(initialize_path or __file__))
+            _TQCENTER_SECURITY_INITIALIZED = True
+        get_stock_info_batch = tq.get_stock_info_batch
+    if not callable(get_stock_info_batch):
+        raise TypeError("get_stock_info_batch must be callable")
+
+    requested_fields = [] if field_list is None else list(field_list)
+    if any(not isinstance(field, str) or not field for field in requested_fields):
+        raise ValueError("field_list must contain non-empty strings")
+    payload = get_stock_info_batch(
+        stock_list=canonical, field_list=requested_fields, return_df=False,
+    )
+    if not isinstance(payload, Mapping):
+        raise TypeError("TQCenter get_stock_info_batch must return a mapping")
+    returned_codes = set()
+    rows = []
+    for raw_code, raw_record in payload.items():
+        if not isinstance(raw_code, str) or "." not in raw_code:
+            raise ValueError(f"TQCenter returned an invalid security key: {raw_code!r}")
+        base, exchange = raw_code.strip().upper().rsplit(".", 1)
+        actual = security_code(base, exchange)
+        if actual not in canonical:
+            raise ValueError(f"TQCenter returned an unrequested security: {actual}")
+        if actual in returned_codes:
+            raise ValueError(f"TQCenter returned duplicate security: {actual}")
+        if not isinstance(raw_record, Mapping):
+            raise TypeError(f"TQCenter record for {actual} must be a mapping")
+        error_id = raw_record.get("ErrorId")
+        if error_id not in (None, "", 0, "0"):
+            raise RuntimeError(f"TQCenter returned ErrorId={error_id!r} for {actual}")
+        name = raw_record.get("Name")
+        if name is None or not str(name).strip():
+            raise ValueError(f"TQCenter record for {actual} has no Name")
+        provider_code = raw_record.get("Code")
+        if provider_code not in (None, "") and str(provider_code).strip().split(".")[0] != actual.split(".")[0]:
+            raise ValueError(f"TQCenter record identity conflicts with key {actual}")
+        returned_codes.add(actual)
+        rows.append({**dict(raw_record), "Code": actual.split(".")[0],
+                     "security_code": actual})
+    missing = set(canonical) - returned_codes
+    if missing:
+        raise ValueError(f"TQCenter omitted requested securities: {sorted(missing)}")
+    by_code = {row["security_code"]: row for row in rows}
+    return [by_code[code] for code in canonical]
+
+
+class TQCenterBatchSecurityMasterCollector(BaseCollector):
+    """Bounded RAW collector for the documented TQCenter batch stock-info API."""
+
+    source_id = "tqcenter"
+    dataset_name = "security_master"
+
+    def __init__(self, get_stock_info_batch=None, *, initialize_path=None, field_list=None):
+        self.get_stock_info_batch = get_stock_info_batch
+        self.initialize_path = initialize_path
+        self.field_list = field_list
+
+    def collect(self, request):
+        if request.source_id != self.source_id or request.dataset_name != self.dataset_name:
+            raise ValueError("request does not match TQCenter security-master collector")
+        return fetch_tqcenter_stock_info_batch(
+            request.security_codes,
+            get_stock_info_batch=self.get_stock_info_batch,
+            initialize_path=self.initialize_path,
+            field_list=self.field_list,
+        )
