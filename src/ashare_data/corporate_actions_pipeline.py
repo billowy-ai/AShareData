@@ -70,10 +70,11 @@ class TQCenterCorporateActionAdapter:
 
     source_id = "tqcenter"
 
-    def __init__(self, get_divid_factors):
-        if not callable(get_divid_factors):
+    def __init__(self, get_divid_factors=None, *, initialize_path=None):
+        if get_divid_factors is not None and not callable(get_divid_factors):
             raise TypeError("get_divid_factors must be callable")
         self.get_divid_factors = get_divid_factors
+        self.initialize_path = initialize_path
 
     def collect(self, security_codes, *, start_date, end_date, run_id):
         from .collection.corporate_actions import TQCenterDividendCollector
@@ -84,7 +85,9 @@ class TQCenterCorporateActionAdapter:
             run_id=run_id, start_date=start_date, end_date=end_date,
             security_codes=tuple(security_codes),
         )
-        return TQCenterDividendCollector(self.get_divid_factors).collect(request)
+        return TQCenterDividendCollector(
+            self.get_divid_factors, initialize_path=self.initialize_path,
+        ).collect(request)
 
 
 @dataclass(frozen=True)
@@ -116,14 +119,18 @@ class CorporateActionReconciliationPipeline:
     def default_adapters(
         *, baostock_year_type: str = "operate",
         tq_get_divid_factors=None,
+        tq_include: bool = False,
+        tq_initialize_path=None,
     ) -> dict[str, CorporateActionSourceAdapter]:
-        """Construct supported adapters; TQCenter is included only when injected."""
+        """Construct supported adapters; native TQCenter is opt-in and lazy."""
         adapters: dict[str, CorporateActionSourceAdapter] = {
             "akshare": AKShareCorporateActionAdapter(),
             "baostock": BaoStockCorporateActionAdapter(baostock_year_type),
         }
-        if tq_get_divid_factors is not None:
-            adapters["tqcenter"] = TQCenterCorporateActionAdapter(tq_get_divid_factors)
+        if tq_get_divid_factors is not None or tq_include:
+            adapters["tqcenter"] = TQCenterCorporateActionAdapter(
+                tq_get_divid_factors, initialize_path=tq_initialize_path,
+            )
         return adapters
 
     def collect(
