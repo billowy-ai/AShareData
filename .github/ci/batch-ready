@@ -1,11 +1,12 @@
-batch_id: 2026-12-19-tqcenter-t4-sector-snapshot-and-t3-financial-batch4
+batch_id: 2026-12-19-tqcenter-windows-evidence-collector-v1
 branch: future
 scope:
-  - add verified TQCenter get_stock_list_in_sector RAW snapshot adapter using block_type=0 and list_type=1
-  - require explicit block-code allowlist to prevent unsupported-code fallback to custom watchlists
-  - integrate native TQCenter snapshots into existing industry and concept RAW-to-NORMALIZED pipelines
-  - restrict TQCenter membership snapshots to current Asia/Shanghai date and at most 10 verified blocks per run
-  - preserve snapshot_only semantics; never create valid_from/valid_to from current membership
-  - add one-block manual Windows smoke and fixture tests for allowlists, fallback guards, taxonomy and native client wiring
-  - include TQCenter T3 financial RAW adapter and T1 security-master CLI regression
-summary: "TQCenter T4 industry/concept current snapshot integration plus T3/T1 regression; offline tests only, no live provider calls."
+  - add declarative Windows TQCenter evidence collector with allowlisted endpoints and no retry loop
+  - preserve raw return structures including DataFrame index, columns, dtypes and records
+  - record environment, client version, request arguments, duration, errors, file sizes and SHA-256
+  - enforce explicit security lists, per-call security cap, bounded date ranges and call-count cap
+  - add phase-1 security-master/calendar/unadjusted-bars profile
+  - add phase-1B adjustment-basis experiment profile
+  - add phase-2 company-action/share-capital/financial profile
+  - add unit tests for plan validation, bounds, positional calls and raw serialization
+summary: "Windows-only TQCenter evidence-pack generator and bounded phase profiles; CI validates offline code and fixtures only, no live TQCenter calls."
