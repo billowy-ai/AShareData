@@ -222,3 +222,11 @@ GitHub Actions 只跑离线代码/fixture/少量受控结构检查。TQCenter �
 - T2 share-capital / corporate-action batch：成功，覆盖 RAW 股本查询、native 分红接口、DataFrame Date 索引和请求分片。
 - TQCenter security-master batch publication batch retry：**448 passed，3 warnings，0 failed**。
 - Live TQCenter smoke 未执行；BaoStock/AKShare bounded samples按 workflow 条件跳过。上述结果仅证明离线代码和 fixture，不代表 TQCenter Windows 数据验证通过。
+
+
+### T3 专业财务数据 RAW 适配启动（2026-12-19）
+
+- 已新增 get_financial_data RAW adapter，支持显式 FN 指标字段、有限证券批次、report_type=announce_time/tag_time，并保留 announcement_date 与 report_period。
+- 新增人工 smoke，要求本地先下载专业财务数据包；单证券、最多 367 自然日、最多 100 行。
+- get_financial_data_by_date 暂不接入，因为返回值不带公告日期/报告期，无法独立建立 PIT 事实。
+- 暂不新增 NORMALIZED Schema：字段单位需要按 FN 指标逐项映射；官方文档说明空值以 0 表示，不能直接转换为 NULL；available_at 仅有日期没有具体时间。
