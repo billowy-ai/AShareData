@@ -46,10 +46,13 @@ def download_cninfo_announcement_pdf(
     opener = opener or urlopen
     request = Request(url, headers=_HEADERS, method="GET")
     target = Path(output_path).resolve()
+    if target.exists():
+        raise FileExistsError(f"refusing to overwrite existing CNINFO PDF: {target}")
     target.parent.mkdir(parents=True, exist_ok=True)
     temp_name = None
     digest = hashlib.sha256()
     size = 0
+    declared_size = None
     prefix = bytearray()
     try:
         with opener(request, timeout=float(timeout)) as response:
@@ -81,6 +84,8 @@ def download_cninfo_announcement_pdf(
                     stream.write(chunk)
                 stream.flush()
                 os.fsync(stream.fileno())
+        if declared_size is not None and size != declared_size:
+            raise ValueError("CNINFO PDF byte count does not match Content-Length")
         if not bytes(prefix).startswith(b"%PDF-"):
             raise ValueError("CNINFO document payload is not a PDF")
         os.replace(temp_name, target)
@@ -93,7 +98,7 @@ def download_cninfo_announcement_pdf(
         "sha256": digest.hexdigest(), "size_bytes": size,
         "content_type": content_type or None,
         "downloaded_at": datetime.now(timezone.utc).isoformat(),
-        "request_count": 1,
+        "request_count": 1, "reused": False,
     }
 
 
@@ -159,6 +164,8 @@ def write_cninfo_extraction_report(
         "interpretation": "Announcement metadata/text only; no event type or effective date inferred.",
     }
     path = Path(output_path)
+    if path.exists():
+        raise FileExistsError(f"refusing to overwrite extraction report: {path}")
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(report, ensure_ascii=False, sort_keys=True, indent=2) + "\n",
                     encoding="utf-8")
