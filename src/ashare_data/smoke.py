@@ -393,7 +393,7 @@ def run_bounded_real_data_smoke(
             "evidence": {"raw": str(raw_path.resolve()), "report": str(report_path.resolve()),
                          "run_id": run_id, "manifest_path": str(manifest_path.resolve()),
                          "manifest_id": manifest_sha256, "manifest_sha256": manifest_sha256,
-                         "artifact_integrity": artifact_integrity},
+                         "manifest_required": True, "artifact_integrity": artifact_integrity},
             "issues": issues,
             "notes": "Manual-only bounded smoke; L1 only. No automatic retry or independent L2-L4 verification.",
         }]
