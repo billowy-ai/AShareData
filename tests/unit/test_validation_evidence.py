@@ -103,6 +103,11 @@ def test_health_report_exposes_evidence_without_promoting_ledger_status(tmp_path
     section = report["real_data_validation"]
     assert section["evidence_count"] == 1
     assert section["evidence_records"][0]["test_id"] == "RT-018"
+    assert section["evidence_records"][0]["artifact_integrity_status"] == "legacy_unverified"
+    assert section["evidence_records"][0]["manifest_status"] == "legacy_unverified"
+    assert section["evidence_integrity_summary"]["artifact_integrity_legacy_unverified_count"] == 1
+    assert section["evidence_integrity_summary"]["manifest_legacy_unverified_count"] == 1
+    assert report["report_schema_version"] == "1.3.0"
     assert ledger["items"][0]["status"] == "not_tested"
 
 
