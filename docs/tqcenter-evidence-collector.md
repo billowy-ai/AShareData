@@ -63,6 +63,23 @@ The manifest contains SHA-256 and byte size for each response file. Failed reque
 - `get_sector_list` and other endpoints with not-yet-confirmed local parameter signatures must not be guessed into a plan. We will add them after inspecting the actual local method signature/documentation and confirming the call shape.
 - If the local client has not downloaded the requested history, the collector records the actual response; it does not silently fill or fabricate data.
 
+## Included profiles
+
+Three reviewed profiles are included:
+
+```powershell
+# Phase 1: basic security master, calendar and unadjusted daily bars
+python scripts/tqcenter_evidence_collector.py --plan configs/tqcenter/evidence-phase-1.json --output .\\evidence --zip
+
+# Phase 1B: compare front/back/none adjustment with three different end dates
+python scripts/tqcenter_evidence_collector.py --plan configs/tqcenter/evidence-phase-1b-adjustment.json --output .\\evidence --zip
+
+# Phase 2: company actions, share-capital history and sample financial fields
+python scripts/tqcenter_evidence_collector.py --plan configs/tqcenter/evidence-phase-2.json --output .\\evidence --zip
+```
+
+The profiles use explicit securities and bounded date ranges. Phase 1B is a controlled experiment, not an assumption that all adjustment modes are supported by every client build. Phase 2 uses sample FN codes only; their meaning and units remain unverified until the evidence is inspected.
+
 ## Adding further phases
 
 Create another JSON plan using the same structure. Keep each profile bounded and focused. Suggested later profiles:
@@ -73,3 +90,14 @@ Create another JSON plan using the same structure. Keep each profile bounded and
 - Phase 5: limit-up/down and market/sector/stock statistics.
 
 Do not put all phases into one large run. Each evidence package should be small enough to inspect and retry safely.
+
+
+## Current profile coverage
+
+| Profile | APIs | Coverage |
+|---|---|---|
+| phase-1 | get_stock_info_batch, get_trading_dates, get_market_data | 5 explicit securities, SH calendar, unadjusted daily bars |
+| phase-1b-adjustment | get_market_data | one security, none/front/back, three end-date bases |
+| phase-2 | get_divid_factors, get_gb_info_by_date, get_financial_data | three securities, company-action history, share-capital ranges, announce_time/tag_time |
+
+The following APIs are deliberately not yet in a runnable profile because their exact local argument signature/return contract has not been confirmed sufficiently: get_stock_list, get_stock_info, get_sector_list, get_stock_list_in_sector, get_exday_data, get_gb_info selected-date mode, get_zdt_data and the market/sector/stock statistics methods. Do not guess their parameters. We will add them after a focused documentation/signature check and a small local probe.
