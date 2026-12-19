@@ -66,7 +66,7 @@ class BaoStockCorporateActionAdapter:
 
 
 class TQCenterCorporateActionAdapter:
-    """Injected TQCenter Windows-client adapter; no desktop process is started here."""
+    """Native or injected TQCenter adapter; client initialization remains lazy."""
 
     source_id = "tqcenter"
 
@@ -80,14 +80,21 @@ class TQCenterCorporateActionAdapter:
         from .collection.corporate_actions import TQCenterDividendCollector
         from .collection.protocol import CollectionRequest
 
-        request = CollectionRequest(
-            source_id=self.source_id, dataset_name="corporate_actions_raw",
-            run_id=run_id, start_date=start_date, end_date=end_date,
-            security_codes=tuple(security_codes),
-        )
-        return TQCenterDividendCollector(
+        collector = TQCenterDividendCollector(
             self.get_divid_factors, initialize_path=self.initialize_path,
-        ).collect(request)
+        )
+        rows = []
+        codes = tuple(security_codes)
+        for offset in range(0, len(codes), 10):
+            batch = codes[offset:offset + 10]
+            request = CollectionRequest(
+                source_id=self.source_id, dataset_name="corporate_actions_raw",
+                run_id=f"{run_id}-batch-{offset // 10 + 1}",
+                start_date=start_date, end_date=end_date,
+                security_codes=batch,
+            )
+            rows.extend(collector.collect(request))
+        return rows
 
 
 @dataclass(frozen=True)
