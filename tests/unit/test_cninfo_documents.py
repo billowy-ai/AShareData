@@ -162,6 +162,11 @@ def test_cninfo_pdf_download_and_extraction_limits_are_validated(tmp_path):
             "https://static.cninfo.com.cn/file.pdf", tmp_path / "bad.pdf", max_bytes=0,
             opener=lambda *args: pytest.fail("must not call opener"),
         )
+    with pytest.raises(ValueError, match="at most 60 seconds"):
+        download_cninfo_announcement_pdf(
+            "https://static.cninfo.com.cn/file.pdf", tmp_path / "timeout.pdf", timeout=61,
+            opener=lambda *args: pytest.fail("must not call opener"),
+        )
     pdf = tmp_path / "fixture.pdf"
     pdf.write_bytes(b"%PDF-1.4")
     with pytest.raises(ValueError, match="max_pages"):
