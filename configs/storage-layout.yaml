@@ -17,6 +17,7 @@ directories:
   - data/normalized/corporate_actions
   - data/quarantine/corporate_actions
   - data/normalized/events/security_events
+  - data/normalized/events/security_event_announcements
   - data/normalized/events/trading_status
   - data/normalized/financial
   - data/normalized/shareholders
