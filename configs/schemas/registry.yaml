@@ -1,4 +1,4 @@
-schema_registry_version: "1.8.0"
+schema_registry_version: "1.9.0"
 default_timezone: "UTC"
 date_semantics: "market_local_date"
 interval_convention: "[valid_from, valid_to)"
@@ -253,6 +253,24 @@ datasets:
       adjustment_factor: {type: decimal, unit: dimensionless, nullable: false}
       source_action_ids: {type: string, nullable: false}
       calculation_version: {type: string, nullable: false}
+  security_event_announcements:
+    layer: NORMALIZED
+    primary_key: [announcement_id, query_category]
+    fields:
+      announcement_id: {type: string, nullable: false}
+      security_code: {type: string, nullable: false}
+      announcement_title: {type: string, nullable: false}
+      announcement_date: {type: date, nullable: false}
+      announced_at: {type: timestamp_us_utc, nullable: false}
+      query_category: {type: string, enum: [风险提示, 特别处理和退市, 退市整理期], nullable: false}
+      source: {type: string, nullable: false}
+      source_record_id: {type: string, nullable: false}
+      source_org_id: {type: string, nullable: false}
+      source_url: {type: string, nullable: false}
+      document_url: {type: string, nullable: true}
+      query_start_date: {type: date, nullable: false}
+      query_end_date: {type: date, nullable: false}
+      collected_at: {type: timestamp_us_utc, nullable: false}
   security_events:
     layer: NORMALIZED
     primary_key: [event_id]
