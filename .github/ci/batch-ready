@@ -1,12 +1,7 @@
-batch_id: 2026-12-19-tqcenter-windows-evidence-collector-v1
+batch_id: 2026-12-19-tqcenter-windows-evidence-collector-v1-fix1
 branch: future
 scope:
-  - add declarative Windows TQCenter evidence collector with allowlisted endpoints and no retry loop
-  - preserve raw return structures including DataFrame index, columns, dtypes and records
-  - record environment, client version, request arguments, duration, errors, file sizes and SHA-256
-  - enforce explicit security lists, per-call security cap, bounded date ranges and call-count cap
-  - add phase-1 security-master/calendar/unadjusted-bars profile
-  - add phase-1B adjustment-basis experiment profile
-  - add phase-2 company-action/share-capital/financial profile
-  - add unit tests for plan validation, bounds, positional calls and raw serialization
-summary: "Windows-only TQCenter evidence-pack generator and bounded phase profiles; CI validates offline code and fixtures only, no live TQCenter calls."
+  - fix evidence collector excessive-date-range test boundary
+  - fix DataFrame-like serialization fixture to model pandas Index columns
+  - rerun complete offline test suite for Windows TQCenter evidence collector
+summary: "Evidence collector fixture corrections; no live provider calls."
