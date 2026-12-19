@@ -369,6 +369,17 @@ def run_bounded_real_data_smoke(
             "report": {"path": str(report_path.resolve()), "sha256": sha256(report_path.read_bytes()).hexdigest(), "size_bytes": report_path.stat().st_size},
         },
     }
+    manifest_path = target / "manifest.json"
+    manifest = {
+        "manifest_schema_version": "1.0.0",
+        "test_id": test_id, "run_id": run_id, "provider": provider, "api": api,
+        "branch": branch, "commit": commit_sha, "tested_at": collected_at.isoformat(),
+        "scope": scope, "artifacts": artifact_integrity["artifacts"],
+    }
+    manifest_bytes = (json.dumps(manifest, ensure_ascii=False, sort_keys=True,
+                                 indent=2, default=_json_default) + "\\n").encode("utf-8")
+    manifest_path.write_bytes(manifest_bytes)
+    manifest_sha256 = sha256(manifest_bytes).hexdigest()
     levels = {"L1": "failed" if execution_error_type else "passed",
               "L2": "not_tested", "L3": "not_tested", "L4": "not_tested"}
     issues = [execution_error_type] if execution_error_type else (
@@ -380,7 +391,9 @@ def run_bounded_real_data_smoke(
             "provider": provider, "api": api, "provider_version": provider_version,
             "branch": branch, "commit": commit_sha, "scope": scope, "levels": levels,
             "evidence": {"raw": str(raw_path.resolve()), "report": str(report_path.resolve()),
-                         "run_id": run_id, "artifact_integrity": artifact_integrity},
+                         "run_id": run_id, "manifest_path": str(manifest_path.resolve()),
+                         "manifest_id": manifest_sha256, "manifest_sha256": manifest_sha256,
+                         "artifact_integrity": artifact_integrity},
             "issues": issues,
             "notes": "Manual-only bounded smoke; L1 only. No automatic retry or independent L2-L4 verification.",
         }]
