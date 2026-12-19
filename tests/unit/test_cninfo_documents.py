@@ -6,7 +6,7 @@ import pytest
 
 from ashare_data.collection.cninfo_documents import (
     download_cninfo_announcement_pdf, extract_cninfo_pdf_text,
-    write_cninfo_extraction_report,
+    verify_cninfo_extraction_package, write_cninfo_extraction_report,
 )
 
 
@@ -217,3 +217,54 @@ def test_cninfo_pdf_text_extraction_enforces_character_cap_and_report_is_immutab
     report_path = write_cninfo_extraction_report({}, extracted, tmp_path / "report.json")
     with pytest.raises(FileExistsError, match="refusing to overwrite"):
         write_cninfo_extraction_report({}, extracted, report_path)
+
+
+
+def _write_valid_extraction_package(tmp_path):
+    pdf_path = tmp_path / "announcement.pdf"
+    pdf_bytes = b"%PDF-1.4\\noriginal-pdf"
+    pdf_path.write_bytes(pdf_bytes)
+    text_path = tmp_path / "announcement.txt"
+    text_bytes = "公司股票自2026年12月19日起实施风险警示。".encode("utf-8")
+    text_path.write_bytes(text_bytes)
+    download = {
+        "announcement_id": "ann-001", "security_code": "600000.SH",
+        "source_url": "https://static.cninfo.com.cn/finalpage/ann-001.pdf",
+        "final_url": "https://static.cninfo.com.cn/finalpage/ann-001.pdf",
+        "path": str(pdf_path.resolve()), "sha256": hashlib.sha256(pdf_bytes).hexdigest(),
+        "size_bytes": len(pdf_bytes), "content_type": "application/pdf", "request_count": 1,
+    }
+    extraction = {
+        "text_path": str(text_path.resolve()),
+        "text_sha256": hashlib.sha256(text_bytes).hexdigest(),
+        "text_size_bytes": len(text_bytes), "text_chars": len(text_bytes.decode("utf-8")),
+        "status": "extracted", "truncated": False,
+    }
+    report_path = write_cninfo_extraction_report(download, extraction, tmp_path / "report.json")
+    announcement = {
+        "announcement_id": "ann-001", "security_code": "600000.SH",
+        "document_url": download["source_url"],
+    }
+    return announcement, text_path, report_path, pdf_path
+
+
+def test_verify_cninfo_extraction_package_binds_pdf_text_and_announcement_identity(tmp_path):
+    announcement, text_path, report_path, pdf_path = _write_valid_extraction_package(tmp_path)
+    enriched, text, report = verify_cninfo_extraction_package(announcement, text_path, report_path)
+    assert enriched["document_sha256"] == hashlib.sha256(pdf_path.read_bytes()).hexdigest()
+    assert enriched["document_text_sha256"] == hashlib.sha256(text_path.read_bytes()).hexdigest()
+    assert enriched["document_text_status"] == "extracted"
+    assert enriched["document_text_truncated"] is False
+    assert "实施风险警示" in text
+    assert report["download"]["announcement_id"] == "ann-001"
+
+
+def test_verify_cninfo_extraction_package_rejects_identity_and_artifact_tampering(tmp_path):
+    announcement, text_path, report_path, _pdf_path = _write_valid_extraction_package(tmp_path)
+    wrong_identity = {**announcement, "announcement_id": "another-announcement"}
+    with pytest.raises(ValueError, match="announcement identity"):
+        verify_cninfo_extraction_package(wrong_identity, text_path, report_path)
+
+    text_path.write_text("tampered text", encoding="utf-8")
+    with pytest.raises(ValueError, match="text hash/size"):
+        verify_cninfo_extraction_package(announcement, text_path, report_path)
