@@ -24,6 +24,8 @@ def optional_date(value):
         return value.date()
     if isinstance(value, date):
         return value
+    if isinstance(value, float) and value.is_integer():
+        value = int(value)
     value = str(value).strip()
     if re.fullmatch(r"\d{8}", value):
         return datetime.strptime(value, "%Y%m%d").date()
