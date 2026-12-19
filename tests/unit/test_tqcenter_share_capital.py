@@ -109,3 +109,45 @@ def test_tqcenter_share_capital_collector_uses_bounded_requests_and_explicit_mod
     )
     with pytest.raises(ValueError, match="explicit start_date"):
         collector.collect(wrong)
+
+
+def test_manual_tqcenter_share_capital_smoke_is_bounded_and_reports_unverified_units(
+    monkeypatch, capsys,
+):
+    import importlib.util
+    import json
+    import sys
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[2]
+    script = root / "scripts/smoke_tqcenter_share_capital.py"
+    spec = importlib.util.spec_from_file_location("smoke_tqcenter_share_capital_test", script)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+
+    class FakeCollector:
+        def __init__(self, **kwargs):
+            pass
+        def collect(self, request):
+            assert request.security_codes == ("600000.SH",)
+            assert request.parameters["max_rows"] == 25
+            return [{
+                "security_code": "600000.SH",
+                "share_capital_date": "2026-01-01",
+                "source_endpoint": "get_gb_info_by_date",
+                "source_payload": {"Date": 20260101, "Zgb": 2, "Ltgb": 1},
+            }]
+
+    monkeypatch.setattr(module, "TQCenterShareCapitalCollector", FakeCollector)
+    monkeypatch.setattr(sys, "argv", [
+        "smoke_tqcenter_share_capital.py",
+        "--security-code", "600000.SH",
+        "--start-date", "2026-01-01",
+        "--end-date", "2026-01-10",
+        "--max-rows", "25",
+    ])
+    module.main()
+    result = json.loads(capsys.readouterr().out)
+    assert result["row_count"] == 1
+    assert result["unit_status"] == "unverified_raw_provider_values"
+    assert result["historical_coverage_status"] == "not_verified"
