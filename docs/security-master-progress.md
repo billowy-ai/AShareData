@@ -466,3 +466,14 @@ Added `corporate_actions_pipeline.py` as the application-service abstraction (`C
 - CI Run [50288997485](https://github.com/billowy-ai/AShareData/actions/runs/50288997485) 成功：**38 passed in 1.98s**；CLI 编译及帮助输出检查通过。
 - 仍未完成：BaoStock/AKShare 日线真实样本逐行核验、跨源价格/成交量/成交额差异审计，以及 TQCenter 本地真实客户端验证。不能将本次 mock/fixture 测试表述为真实行情覆盖验收。
 
+
+
+## TQCenter 批量证券基础资料适配（2026-12-19）
+
+- 已按本地模式官方文档接入 get_stock_info_batch，新增有界 1..10 只证券的 native adapter 和 TQCenterBatchSecurityMasterCollector。
+- 请求必须显式给出带市场后缀的证券代码；拒绝重复代码、缺失返回、额外返回、错误 ErrorId、无名称及证券身份冲突。
+- RAW 记录保留通达信返回字段；NORMALIZED security_master 当前只映射代码、名称和上市日期，其他财务、股本、股东人数、ST/资格和行业地域字段不混入 security_master。
+- 手动单证券 smoke 增加 --source tqcenter，要求本地 Windows TQCenter 客户端；不会在 GitHub Actions 调用。
+- 新增 fixture 测试覆盖批量请求边界、顺序、字段保留和异常响应。
+- 官方文档：https://help.tdx.com.cn/quant/docs/markdown/mindoc-1ctuhthaq5qmg/mindoc-1hlnuonsp0amo.html
+- 当前仅为代码实现与离线测试待集中 CI；TQCenter Windows 原生验证、历史覆盖和财务字段 PIT 语义均未完成。
