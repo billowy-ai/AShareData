@@ -215,3 +215,15 @@ CNINFO's announcement search exposes distinct categories for `风险提示`, `�
 - 文档可确认、离线适配完成、Windows 本地真实接口通过、历史覆盖通过、业务一致性通过必须分别标记。
 - 本轮不新增指标/公式引擎；所有指标和因子由 AShareData 自行计算。
 - TQCenter 本地模式需要 Windows 客户端及其本地缓存/权限，Linux fixture 只能验证适配契约，不能作为真实数据验收。
+
+
+## 9. TQCenter 本地模式升级实现进度（2026-12-19）
+
+本节以代码实现状态更新前述候选能力表，详细接口/字段/Schema 对照见 [TQCenter 本地模式接口与代码盘点](tqcenter-interface-inventory.md)。
+
+- 新增 get_stock_info_batch native adapter：每次只允许 1..10 个显式证券代码，保留 RAW 字段；标准化 security_master 仅吸收代码、名称、上市日期。批量接口文档：https://help.tdx.com.cn/quant/docs/markdown/mindoc-1ctuhthaq5qmg/mindoc-1hlnuonsp0amo.html
+- 新增 get_trading_dates native adapter 和本地 CLI 入口；官方文档固定 SH，依赖本地下载上证指数 999999 盘后数据，不能代替 SZ/BJ 或完整闭市日历。
+- 新增股票 get_market_data native 采集入口，复用指数日线字段 DataFrame 提取器；仍明确使用 dividend_type=none。股票日线与指数日线 TQCenter CLI 均要求显式提供成交量/成交额单位，禁止默认猜测。
+- 新增共享的懒加载 TQCenter 客户端初始化模块；普通 import、fixture 和 CI 不启动 Windows 客户端。
+- get_divid_factors 继续使用现有注入式 collector 与本地 smoke，尚未完成批量采集入口的统一初始化改造。
+- 所有上述新增功能目前只有离线适配/fixture 证据；Windows 原生验证、历史覆盖和业务一致性均未通过。
