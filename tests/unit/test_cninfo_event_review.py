@@ -56,6 +56,10 @@ def test_manual_review_promotes_only_approved_candidate_to_normalized_event():
     assert event["source"] == "cninfo"
     assert event["source_record_id"] == "source-001"
     assert result["decisions"][0]["reviewer"] == "reviewer-1"
+    assert result["event_provenance"][0]["event_id"] == event["event_id"]
+    assert result["event_provenance"][0]["date_evidence_id"] == "date-001"
+    assert result["event_provenance"][0]["document_sha256"] == "a" * 64
+    assert result["event_provenance"][0]["review_id"] == result["review_id"]
     assert result["no_automatic_event_publish"] is True
 
 
