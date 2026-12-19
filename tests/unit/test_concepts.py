@@ -165,3 +165,35 @@ def test_akshare_concept_master_maps_provider_fields():
     assert rows[0]["taxonomy_version"] == "provider_current"
     assert rows[0]["concept_code"] == "BK1001"
     assert rows[0]["concept_name"] == "机器人"
+
+
+def test_tqcenter_raw_concept_snapshot_passes_verified_block_code_not_display_name():
+    import importlib.util
+    from pathlib import Path
+    from ashare_data.collection.protocol import CollectionRequest
+
+    script = Path(__file__).resolve().parents[2] / "scripts/collect_concept_members.py"
+    spec = importlib.util.spec_from_file_location("collect_concept_members_test", script)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    calls = []
+
+    def fetch_one(block_code):
+        calls.append(block_code)
+        return [{"Code": "600000.SH", "Name": "浦发银行"}]
+
+    collector = module.RawConceptSnapshotCollector("tqcenter", fetch_one, "Code")
+    request = CollectionRequest(
+        "tqcenter", "concept_member_snapshots", "tq-concept-block",
+        parameters={
+            "concept_codes": ["TEST_BLOCK"],
+            "concept_name_by_code": {"TEST_BLOCK": "测试概念"},
+            "snapshot_date": date(2026, 12, 19),
+            "max_rows": 10,
+        },
+    )
+    rows = list(collector.collect(request))
+    assert calls == ["TEST_BLOCK"]
+    assert rows[0]["concept_code"] == "TEST_BLOCK"
+    assert rows[0]["concept_name"] == "测试概念"
+    assert rows[0]["member_code"] == "600000.SH"
