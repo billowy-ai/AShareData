@@ -16,7 +16,7 @@
 | get_divid_factors | [获取分红送配数据](https://help.tdx.com.cn/quant/docs/markdown/mindoc-1ctuhthaq5qmg/mindoc-1h10hsiat36k4.html) | collection/corporate_actions.py：fetch_tqcenter_dividend_factors、TQCenterDividendCollector；corporate_actions_pipeline.py：TQCenterCorporateActionAdapter | corporate_actions_raw | 已支持 native lazy client 和注入 callable；Pipeline 自动按每批最多 10 只证券分组；修复 DataFrame Date 索引提取。字段 Type/Bonus/AllotPrice/ShareBonus/Allotment 仍需实测核验业务语义 |
 | get_gb_info | [每日股本数据](https://help.tdx.com.cn/quant/docs/markdown/mindoc-1ctuhthaq5qmg/mindoc-1h3ru0b1tssrc.html) | collection/share_capital.py：fetch_tqcenter_share_capital_on_dates | share_capital_raw | 已实现选定日期 RAW 查询；升序 date_list + count；单位未注明，保留供应商值，不做单位转换 |
 | get_gb_info_by_date | [按时间段获取股本数据](https://help.tdx.com.cn/quant/docs/markdown/mindoc-1ctuhthaq5qmg/mindoc-1hc4303vsv1fk.html) | collection/share_capital.py：fetch_tqcenter_share_capital_by_date、TQCenterShareCapitalCollector | share_capital_raw | 已实现有界 RAW 日期区间查询；依赖本地对应证券日 K 线；单位、历史覆盖边界和历史修订仍待实测 |
-| get_financial_data / get_financial_data_by_date | 本轮未完成本地模式文档核验 | 暂无 TQCenter 适配器 | 现有 financial_statements 等模型 | T3 调查项；先核实报告期、公告时间、可用时间、修订和单位 |
+| get_financial_data | [专业财务数据](https://help.tdx.com.cn/quant/docs/markdown/TdxQuant.md/mindoc-1h10m001ic888.html) | collection/financial_data.py：fetch_tqcenter_financial_data、TQCenterFinancialDataCollector | financial_statements_raw | 已新增 RAW 适配；显式字段 FN 列表、1..10 证券、announce_time/tag_time；需先在客户端下载专业财务数据包。零值空值语义与单位暂不转换 |\n| get_financial_data_by_date | [指定日期专业财务数据](https://help.tdx.com.cn/quant/docs/markdown/TdxQuant.md/mindoc-1h10mdt617qss.html) | 暂无适配器 | financial_statements_raw | 返回单期指标但无 announce_time/tag_time，不足以单独构建 PIT；暂不接入 NORMALIZED |
 | get_relation / 板块接口 | 本轮未完成本地模式文档核验 | 现有行业/概念适配器不等于 TQCenter native 已接入 | industry / concept snapshots | T4 调查项；taxonomy 独立版本化，不能把板块快照伪装成历史有效区间 |
 
 ## 2. 本轮代码改动
@@ -96,3 +96,15 @@ get_stock_info_batch 返回的大量股本、财务摘要、股东人数、ST/�
 ## 10. 全市场证券列表接口边界
 
 当前证券主数据 CLI 仅接收用户显式提供的证券代码列表/文件。get_stock_list 虽出现在 TQCenter 版本更新说明中，但本轮没有找到详细的本地模式参数与返回结构说明；网上的 get_stock_list(market="5") 示例使用 TdxAiData/tqs，不能直接移植到 TQCenter/tq。下一步需要先确认本地模式的参数、市场分类、证券后缀、退市/暂停品种覆盖，再决定是否增加自动证券池发现。未确认前不自动枚举全市场。
+
+
+## 11. T3 专业财务数据 RAW 适配
+
+- get_financial_data 的官方文档位于 TdxQuant 专业财务章节，示例使用本地 tqcenter.tq，明确要求先在客户端下载专业财务数据包。
+- 新增 financial_data.py：要求显式 FN 字段列表、每批 1..10 只证券、显式 start_time；支持 report_type=announce_time 或 tag_time。
+- 每条记录同时保存 announcement_date（announce_time）和 report_period（tag_time），PIT 研究默认使用 announce_time 过滤。
+- 原始字段值不做单位换算；官方文档说明空值显示为 0，因此当前不能把 0 自动改成 NULL。
+- 未生成 available_at：API 只给公告日期，没有公告具体时刻；日期粒度和发布时间边界需另行确定。
+- get_financial_data_by_date 只返回所选期的指标，没有公告日期/报告期字段，不作为 PIT 历史事实入口。
+- 新增单证券、最多 367 个自然日、最多 100 行的人工 Windows smoke。
+- 暂不新增 NORMALIZED Schema；需先建立 FN 字段字典、单位映射、报表修订与公告时间语义。
