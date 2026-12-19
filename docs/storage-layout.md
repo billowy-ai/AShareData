@@ -238,3 +238,6 @@ Manifest 中的文件路径一律使用相对于仓库/数据根目录的 POSIX 
 - `data/normalized/concept_master` 保存概念主数据快照。
 - `data/normalized/concept_member_snapshots` 保存选定概念的成分快照。
 - 概念历史有效区间和 snapshot-only 观测区间按 Schema Registry 分别管理；不得把快照观测区间放入业务有效区间数据集。
+
+
+- `data/normalized/events/security_event_announcements`：CNINFO 公告元数据候选；与 `security_events` 业务事件事实分开存储。
