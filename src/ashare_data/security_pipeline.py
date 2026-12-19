@@ -35,6 +35,7 @@ def publish_security_dataset(
     table, *, path: str | Path, data_root: str | Path, manifest_root: str | Path,
     catalog, source_id: str, run_id: str, dataset_version: str,
     schema_registry_version: str, code_version: str, quality_report,
+    parent_manifest_ids=(), parameters=None,
 ):
     """Publish Parquet plus quality evidence and register an immutable manifest.
 
@@ -68,7 +69,11 @@ def publish_security_dataset(
         collected_at=quality_report.checked_at, run_id=run_id,
         schema_registry_version=schema_registry_version, code_version=code_version,
         files=files, row_count=table.num_rows, quality_status="passed",
-        parameters={"quality_report": quality_path.relative_to(data_root).as_posix()},
+        parent_manifest_ids=tuple(parent_manifest_ids),
+        parameters={
+            "quality_report": quality_path.relative_to(data_root).as_posix(),
+            **dict(parameters or {}),
+        },
     )
     manifest_path = write_manifest(manifest, manifest_root)
     catalog.register_manifest(manifest, manifest_path=manifest_path)
