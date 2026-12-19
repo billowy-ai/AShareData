@@ -32,6 +32,8 @@ def test_cninfo_parser_extracts_multiple_event_candidates_and_explicit_date_evid
     assert result["requires_manual_review"] is True
     assert result["no_automatic_event_publish"] is True
     assert result["source_record_id"] == "1225272915"
+    assert result["announcement_date"] == date(2026, 12, 18)
+    assert result["source"] == "cninfo"
     assert result["document_sha256"] == "a" * 64
     assert any(row["date_candidate"] == "2026-12-18"
                and "trading_suspension_date_candidate" in row["date_roles"]
@@ -73,3 +75,15 @@ def test_cninfo_parser_validates_identity_text_and_context_limits():
         )
     with pytest.raises(TypeError, match="string"):
         extract_cninfo_event_candidates(_announcement("风险提示"), None)
+
+
+
+def test_cninfo_parser_identifies_risk_type_change_and_delisting_arrangement_candidates():
+    announcement = _announcement("关于风险警示类型调整并进入退市整理期的公告")
+    result = extract_cninfo_event_candidates(announcement, "自2026年12月20日起进入退市整理期。")
+    candidates = {(row["event_type_candidate"], row["event_subtype_candidate"])
+                  for row in result["candidate_events"]}
+    assert ("risk_warning_changed", "risk_warning_type_change") in candidates
+    assert ("delisting_risk", "delisting_arrangement_period") in candidates
+    assert any("delisting_arrangement_date_candidate" in row["date_roles"]
+               for row in result["date_evidence"])
