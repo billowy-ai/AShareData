@@ -253,3 +253,12 @@ CNINFO's announcement search exposes distinct categories for `风险提示`, `�
 - 每批最多 10 只证券；每批发布 RAW JSONL/Manifest 与 NORMALIZED Parquet/Manifest，NORMALIZED parent_manifest_ids 绑定 RAW。
 - 相同 snapshot/run_id 重跑复用已有结果；不会覆盖 Parquet，也不会在 GitHub Actions 触发真实 TQCenter 调用。
 - 仍未在 Windows 客户端验证 get_stock_info_batch 字段、历史证券覆盖及空值语义。
+
+
+### 9.4 TQCenter 专业财务数据 RAW 接入
+
+- get_financial_data 已新增 RAW adapter；官方接口要求 field_list 非空，且客户端先下载专业财务数据包。
+- report_type 支持 announce_time 和 tag_time；记录同时保留 announcement_date 和 report_period，默认 PIT 路径按公告日期过滤。
+- FN 字段值保留原样。官方文档说明空值以 0 返回；字段单位因指标而异，当前不统一换算。
+- get_financial_data_by_date 不带公告日期/报告期字段，暂不用于 PIT；available_at 需等公告时刻语义明确后再填。
+- 新增人工 smoke 限制单证券、367 天、100 行；GitHub CI 不请求真实 TQCenter。
