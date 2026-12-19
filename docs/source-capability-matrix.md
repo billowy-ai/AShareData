@@ -225,7 +225,7 @@ CNINFO's announcement search exposes distinct categories for `风险提示`, `�
 - 新增 get_trading_dates native adapter 和本地 CLI 入口；官方文档固定 SH，依赖本地下载上证指数 999999 盘后数据，不能代替 SZ/BJ 或完整闭市日历。
 - 新增股票 get_market_data native 采集入口，复用指数日线字段 DataFrame 提取器；仍明确使用 dividend_type=none。股票日线与指数日线 TQCenter CLI 均要求显式提供成交量/成交额单位，禁止默认猜测。
 - 新增共享的懒加载 TQCenter 客户端初始化模块；普通 import、fixture 和 CI 不启动 Windows 客户端。
-- get_divid_factors 继续使用现有注入式 collector 与本地 smoke，尚未完成批量采集入口的统一初始化改造。
+- get_divid_factors 已支持 native lazy client 和注入 callable；生产 Pipeline 可直接选择 TQCenter，并按每批最多 10 只证券分组。DataFrame Date 索引提取已修复。
 - 所有上述新增功能目前只有离线适配/fixture 证据；Windows 原生验证、历史覆盖和业务一致性均未通过。
 
 
