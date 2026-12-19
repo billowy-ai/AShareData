@@ -1,0 +1,127 @@
+{
+  "profile": "phase-2-corporate-financial",
+  "description": "Bounded company-action, share-capital and professional-financial evidence for three explicit securities.",
+  "notes": [
+    "get_divid_factors is invoked with three positional arguments as used by the repository's native adapter.",
+    "Financial field codes are samples only; capture the returned field names and values without assuming metric semantics or units.",
+    "Run each profile only after confirming the relevant local TQCenter data packages have been downloaded."
+  ],
+  "calls": [
+    {
+      "request_id": "dividend-600000",
+      "endpoint": "get_divid_factors",
+      "args": [
+        "600000.SH",
+        "20200101",
+        "20261218"
+      ],
+      "parameters": {}
+    },
+    {
+      "request_id": "dividend-600519",
+      "endpoint": "get_divid_factors",
+      "args": [
+        "600519.SH",
+        "20000101",
+        "20261218"
+      ],
+      "parameters": {}
+    },
+    {
+      "request_id": "dividend-000001",
+      "endpoint": "get_divid_factors",
+      "args": [
+        "000001.SZ",
+        "20000101",
+        "20261218"
+      ],
+      "parameters": {}
+    },
+    {
+      "request_id": "share-capital-600000",
+      "endpoint": "get_gb_info_by_date",
+      "parameters": {
+        "stock_code": "600000.SH",
+        "start_date": "20200101",
+        "end_date": "20261218"
+      }
+    },
+    {
+      "request_id": "share-capital-600519",
+      "endpoint": "get_gb_info_by_date",
+      "parameters": {
+        "stock_code": "600519.SH",
+        "start_date": "20000101",
+        "end_date": "20261218"
+      }
+    },
+    {
+      "request_id": "financial-600000-announcement",
+      "endpoint": "get_financial_data",
+      "parameters": {
+        "stock_list": [
+          "600000.SH"
+        ],
+        "field_list": [
+          "FN1",
+          "FN96",
+          "FN238"
+        ],
+        "start_time": "20210101",
+        "end_time": "20261218",
+        "report_type": "announce_time"
+      }
+    },
+    {
+      "request_id": "financial-600000-period",
+      "endpoint": "get_financial_data",
+      "parameters": {
+        "stock_list": [
+          "600000.SH"
+        ],
+        "field_list": [
+          "FN1",
+          "FN96",
+          "FN238"
+        ],
+        "start_time": "20210101",
+        "end_time": "20261218",
+        "report_type": "tag_time"
+      }
+    },
+    {
+      "request_id": "financial-600519-announcement",
+      "endpoint": "get_financial_data",
+      "parameters": {
+        "stock_list": [
+          "600519.SH"
+        ],
+        "field_list": [
+          "FN1",
+          "FN96",
+          "FN238"
+        ],
+        "start_time": "20210101",
+        "end_time": "20261218",
+        "report_type": "announce_time"
+      }
+    },
+    {
+      "request_id": "financial-300750-announcement",
+      "endpoint": "get_financial_data",
+      "parameters": {
+        "stock_list": [
+          "300750.SZ"
+        ],
+        "field_list": [
+          "FN1",
+          "FN96",
+          "FN238"
+        ],
+        "start_time": "20180101",
+        "end_time": "20261218",
+        "report_type": "announce_time"
+      }
+    }
+  ]
+}
