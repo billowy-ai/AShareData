@@ -182,6 +182,8 @@ def verify_cninfo_extraction_package(
         raise TypeError("announcement metadata must be an object")
     report_file = Path(report_path).resolve()
     text_file = Path(text_path).resolve()
+    if not report_file.is_file() or report_file.stat().st_size > 1_000_000:
+        raise ValueError("CNINFO extraction report is missing or exceeds 1 MiB")
     report = json.loads(report_file.read_text(encoding="utf-8"))
     if not isinstance(report, dict) or report.get("report_schema_version") != "1.0.0":
         raise ValueError("unsupported CNINFO extraction report schema")
@@ -197,15 +199,27 @@ def verify_cninfo_extraction_package(
     if final_url.scheme != "https" or final_url.hostname != _ALLOWED_HOST:
         raise ValueError("PDF extraction report final URL is outside the CNINFO static host")
     pdf_file = Path(str(download.get("path", ""))).resolve()
-    if not pdf_file.is_file():
-        raise FileNotFoundError("original CNINFO PDF is missing")
+    declared_pdf_size = download.get("size_bytes")
+    if (isinstance(declared_pdf_size, bool) or not isinstance(declared_pdf_size, int)
+            or not 1 <= declared_pdf_size <= DEFAULT_MAX_PDF_BYTES):
+        raise ValueError("CNINFO PDF declared size is outside the configured bound")
+    if not pdf_file.is_file() or pdf_file.stat().st_size != declared_pdf_size:
+        raise ValueError("original CNINFO PDF is missing or has an unexpected size")
     pdf_bytes = pdf_file.read_bytes()
     pdf_sha = hashlib.sha256(pdf_bytes).hexdigest()
     if (not pdf_bytes.startswith(b"%PDF-") or pdf_sha != download.get("sha256")
-            or len(pdf_bytes) != download.get("size_bytes")):
+            or len(pdf_bytes) != declared_pdf_size):
         raise ValueError("original CNINFO PDF hash/size does not match extraction report")
     if Path(str(extraction.get("text_path", ""))).resolve() != text_file:
         raise ValueError("text file path does not match extraction report")
+    if not text_file.is_file():
+        raise FileNotFoundError("extracted CNINFO text is missing")
+    declared_text_size = extraction.get("text_size_bytes")
+    if (isinstance(declared_text_size, bool) or not isinstance(declared_text_size, int)
+            or not 0 <= declared_text_size <= DEFAULT_MAX_TEXT_CHARS * 4):
+        raise ValueError("CNINFO extracted text size is outside the configured bound")
+    if text_file.stat().st_size != declared_text_size:
+        raise ValueError("extracted text size does not match extraction report")
     text_bytes = text_file.read_bytes()
     text = text_bytes.decode("utf-8")
     text_sha = hashlib.sha256(text_bytes).hexdigest()
