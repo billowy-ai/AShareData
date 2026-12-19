@@ -23,7 +23,8 @@ def _candidates(*, claim_status="asserted", role="risk_warning_effective_date_ca
         }],
         "date_evidence": [{
             "date_evidence_id": "date-001", "date_candidate": "2026-12-19",
-            "date_roles": [role], "context": "自2026年12月19日起实施其他风险警示",
+            "date_roles": [role], "matched_text": "2026年12月19日",
+            "context": "自2026年12月19日起实施其他风险警示",
             "requires_manual_review": True,
         }],
     }
