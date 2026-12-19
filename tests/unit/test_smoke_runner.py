@@ -40,7 +40,7 @@ def test_calendar_smoke_writes_raw_normalized_report_and_rt_evidence(tmp_path):
     from ashare_data.validation_evidence import register_validation_evidence
     ledger = parse_real_data_validation_ledger("| RT-008 | AKShare calendar | CN | L1-L2 | 未验证 |")
     with MetadataCatalog(tmp_path / "evidence-catalog.duckdb") as catalog:
-        result = register_validation_evidence(catalog, evidence, ledger)
+        result = register_validation_evidence(catalog, evidence, ledger, evidence_base_dir=target)
         assert result["registered_evidence_count"] == 1
 
 
