@@ -237,3 +237,11 @@ CNINFO's announcement search exposes distinct categories for `风险提示`, `�
 - [get_gb_info_by_date](https://help.tdx.com.cn/quant/docs/markdown/mindoc-1ctuhthaq5qmg/mindoc-1hc4303vsv1fk.html)：按开始/截止日期返回 Date/Zgb/Ltgb 日频序列，要求本地先下载该证券日 K 线。
 
 文档未注明 Zgb/Ltgb 单位，也未说明历史修订和历史起始覆盖。按日返回的相同股本值不能解释成每天都发生一次股本变更。T2 必须先做一只证券、窄日期范围的单位和日期语义核验，再设计股本历史 Schema。
+
+
+### 9.2 TQCenter 股本历史 RAW 适配（2026-12-19）
+
+- get_gb_info_by_date 与 get_gb_info 已新增 RAW 适配器，输出保留 Date/Zgb/Ltgb 原始 payload。
+- 每次请求限制 1..10 个显式证券代码；日期范围、日期列表、重复日期、数值有效性和 max_rows 均有离线边界校验。
+- 本地人工 smoke 限定单证券和最多 31 个自然日。get_gb_info_by_date 依赖本地对应证券日 K 线。
+- Zgb/Ltgb 单位未在官方文档明确，本轮不做转换，不新增 NORMALIZED Schema，不声称历史覆盖已验证。
