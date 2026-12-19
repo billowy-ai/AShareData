@@ -24,6 +24,9 @@ def test_tqcenter_security_master_cli_chunks_explicit_codes_and_preserves_raw_li
     calls = []
 
     class FakeCollector:
+        source_id = "tqcenter"
+        dataset_name = "security_master"
+
         def __init__(self, *, initialize_path=None):
             pass
 
