@@ -8,3 +8,5 @@ scope:
   - keep RT ledger immutable after evidence import
   - document ST/legacy event-source gap; do not mislabel current snapshots as historical events
 summary: "D3.6 offline evidence-gate regression. No live providers or full-history collection."
+
+D3.7: smoke RAW/NORMALIZED/report SHA-256 integrity metadata and unit verification; offline batch regression only.
