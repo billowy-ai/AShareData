@@ -1,10 +1,9 @@
-batch_id: 2026-12-19-d3.5.1-cninfo-risk-announcements
+batch_id: 2026-12-19-d3.5.1-cninfo-risk-announcements-fix1
 branch: future
 scope:
-  - add bounded CNINFO risk-announcement search for one security and one category
-  - enforce seven-calendar-day maximum, one result page, max_rows <= 30, exactly two requests and zero retries
-  - preserve announcement metadata and explicit truncation without inferring ST state/effective dates
-  - add security_event_announcements NORMALIZED schema, quality rule and storage path
-  - add CollectionEngine collector and RAW-to-Parquet/Manifest/DuckDB publication CLI
-  - test source request bounds, one-page behavior, truncation, identity, date semantics, empty windows and no event inference
-summary: "D3.5.1 bounded CNINFO announcement candidate ingestion; offline CI only, no live requests and no RT status promotion."
+  - bounded CNINFO one-security one-category announcement adapter and one-page request limits
+  - security_event_announcements schema, quality rules and RAW-to-NORMALIZED publication CLI
+  - validate Shanghai-local announcement date and UTC timestamp while preserving source IDs and URLs
+  - ensure candidate announcements never infer event_type or business effective dates
+  - fix Chinese enum assertion encoding in schema tests
+summary: "D3.5.1 CNINFO announcement candidate adapter regression retry; offline only, no live requests."
