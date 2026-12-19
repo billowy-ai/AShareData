@@ -123,3 +123,26 @@ def test_tqcenter_sector_membership_collector_uses_native_client_and_bounded_blo
     )
     with pytest.raises(ValueError, match="1..10"):
         collector.collect(too_many)
+
+
+def test_native_tqcenter_sector_fetcher_is_reusable_by_industry_and_concept_pipelines(monkeypatch):
+    from ashare_data.collection import tqcenter_client
+    from ashare_data.collection.sector_membership import native_tqcenter_sector_fetcher
+
+    calls = []
+    class FakeTQ:
+        def get_stock_list_in_sector(self, **kwargs):
+            calls.append(kwargs)
+            return [{"Code": "600000.SH", "Name": "浦发银行"}]
+
+    monkeypatch.setattr(tqcenter_client, "get_tqcenter_client", lambda path: FakeTQ())
+    fetch_one = native_tqcenter_sector_fetcher(
+        taxonomy="tdx_industry", snapshot_date=date(2026, 12, 19),
+        verified_block_codes=["TEST_BLOCK"], initialize_path="C:/tdx/sector.py",
+    )
+    assert fetch_one("TEST_BLOCK") == [
+        {"Code": "600000.SH", "Name": "浦发银行"},
+    ]
+    assert calls == [{
+        "block_code": "TEST_BLOCK", "block_type": 0, "list_type": 1,
+    }]
