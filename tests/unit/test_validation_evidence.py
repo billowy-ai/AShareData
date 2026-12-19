@@ -64,7 +64,7 @@ def test_import_evidence_rejects_unsafe_or_incomplete_records(tmp_path, mutate, 
     mutate(payload)
     with MetadataCatalog(tmp_path / "invalid-evidence.duckdb") as catalog:
         with pytest.raises(ValueError, match=message):
-            register_validation_evidence(catalog, payload, _ledger())
+            register_validation_evidence(catalog, payload, _ledger(), evidence_base_dir=bundle)
 
 
 
