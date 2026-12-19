@@ -82,6 +82,11 @@ def test_cninfo_fetch_rejects_unbounded_or_invalid_requests_before_network():
             "600000.SH", date(2026, 12, 18), date(2026, 12, 18),
             category="全部", get_json=forbidden, post_json=forbidden,
         )
+    with pytest.raises(ValueError, match="at most 60 seconds"):
+        fetch_cninfo_event_announcements(
+            "600000.SH", date(2026, 12, 18), date(2026, 12, 18),
+            timeout=61, get_json=forbidden, post_json=forbidden,
+        )
 
 
 def test_cninfo_normalization_keeps_announcement_metadata_without_inventing_event_dates():
