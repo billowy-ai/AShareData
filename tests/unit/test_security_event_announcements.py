@@ -192,3 +192,19 @@ def test_cninfo_empty_announcement_window_is_valid_and_not_truncated():
     assert normalize_cninfo_event_announcements(
         result, collected_at=datetime(2026, 12, 19, tzinfo=timezone.utc),
     ) == []
+
+
+
+def test_cninfo_normalizer_upgrades_known_static_pdf_http_links_to_https():
+    raw = _raw()
+    raw["adjunctUrl"] = "http://static.cninfo.com.cn/finalpage/2026-12-18/ann-1.PDF"
+    result = {
+        "security_code": "600000.SH", "category": "风险提示",
+        "start_date": "2026-12-18", "end_date": "2026-12-18",
+        "total_count": 1, "returned_count": 1, "truncated": False,
+        "max_rows": 30, "request_count": 2, "rows": [raw],
+    }
+    rows = normalize_cninfo_event_announcements(
+        result, collected_at=datetime(2026, 12, 19, tzinfo=timezone.utc),
+    )
+    assert rows[0]["document_url"].startswith("https://static.cninfo.com.cn/")
