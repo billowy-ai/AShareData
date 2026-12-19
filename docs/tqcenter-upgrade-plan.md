@@ -197,3 +197,12 @@ GitHub Actions 只跑离线代码/fixture/少量受控结构检查。TQCenter �
 - 手动 Windows smoke 限制单证券和 31 个自然日；依赖本地已下载对应证券日 K 线。
 
 尚未新增 NORMALIZED Schema，也未做真实客户端验证。后续必须先核实 Zgb/Ltgb 单位、重复日值的含义、历史可用范围和可用时间，再决定历史股本模型。
+
+
+### T2 公司行为 native 采集入口补齐（2026-12-19）
+
+- get_divid_factors 现已支持共享客户端 native lazy 初始化，也保留 callable 注入用于 fixture。
+- 本地 collect_corporate_actions.py 选择 tqcenter 时可直接使用 native 客户端；无需自建 wrapper。
+- CorporateActionReconciliationPipeline 对 TQCenter 证券请求按每批最多 10 只切分。
+- 修复 DataFrame 把 Date 放在 index 时，原适配器会丢失除权日期的问题；现在在转换 records 前恢复 Date。
+- 尚未进行 Windows 原生数据核验；Type/Bonus/AllotPrice/ShareBonus/Allotment 的实际业务口径和历史覆盖仍需实测。
