@@ -37,6 +37,7 @@ def test_cninfo_parser_extracts_multiple_event_candidates_and_explicit_date_evid
     assert result["document_sha256"] == "a" * 64
     assert any(row["date_candidate"] == "2026-12-18"
                and "trading_suspension_date_candidate" in row["date_roles"]
+               and row["date_evidence_id"]
                for row in result["date_evidence"])
     assert any(row["date_candidate"] == "2026-12-19"
                and "trading_resumption_date_candidate" in row["date_roles"]
