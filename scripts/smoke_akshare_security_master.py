@@ -21,6 +21,7 @@ from ashare_data.metadata import MetadataCatalog
 from ashare_data.metadata.source_registry import load_source_registry
 from ashare_data.quality.validator import QualityValidator
 from ashare_data.security_pipeline import build_security_table, publish_security_dataset
+from ashare_data.schema.registry import load_registry
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -91,7 +92,7 @@ def main() -> None:
                 source_id=args.source,
                 run_id=run_id,
                 dataset_version="1.0.0",
-                schema_registry_version="1.0.0",
+                schema_registry_version=load_registry(ROOT / "configs/schemas/registry.yaml")["schema_registry_version"],
                 code_version=os.environ.get("GITHUB_SHA", "local"),
                 quality_report=report,
             )
