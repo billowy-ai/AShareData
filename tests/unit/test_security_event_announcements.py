@@ -1,4 +1,5 @@
 from datetime import date, datetime, timezone
+from urllib.parse import parse_qs, urlparse
 
 import pytest
 
@@ -45,6 +46,7 @@ def test_cninfo_fetch_is_one_security_one_category_one_page_and_marks_truncation
     assert calls[1][2]["pageSize"] == "2"
     assert calls[1][2]["stock"] == "600000,gssh0600000"
     assert calls[1][2]["category"] == "category_tbclts_szsh"
+    assert calls[1][2]["seDate"] == "2026-12-15~2026-12-19"
 
 
 def test_cninfo_fetch_rejects_unbounded_or_invalid_requests_before_network():
@@ -87,6 +89,8 @@ def test_cninfo_normalization_keeps_announcement_metadata_without_inventing_even
     assert row["source"] == "cninfo"
     assert row["source_record_id"] == "ann-1"
     assert row["document_url"] == "https://static.cninfo.com.cn/finalpage/2026-12-18/ann-1.PDF"
+    detail_query = parse_qs(urlparse(row["source_url"]).query)
+    assert detail_query["announcementId"] == ["ann-1"]
     assert "event_type" not in row
     assert "effective_date" not in row
     assert "end_date" not in row
