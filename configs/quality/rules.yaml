@@ -33,7 +33,8 @@ datasets:
     allow_empty: false
     date_field: trade_date
   security_event_announcements:
-    allow_empty: false
+    allow_empty: true
+    date_field: announcement_date
     date_field: announcement_date
   security_master:
     allow_empty: false
