@@ -1132,3 +1132,8 @@ D3 当前完成了执行器、证据保存和层级验收门禁；未完成项�
 ### T3 专业财务数据 RAW 适配进展（2026-12-19）
 
 已新增 get_financial_data RAW adapter，支持显式 FN 字段列表、1..10 只证券、公告日期/报告期双时间字段。默认 PIT 研究使用 announce_time 过滤，同时保留 tag_time。专业财务数据包必须先在客户端本地下载。零值空值语义和字段单位暂不转换；因缺少公告具体时刻，暂不写入 available_at，也未新增 NORMALIZED Schema。
+
+
+### TQCenter T3 批次验证记录（2026-12-19）
+
+Batch CI Run #49 成功：456 passed、0 failed、3 warnings。专业财务 RAW adapter 和 T1 证券主数据分批发布代码通过离线回归。Live TQCenter smoke 未执行，真实数据验收状态不变。
