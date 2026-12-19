@@ -12,14 +12,14 @@
 - 市场级 Schema 已升级到 1.4.0。
 - 新增市场日历标准化、查询和多源合并函数。
 - 新增 scripts/collect_trade_calendar.py，复用 CollectionEngine 和通用 Dataset Pipeline，形成 RAW -> NORMALIZED Parquet -> Manifest/Catalog 血缘。
-- TQCenter 通过注入 callable 接入；CI 不启动 Windows 客户端。
+- TQCenter 同时支持注入 callable 和本地 native 客户端；新增 native fetcher 与共享客户端懒初始化，CI 不启动 Windows 客户端。
 - GitHub Actions 运行 mock/fixture、CLI 检查和有界真实数据接入 smoke；真实 smoke 仅查询 7 个自然日，不执行全量行情采集。
 
 ## 本地使用
 ```bash
 python scripts/collect_trade_calendar.py --market CN --start-date 2020-01-01 --end-date 2026-12-31 --sources baostock,akshare --run-id cn-calendar-2020-2026
 ```
-加入 TQCenter 时增加 `--sources baostock,akshare,tqcenter --tqcenter-callable package.module:function`。
+加入 TQCenter 时可直接使用 `--sources baostock,akshare,tqcenter`，本地 native 客户端自动初始化；如需自定义适配器，仍可传 `--tqcenter-callable package.module:function`。
 
 ## 验收状态
 - [x] Schema 和市场级标准化
@@ -30,3 +30,11 @@ python scripts/collect_trade_calendar.py --market CN --start-date 2020-01-01 --e
 - [x] AKShare 交易日历改用 calendar_trade_date_hist_sina（新浪来源，独立于东方财富 Push2）；本地筛选日期范围，单元测试覆盖接口名、字段、日期过滤、空数据和重复日期
 - [x] BaoStock/AKShare 有界真实样本核验：Run [50294706195](https://github.com/billowy-ai/AShareData/actions/runs/50294706195)，查询 2026-12-12 至 2026-12-18；BaoStock 返回 7 天（5 个开市日），AKShare 新浪日历返回 5 个开市日，交集 5 天、双方独有日期 0、冲突告警 0；采集框架测试 43 passed。
 - [x] TQCenter 注入接口契约验证：三源 RAW → 统一 NORMALIZED → Parquet → Manifest/Catalog E2E fixture 已通过；Windows 客户端现场验证为可选项
+
+
+## TQCenter native 日历入口（2026-12-19）
+
+- 新增 fetch_tqcenter_trading_dates 和 CLI native 路径；保留 callable 注入模式用于 fixture。
+- 官方接口当前固定 market=SH，且要求客户端已下载上证指数（999999）盘后数据；仅返回开市日期，不提供闭市日证据。
+- 新增测试核对 market/start_time/end_time/count 参数及日期边界。
+- 不能将 SH 的开市日观测解释为 SZ/BJ 日历或完整 CN 开闭市证据；真实 Windows 客户端验证尚未执行。
