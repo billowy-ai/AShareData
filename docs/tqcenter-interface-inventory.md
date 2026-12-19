@@ -117,6 +117,7 @@ get_stock_info_batch 返回的大量股本、财务摘要、股东人数、ST/�
 - 官方本地模式文档明确 get_stock_list_in_sector(block_code, block_type=0, list_type=1)，可按板块指数代码或名称获取当前成员及名称。
 - 文档特别警告：不支持的板块指数代码可能回退为客户端自选股列表；因此本适配器要求调用方先通过本地 get_sector_list 核验 block_code，且一次最多 10 个 block。
 - 新增 RAW adapter 保留 taxonomy、block_code、snapshot_date、成员代码/名称和 source_payload，标记 temporal_precision=snapshot_only。
+- 已接入现有 scripts/collect_industry_members.py 和 scripts/collect_concept_members.py：TQCenter source 默认使用 native get_stock_list_in_sector，无需自定义 callable；要求 --tqcenter-verified-codes 覆盖全部 block code，且一次最多 10 个 block。
 - 仅允许 block_type=0（通达信行业/概念/风格板块指数）；不把 block_type=1 自定义板块当作公共分类体系。
 - 该接口只返回当前成员，不生成 valid_from/valid_to。后续映射到现有 industry_member_snapshots 或 concept_member_snapshots，不能伪造历史生效区间。
 - get_sector_list 的完整本地参数/返回结构页尚未定位，暂不自动发现板块目录；先支持经人工核验的显式 block_code。
