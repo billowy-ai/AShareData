@@ -206,6 +206,7 @@ def test_cninfo_pdf_text_extraction_enforces_character_cap_and_report_is_immutab
         pdf, max_pages=2, max_text_chars=50, reader_factory=Reader,
     )
     assert extracted["text_chars"] == 50
+    assert extracted["pages_extracted"] == 1
     assert extracted["truncated"] is True
 
     report_path = write_cninfo_extraction_report({}, extracted, tmp_path / "report.json")
