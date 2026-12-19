@@ -223,3 +223,25 @@ def test_hashed_import_requires_explicit_evidence_base_dir(tmp_path):
     with MetadataCatalog(tmp_path / "no-base.duckdb") as catalog:
         with pytest.raises(ValueError, match="requires evidence_base_dir"):
             register_validation_evidence(catalog, payload, _ledger())
+
+
+def test_import_rejects_artifact_outside_bundle_root(tmp_path):
+    import hashlib
+
+    payload = _payload()
+    record = payload["evidence_records"][0]
+    bundle = tmp_path / "bundle"
+    bundle.mkdir()
+    outside = tmp_path / "outside.json"
+    outside.write_bytes(b"outside")
+    artifacts = {}
+    for name, path in {"raw": outside, "normalized": bundle / "normalized.json", "report": bundle / "report.json"}.items():
+        if name != "raw":
+            path.write_bytes(name.encode())
+        data = path.read_bytes()
+        artifacts[name] = {"path": str(path.resolve()), "sha256": hashlib.sha256(data).hexdigest(), "size_bytes": len(data)}
+    record["evidence"].update(raw=str(outside.resolve()), report=artifacts["report"]["path"],
+                              artifact_integrity={"algorithm": "sha256", "artifacts": artifacts})
+    with MetadataCatalog(tmp_path / "escape.duckdb") as catalog:
+        with pytest.raises(ValueError, match="escapes evidence base directory"):
+            register_validation_evidence(catalog, payload, _ledger(), evidence_base_dir=bundle)
