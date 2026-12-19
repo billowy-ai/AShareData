@@ -37,6 +37,31 @@ def _payload():
     }]}
 
 
+
+def _write_manifest(record, bundle):
+    import hashlib
+    import json
+
+    evidence = record["evidence"]
+    manifest = {
+        "manifest_schema_version": "1.0.0",
+        "test_id": record["test_id"],
+        "run_id": evidence["run_id"],
+        "provider": record["provider"],
+        "api": record["api"],
+        "branch": record["branch"],
+        "commit": record["commit"],
+        "tested_at": record["tested_at"],
+        "scope": record["scope"],
+        "artifacts": evidence["artifact_integrity"]["artifacts"],
+    }
+    path = bundle / "manifest.json"
+    raw = (json.dumps(manifest, ensure_ascii=False, sort_keys=True, indent=2) + "\\n").encode()
+    path.write_bytes(raw)
+    digest = hashlib.sha256(raw).hexdigest()
+    evidence.update(manifest_path=str(path.resolve()), manifest_id=digest, manifest_sha256=digest)
+
+
 def test_import_evidence_is_linked_to_rt_without_changing_ledger_status(tmp_path):
     with MetadataCatalog(tmp_path / "evidence.duckdb") as catalog:
         result = register_validation_evidence(catalog, _payload(), _ledger())
@@ -155,11 +180,13 @@ def test_import_verifies_all_hashed_artifacts_before_catalog_write(tmp_path):
     record["evidence"]["raw"] = integrity["artifacts"]["raw"]["path"]
     record["evidence"]["report"] = integrity["artifacts"]["report"]["path"]
     record["evidence"]["artifact_integrity"] = integrity
+    _write_manifest(record, evidence_dir)
     with MetadataCatalog(tmp_path / "integrity.duckdb") as catalog:
         result = register_validation_evidence(catalog, payload, _ledger(), evidence_base_dir=evidence_dir)
         rows = catalog.real_data_validation_evidence()
     assert result["registered_evidence_count"] == 1
     assert '"status": "verified"' in rows[0]["evidence_json"]
+    assert '"artifact_manifest_verification": {"manifest_id":' in rows[0]["evidence_json"]
 
 
 @pytest.mark.parametrize("damage, message", [
@@ -186,6 +213,7 @@ def test_import_rejects_tampered_missing_or_mismatched_artifacts(tmp_path, damag
     record["evidence"]["raw"] = integrity["artifacts"]["raw"]["path"]
     record["evidence"]["report"] = integrity["artifacts"]["report"]["path"]
     record["evidence"]["artifact_integrity"] = integrity
+    _write_manifest(record, bundle)
     if damage == "tamper":
         (bundle / "raw.jsonl").write_bytes(b"RAW-DATA")
     elif damage == "missing":
@@ -242,6 +270,37 @@ def test_import_rejects_artifact_outside_bundle_root(tmp_path):
         artifacts[name] = {"path": str(path.resolve()), "sha256": hashlib.sha256(data).hexdigest(), "size_bytes": len(data)}
     record["evidence"].update(raw=str(outside.resolve()), report=artifacts["report"]["path"],
                               artifact_integrity={"algorithm": "sha256", "artifacts": artifacts})
+    _write_manifest(record, bundle)
     with MetadataCatalog(tmp_path / "escape.duckdb") as catalog:
         with pytest.raises(ValueError, match="escapes evidence base directory"):
+            register_validation_evidence(catalog, payload, _ledger(), evidence_base_dir=bundle)
+
+
+
+def test_import_rejects_manifest_identity_mismatch(tmp_path):
+    import json
+    import hashlib
+
+    payload = _payload()
+    record = payload["evidence_records"][0]
+    bundle = tmp_path / "manifest-mismatch"
+    bundle.mkdir()
+    artifacts = {}
+    for name, content in {"raw": b"raw", "normalized": b"normalized", "report": b"report"}.items():
+        path = bundle / f"{name}.json"
+        path.write_bytes(content)
+        artifacts[name] = {"path": str(path.resolve()), "sha256": hashlib.sha256(content).hexdigest(),
+                           "size_bytes": len(content)}
+    record["evidence"].update(raw=artifacts["raw"]["path"], report=artifacts["report"]["path"],
+                              artifact_integrity={"algorithm": "sha256", "artifacts": artifacts})
+    _write_manifest(record, bundle)
+    manifest_path = bundle / "manifest.json"
+    manifest = json.loads(manifest_path.read_text())
+    manifest["commit"] = "b" * 40
+    raw = (json.dumps(manifest, ensure_ascii=False, sort_keys=True, indent=2) + "\\n").encode()
+    manifest_path.write_bytes(raw)
+    digest = hashlib.sha256(raw).hexdigest()
+    record["evidence"].update(manifest_id=digest, manifest_sha256=digest)
+    with MetadataCatalog(tmp_path / "manifest-mismatch.duckdb") as catalog:
+        with pytest.raises(ValueError, match="manifest commit does not match"):
             register_validation_evidence(catalog, payload, _ledger(), evidence_base_dir=bundle)
