@@ -344,3 +344,26 @@ def test_import_rejects_missing_escaped_or_tampered_manifest(tmp_path, damage, m
     with MetadataCatalog(tmp_path / f"manifest-{damage}.duckdb") as catalog:
         with pytest.raises(ValueError, match=message):
             register_validation_evidence(catalog, payload, _ledger(), evidence_base_dir=bundle)
+
+
+
+def test_pre_manifest_hashed_evidence_remains_importable_as_manifest_legacy(tmp_path):
+    import hashlib
+
+    payload = _payload()
+    record = payload["evidence_records"][0]
+    bundle = tmp_path / "pre-manifest"
+    bundle.mkdir()
+    artifacts = {}
+    for name, content in {"raw": b"raw", "normalized": b"normalized", "report": b"report"}.items():
+        path = bundle / f"{name}.json"
+        path.write_bytes(content)
+        artifacts[name] = {"path": str(path.resolve()), "sha256": hashlib.sha256(content).hexdigest(),
+                           "size_bytes": len(content)}
+    record["evidence"].update(raw=artifacts["raw"]["path"], report=artifacts["report"]["path"],
+                              artifact_integrity={"algorithm": "sha256", "artifacts": artifacts})
+    with MetadataCatalog(tmp_path / "pre-manifest.duckdb") as catalog:
+        register_validation_evidence(catalog, payload, _ledger(), evidence_base_dir=bundle)
+        rows = catalog.real_data_validation_evidence()
+    assert '"artifact_integrity_verification": {"status": "verified"' in rows[0]["evidence_json"]
+    assert '"artifact_manifest_verification": {"status": "legacy_unverified"' in rows[0]["evidence_json"]
