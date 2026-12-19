@@ -26,6 +26,8 @@ def main() -> int:
     output_path = Path(args.output).resolve()
     if output_path.exists():
         raise SystemExit(f"refusing to overwrite existing candidate output: {output_path}")
+    if not 1 <= args.max_text_chars <= MAX_ANNOUNCEMENT_TEXT_CHARS:
+        raise SystemExit(f"--max-text-chars must be between 1 and {MAX_ANNOUNCEMENT_TEXT_CHARS}")
     announcement = json.loads(announcement_path.read_text(encoding="utf-8"))
     text = text_path.read_text(encoding="utf-8")
     if len(text) > args.max_text_chars:
