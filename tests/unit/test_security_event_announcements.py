@@ -160,3 +160,16 @@ def test_cninfo_collector_enforces_single_security_and_carries_bounded_query_met
     )
     with pytest.raises(ValueError, match="one security"):
         list(collector.collect(unbounded))
+
+
+
+def test_cninfo_empty_announcement_window_is_valid_and_not_truncated():
+    result = {
+        "security_code": "600000.SH", "category": "风险提示",
+        "start_date": "2026-12-18", "end_date": "2026-12-18",
+        "total_count": 0, "returned_count": 0, "truncated": False,
+        "max_rows": 30, "request_count": 2, "rows": [],
+    }
+    assert normalize_cninfo_event_announcements(
+        result, collected_at=datetime(2026, 12, 19, tzinfo=timezone.utc),
+    ) == []
