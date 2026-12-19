@@ -71,7 +71,9 @@ def approve_cninfo_event_candidates(
 
     document_sha = candidates.get("document_sha256")
     if not isinstance(document_sha, str) or not re.fullmatch(r"[0-9a-f]{64}", document_sha):
-        raise ValueError("a verified 64-character document_sha256 is required for approval")
+        raise ValueError("a 64-character document_sha256 reference is required for approval")
+    if review.get("document_sha256") != document_sha:
+        raise ValueError("review document_sha256 does not match candidate package")
     source_record_id = str(candidates.get("source_record_id", "")).strip()
     source_url = str(candidates.get("source_url", "")).strip()
     if not source_record_id or not source_url:
