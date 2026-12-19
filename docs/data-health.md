@@ -305,3 +305,15 @@ PYTHONPATH=src python scripts/run_real_data_smoke.py \
 - Python 3.12 compileall 通过；完整测试 **382 passed、0 failed、3 warnings**。
 - L2 缺少独立参考、L3 缺少分母/分子证据或观测数超过分母、L4 缺少版本化业务检查时，证据导入会拒绝。
 - RT 状态仍只由人工维护权威台账；本轮没有执行任何真实数据 Smoke。
+
+
+## Real-data evidence package integrity (report schema 1.3.0)
+
+Evidence imported into the Catalog carries two separate verification results:
+
+- `artifact_integrity_verification`: verifies SHA-256 and byte size for RAW, NORMALIZED and report artifacts, plus their evidence references and package-root boundaries.
+- `artifact_manifest_verification`: verifies the versioned `manifest.json` digest and binds its RT test ID, run ID, provider/API, branch, commit, tested timestamp, bounded scope and artifact declarations to the evidence record.
+
+New hashed Smoke packages emit a `manifest.json` (schema `1.0.0`). The manifest is not self-hashed; its SHA-256 is stored in `evidence.json` as `manifest_id` and `manifest_sha256`. Legacy packages without hashes/manifests remain explicitly `legacy_unverified`.
+
+The `real_data_validation.evidence_integrity_summary` section counts verified, legacy-unverified and missing artifact/manifest verification states. Per-record fields expose `artifact_integrity_status` and `manifest_status`. Importing evidence never changes the authoritative RT ledger status. Hashes and manifest consistency establish package integrity and identity linkage, not provider authenticity or data correctness.
