@@ -29,9 +29,9 @@ _EVENT_RULES = (
     ("DELISTING", "delisting", "termination",
      re.compile(r"(?:股票)?(?:终止上市|摘牌)")),
     ("TRADING_SUSPENDED", "trading_suspended", None,
-     re.compile(r"(?:停牌|停复牌")),
+     re.compile(r"(?:停牌|停复牌)")),
     ("TRADING_RESUMED", "trading_resumed", None,
-     re.compile(r"(?:复牌|停复牌")),
+     re.compile(r"(?:复牌|停复牌)")),
 )
 
 
