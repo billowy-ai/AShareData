@@ -998,3 +998,13 @@ D3 当前完成了执行器、证据保存和层级验收门禁；未完成项�
 - 篡改/缺失/大小/引用错配参数化测试显式传入 bundle 根目录，确保断言覆盖对应完整性检查，而不是被“根目录必填”前置校验提前拦截。
 - 非哈希旧证据测试不传入不存在的目录变量，继续验证 `legacy_unverified` 兼容路径。
 - Run #33 暴露上述调用方遗漏；修复后重新集中回归，Run #33 的失败结果不作为修复后代码的验收依据。
+
+
+### D3.9.2 版本化证据 Manifest 与身份绑定（离线实现，待集中 CI）
+
+- Smoke Runner 为每个新证据包生成 `manifest.json`，schema 版本为 `1.0.0`；清单记录 RT test_id、run_id、provider/API、branch、commit、tested_at、有界 scope，以及 RAW/NORMALIZED/report 的路径、SHA-256 和字节数。
+- manifest 不对自身做哈希；其 SHA-256 由 evidence.json 的 `manifest_id` / `manifest_sha256` 引用，避免自引用。
+- 导入器验证 manifest 路径位于 evidence_base_dir 内、文件存在、SHA-256 正确、manifest_id 一致，并逐字段核对 RT ID、run_id、来源/API、Git branch/commit、测试时间、scope 和 artifact 清单。
+- 哈希证据包缺少 manifest、清单被篡改、身份字段错配或 artifact 声明不一致时拒绝导入；旧版无哈希证据仍显式标记 `legacy_unverified`。
+- Data Health 报告 Schema 升级至 1.3.0，逐条展示 artifact/manifest verification status，并输出 verified、legacy_unverified、missing 计数；RT 台账状态不会因导入或报告自动升级。
+- 该机制验证证据包内部完整性与身份关联，不代表数据源真实性或业务数据准确性；本阶段不执行真实数据采集。
