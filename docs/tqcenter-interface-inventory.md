@@ -12,7 +12,7 @@
 | get_stock_info | [获取证券基本信息](https://help.tdx.com.cn/quant/docs/markdown/mindoc-1ctuhthaq5qmg/mindoc-1h10jj7r7jol4.html) | 暂无独立 native collector | 与批量接口字段相近 | 文档已确认；批量接口优先，单只接口暂不重复实现 |
 | get_market_data（日线） | [获取K线数据](https://help.tdx.com.cn/quant/docs/markdown/mindoc-1ctuhthaq5qmg/mindoc-1h10g60jt68sc.html) | collection/index_daily.py：fetch_tqcenter_index_daily_bars；collection/daily_bars.py：fetch_tqcenter_daily_bars、tqcenter_native_collector | index_daily、stock_daily | 股票日线新增 native 调用入口，复用同一市场数据响应提取；明确 dividend_type=none。成交量/成交额单位必须由本机版本实测确认并显式传入 |
 | get_trading_dates | [获取交易日列表](https://help.tdx.com.cn/quant/docs/markdown/mindoc-1ctuhthaq5qmg/mindoc-1h10q7i3702rk.html) | collection/calendar.py：fetch_tqcenter_trading_dates | trade_calendar_raw | 新增 native 入口；文档当前固定 SH，需要本地预先下载上证指数 999999 盘后数据；只提供开市日观测，不提供闭市日证据 |
-| get_divid_factors | [获取分红送配数据](https://help.tdx.com.cn/quant/docs/markdown/mindoc-1ctuhthaq5qmg/mindoc-1h10hsiat36k4.html) | collection/corporate_actions.py：fetch_tqcenter_dividend_factors、TQCenterDividendCollector；scripts/smoke_tqcenter_corporate_actions.py | corporate_actions_raw | 已有注入式适配器和本地 smoke 脚本；批量 RAW 采集仍要求注入 callable；字段 Type/Bonus/AllotPrice/ShareBonus/Allotment 需继续核验业务语义 |
+| get_divid_factors | [获取分红送配数据](https://help.tdx.com.cn/quant/docs/markdown/mindoc-1ctuhthaq5qmg/mindoc-1h10hsiat36k4.html) | collection/corporate_actions.py：fetch_tqcenter_dividend_factors、TQCenterDividendCollector；corporate_actions_pipeline.py：TQCenterCorporateActionAdapter | corporate_actions_raw | 已支持 native lazy client 和注入 callable；Pipeline 自动按每批最多 10 只证券分组；修复 DataFrame Date 索引提取。字段 Type/Bonus/AllotPrice/ShareBonus/Allotment 仍需实测核验业务语义 |
 | get_gb_info | [每日股本数据](https://help.tdx.com.cn/quant/docs/markdown/mindoc-1ctuhthaq5qmg/mindoc-1h3ru0b1tssrc.html) | collection/share_capital.py：fetch_tqcenter_share_capital_on_dates | share_capital_raw | 已实现选定日期 RAW 查询；升序 date_list + count；单位未注明，保留供应商值，不做单位转换 |
 | get_gb_info_by_date | [按时间段获取股本数据](https://help.tdx.com.cn/quant/docs/markdown/mindoc-1ctuhthaq5qmg/mindoc-1hc4303vsv1fk.html) | collection/share_capital.py：fetch_tqcenter_share_capital_by_date、TQCenterShareCapitalCollector | share_capital_raw | 已实现有界 RAW 日期区间查询；依赖本地对应证券日 K 线；单位、历史覆盖边界和历史修订仍待实测 |
 | get_financial_data / get_financial_data_by_date | 本轮未完成本地模式文档核验 | 暂无 TQCenter 适配器 | 现有 financial_statements 等模型 | T3 调查项；先核实报告期、公告时间、可用时间、修订和单位 |
@@ -28,6 +28,7 @@
 - smoke_akshare_security_master.py 增加 TQCenter 单证券手动 smoke 选项；采集范围仍严格为一个证券代码。
 - 新增离线测试覆盖批量证券边界、TQCenter 日线适配入口、交易日历参数契约和股本 RAW 日期/字段边界。
 - 新增 get_gb_info / get_gb_info_by_date RAW 适配器和单证券、31 自然日以内的手动 Windows smoke；Zgb/Ltgb 原值保留，不推断单位。
+- get_divid_factors 已加入共享客户端 native 路径，生产 Pipeline 可直接选择 tqcenter 并按每批最多 10 只证券分组；DataFrame 的 Date 索引会在 RAW 映射前恢复。
 
 ## 3. Schema 复用结论
 
@@ -70,3 +71,13 @@ get_stock_info_batch 返回的大量股本、财务摘要、股东人数、ST/�
 - 原始 Zgb/Ltgb 保存在 source_payload，不做单位换算，不把重复的日频观测解释成股本变更事件。
 - 新增 scripts/smoke_tqcenter_share_capital.py，限定单证券、最多 31 个自然日、最多 1000 行，仅供 Windows 人工检查。
 - 尚未新增 NORMALIZED Schema；待 TQCenter 原生实测确认股本单位、历史覆盖、数据可用时间和重复值语义后再定。
+
+
+## 8. TQCenter 公司行为 native 路径补齐
+
+- TQCenterDividendCollector 支持 native lazy client 或注入 callable；get_divid_factors 的日期参数仍使用显式 start/end 范围。
+- CorporateActionReconciliationPipeline 可通过 opt-in 参数包含 native TQCenter 适配器；本地 CLI 选择 tqcenter 时不再强制用户自行编写 callable。
+- Pipeline 将证券列表按每批最多 10 只分组，避免单个 CollectionRequest 超过采集器边界。
+- 修复 TQCenter 返回 DataFrame 以 Date 作为索引时丢失除权日期的问题；在提取 records 前恢复索引字段。
+- 新增测试覆盖 Date 索引、max_rows、native client 注入和 11 只证券分批。
+- Windows 原生验证仍未执行；字段映射与历史覆盖仍不能标记通过。
