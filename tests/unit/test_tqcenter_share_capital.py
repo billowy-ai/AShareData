@@ -151,3 +151,28 @@ def test_manual_tqcenter_share_capital_smoke_is_bounded_and_reports_unverified_u
     assert result["row_count"] == 1
     assert result["unit_status"] == "unverified_raw_provider_values"
     assert result["historical_coverage_status"] == "not_verified"
+
+
+def test_tqcenter_share_capital_collector_uses_shared_native_client(monkeypatch):
+    from ashare_data.collection import tqcenter_client
+
+    calls = []
+    class FakeTQ:
+        def get_gb_info_by_date(self, **kwargs):
+            calls.append(kwargs)
+            return [{"Date": 20260101, "Zgb": 2, "Ltgb": 1}]
+
+    monkeypatch.setattr(tqcenter_client, "get_tqcenter_client", lambda path: FakeTQ())
+    collector = TQCenterShareCapitalCollector(initialize_path="C:/tdx/share.py")
+    request = CollectionRequest(
+        "tqcenter", "share_capital_raw", "tq-share-capital-native",
+        start_date=date(2026, 1, 1), end_date=date(2026, 1, 2),
+        security_codes=("600000.SH",),
+    )
+    rows = list(collector.collect(request))
+    assert rows[0]["source_payload"]["Zgb"] == 2
+    assert calls == [{
+        "stock_code": "600000.SH",
+        "start_date": "20260101",
+        "end_date": "20260102",
+    }]
