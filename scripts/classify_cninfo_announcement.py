@@ -7,8 +7,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from ashare_data.collection.cninfo_event_parser import (
-    MAX_ANNOUNCEMENT_TEXT_CHARS, extract_cninfo_event_candidates, verify_cninfo_extraction_package,
+    MAX_ANNOUNCEMENT_TEXT_CHARS, extract_cninfo_event_candidates,
 )
+from ashare_data.collection.cninfo_documents import verify_cninfo_extraction_package
 
 
 def main() -> int:
