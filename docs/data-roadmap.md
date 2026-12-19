@@ -1089,3 +1089,21 @@ D3 当前完成了执行器、证据保存和层级验收门禁；未完成项�
 - 批准结果调用既有 `normalize_security_events` 生成规范化事件 JSON；reject/defer 不生成事件。
 - 输出包含 review_id、审核记录、文档 SHA-256 与 `published=false`；本阶段不写入 DuckDB/Parquet，不自动更新 RT 台账。
 - 新增 `scripts/approve_cninfo_event_candidates.py`，作为人工审核后生成待导入事件文件的 CLI。
+
+
+## TQCenter 主数据源升级（2026-12-19）
+
+已将 TQCenter 本地模式提升为主要数据采集来源，AKShare 定位为补充/交叉验证，BaoStock 定位为适用数据域补充，交易所和巨潮资讯定位为官方证据。此调整不改变 RAW → NORMALIZED → DERIVED、Parquet、DuckDB Catalog、Manifest、lineage 和 Data Health 架构。
+
+- 总体方案与 T0-T6 阶段：见 [TQCenter 升级方案](tqcenter-upgrade-plan.md)。
+- 当前先执行 T0：盘点现有适配器、注册表、配置、Schema、脚本、测试和 CI；建立接口参数/字段/单位/权限/本地缓存/历史能力契约；形成数据集复用与新增清单。
+- T1：证券主数据、交易日历、未复权股票/指数日线。
+- T2：公司行为、历史股本、自有静态/动态复权。
+- T3：财务与 PIT。
+- T4：行业、概念和板块。
+- T5：市场、个股、资金和涨跌停统计。
+- T6：扩展证券类型和整体验收。
+
+约束：指标和公式由 AShareData 自行计算；TQCenter ForwardFactor 非必需；回测执行使用未复权真实行情，公司行为通过组合账本处理；动态复权用于连续价格研究和历史 PIT 分析。退市历史事件等待后续确认，D3.5 PDF/OCR 深化继续暂停。TQCenter 原生 Windows 验证不以 Linux fixture 替代；GitHub Actions 不执行全市场或全历史采集。
+
+当前状态：**方案已记录；T0 文档基线已建立；代码适配器与 Schema 盘点仍在进行；未触发批次 CI，未进行真实数据采集。**
