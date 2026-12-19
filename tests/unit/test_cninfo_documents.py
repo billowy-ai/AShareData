@@ -1,0 +1,168 @@
+import hashlib
+import json
+from pathlib import Path
+
+import pytest
+
+from ashare_data.collection.cninfo_documents import (
+    download_cninfo_announcement_pdf, extract_cninfo_pdf_text,
+    write_cninfo_extraction_report,
+)
+
+
+class FakeResponse:
+    def __init__(self, data, *, url="https://static.cninfo.com.cn/finalpage/test.pdf",
+                 content_type="application/pdf", content_length=None, chunk_size=7):
+        self.data = data
+        self.url = url
+        self.headers = {"Content-Type": content_type}
+        if content_length is not None:
+            self.headers["Content-Length"] = str(content_length)
+        self.chunk_size = chunk_size
+        self.offset = 0
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        return False
+
+    def geturl(self):
+        return self.url
+
+    def read(self, size=-1):
+        if self.offset >= len(self.data):
+            return b""
+        count = min(self.chunk_size, size if size >= 0 else len(self.data))
+        chunk = self.data[self.offset:self.offset + count]
+        self.offset += len(chunk)
+        return chunk
+
+
+def test_cninfo_pdf_download_is_single_request_bounded_and_hashes_output(tmp_path):
+    payload = b"%PDF-1.4\n" + b"x" * 100
+    calls = []
+
+    def opener(request, timeout):
+        calls.append((request.full_url, timeout))
+        return FakeResponse(payload, content_length=len(payload))
+
+    target = tmp_path / "pdf" / "announcement.pdf"
+    result = download_cninfo_announcement_pdf(
+        "https://static.cninfo.com.cn/finalpage/test.pdf",
+        target, max_bytes=1024, opener=opener,
+    )
+    assert target.read_bytes() == payload
+    assert result["sha256"] == hashlib.sha256(payload).hexdigest()
+    assert result["size_bytes"] == len(payload)
+    assert result["request_count"] == 1
+    assert len(calls) == 1
+    assert calls[0][0] == "https://static.cninfo.com.cn/finalpage/test.pdf"
+
+
+def test_cninfo_pdf_download_rejects_non_cninfo_url_redirect_and_content_type(tmp_path):
+    def forbidden(*args):
+        raise AssertionError("network must not be called")
+
+    with pytest.raises(ValueError, match="static.cninfo.com.cn"):
+        download_cninfo_announcement_pdf("https://example.com/file.pdf", tmp_path / "bad.pdf",
+                                         opener=forbidden)
+
+    redirect = lambda request, timeout: FakeResponse(
+        b"%PDF-1.4", url="https://evil.example/file.pdf"
+    )
+    with pytest.raises(ValueError, match="static.cninfo.com.cn"):
+        download_cninfo_announcement_pdf(
+            "https://static.cninfo.com.cn/file.pdf", tmp_path / "redirect.pdf", opener=redirect
+        )
+
+    wrong_type = lambda request, timeout: FakeResponse(b"%PDF-1.4", content_type="text/html")
+    with pytest.raises(ValueError, match="content type"):
+        download_cninfo_announcement_pdf(
+            "https://static.cninfo.com.cn/file.pdf", tmp_path / "html.pdf", opener=wrong_type
+        )
+    assert not (tmp_path / "redirect.pdf").exists()
+    assert not (tmp_path / "html.pdf").exists()
+
+
+def test_cninfo_pdf_download_rejects_declared_and_streamed_size_over_limit(tmp_path):
+    payload = b"%PDF-1.4\n" + b"x" * 100
+    declared = lambda request, timeout: FakeResponse(payload, content_length=200)
+    with pytest.raises(ValueError, match="max_bytes"):
+        download_cninfo_announcement_pdf(
+            "https://static.cninfo.com.cn/file.pdf", tmp_path / "declared.pdf",
+            max_bytes=100, opener=declared,
+        )
+    streamed = lambda request, timeout: FakeResponse(payload, chunk_size=17)
+    with pytest.raises(ValueError, match="max_bytes"):
+        download_cninfo_announcement_pdf(
+            "https://static.cninfo.com.cn/file.pdf", tmp_path / "streamed.pdf",
+            max_bytes=50, opener=streamed,
+        )
+    assert not (tmp_path / "streamed.pdf").exists()
+
+
+def test_cninfo_pdf_download_rejects_non_pdf_payload(tmp_path):
+    response = lambda request, timeout: FakeResponse(b"<html>not a PDF</html>")
+    with pytest.raises(ValueError, match="not a PDF"):
+        download_cninfo_announcement_pdf(
+            "https://static.cninfo.com.cn/file.pdf", tmp_path / "not-pdf.pdf", opener=response
+        )
+
+
+def test_cninfo_pdf_text_extraction_is_bounded_and_flags_ocr_required(tmp_path):
+    pdf = tmp_path / "fixture.pdf"
+    pdf.write_bytes(b"%PDF-1.4\n")
+
+    class Page:
+        def __init__(self, text):
+            self.text = text
+
+        def extract_text(self):
+            return self.text
+
+    class Reader:
+        def __init__(self, path):
+            self.pages = [Page("风险提示公告正文 " * 10), Page("第二页文本 " * 10)]
+
+    result = extract_cninfo_pdf_text(pdf, max_pages=1, max_text_chars=500,
+                                     reader_factory=Reader)
+    assert result["page_count"] == 2
+    assert result["pages_extracted"] == 1
+    assert result["status"] == "extracted"
+    assert result["truncated"] is True
+    assert "风险提示公告正文" in result["text"]
+
+    class ScannedReader:
+        def __init__(self, path):
+            self.pages = [Page("")]
+
+    scanned = extract_cninfo_pdf_text(pdf, reader_factory=ScannedReader)
+    assert scanned["status"] == "ocr_required"
+    assert scanned["text"] == ""
+
+
+def test_cninfo_pdf_extraction_report_excludes_full_text_but_keeps_hash_metadata(tmp_path):
+    download = {"source_url": "https://static.cninfo.com.cn/a.pdf", "sha256": "a" * 64,
+                "size_bytes": 123, "text": "should not be serialized"}
+    extraction = {"status": "extracted", "text": "full extracted text",
+                  "text_sha256": "b" * 64, "text_size_bytes": 20}
+    target = write_cninfo_extraction_report(download, extraction, tmp_path / "report.json")
+    report = json.loads(target.read_text(encoding="utf-8"))
+    encoded = target.read_text(encoding="utf-8")
+    assert report["download"]["sha256"] == "a" * 64
+    assert report["extraction"]["text_sha256"] == "b" * 64
+    assert "full extracted text" not in encoded
+    assert "should not be serialized" not in encoded
+
+
+def test_cninfo_pdf_download_and_extraction_limits_are_validated(tmp_path):
+    with pytest.raises(ValueError, match="max_bytes"):
+        download_cninfo_announcement_pdf(
+            "https://static.cninfo.com.cn/file.pdf", tmp_path / "bad.pdf", max_bytes=0,
+            opener=lambda *args: pytest.fail("must not call opener"),
+        )
+    pdf = tmp_path / "fixture.pdf"
+    pdf.write_bytes(b"%PDF-1.4")
+    with pytest.raises(ValueError, match="max_pages"):
+        extract_cninfo_pdf_text(pdf, max_pages=101, reader_factory=lambda path: None)
