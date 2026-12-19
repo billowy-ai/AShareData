@@ -1,9 +1,9 @@
-batch_id: 2026-12-19-d3.5.1-cninfo-risk-announcements-fix1
+batch_id: 2026-12-19-d3.5.1-cninfo-risk-announcements-fix2
 branch: future
 scope:
   - bounded CNINFO one-security one-category announcement adapter and one-page request limits
-  - security_event_announcements schema, quality rules and RAW-to-NORMALIZED publication CLI
-  - validate Shanghai-local announcement date and UTC timestamp while preserving source IDs and URLs
-  - ensure candidate announcements never infer event_type or business effective dates
-  - fix Chinese enum assertion encoding in schema tests
-summary: "D3.5.1 CNINFO announcement candidate adapter regression retry; offline only, no live requests."
+  - security_event_announcements schema 1.9.0, quality rules 1.5.0 and publication CLI
+  - reject positive upstream total with an empty first page; preserve truncation and no-retry behavior
+  - verify UTC timestamp, Shanghai announcement date, source IDs and URLs without inferring event semantics
+  - update schema/quality version assertions and cover inconsistent empty responses
+summary: "D3.5.1 CNINFO bounded announcement adapter consolidated regression after schema version test updates; offline only."
