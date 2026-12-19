@@ -273,3 +273,6 @@ TQCenter T3 专业财务 RAW 适配离线回归：Batch CI Run #49，456 passed�
 - 适配器只接受显式且预先核验的 block_code；每批最多 10 个 block。文档警告不支持代码可能回退到自选股，因此必须人工核验单 block smoke。
 - 输出 temporal_precision=snapshot_only，后续映射现有行业/概念快照表，不写历史 valid_from/valid_to。
 - get_sector_list 详细参数/返回结构仍未确认，暂不自动发现分类目录。
+
+
+TQCenter 当前成员快照已接入现有行业/概念采集脚本：industry 使用 tdx_industry，concept 使用 tdx_concept；native 模式要求调用方传入经 get_sector_list 核验的 block code 列表，限制 10 个 block，并将 snapshot_date 限制为当天。RAW→NORMALIZED 复用现有 schema 和 Manifest lineage。
