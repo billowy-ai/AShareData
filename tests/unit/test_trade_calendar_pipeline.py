@@ -59,3 +59,27 @@ def test_three_provider_calendar_raw_to_normalized_manifest_lineage(tmp_path):
         assert path.exists()
         assert set(catalog.lineage(manifest.manifest_id))=={r.manifest_id for r in raw_results.values()}
         assert catalog.list_manifests("trade_calendar")[0]["manifest_id"]==manifest.manifest_id
+
+
+def test_tqcenter_native_calendar_uses_documented_bounded_sh_query(monkeypatch):
+    from ashare_data.collection import tqcenter_client
+    from ashare_data.collection.calendar import fetch_tqcenter_trading_dates
+
+    calls = []
+    class FakeTQ:
+        def get_trading_dates(self, **kwargs):
+            calls.append(kwargs)
+            return ["20261214", "20261215", "20261216"]
+    fake = FakeTQ()
+    monkeypatch.setattr(tqcenter_client, "get_tqcenter_client", lambda path: fake)
+    rows = fetch_tqcenter_trading_dates(
+        START, END, initialize_path="C:/tdx/calendar.py", market="SH",
+    )
+    assert calls == [{
+        "market": "SH", "start_time": "20261214",
+        "end_time": "20261218", "count": -1,
+    }]
+    assert [row["calendar_date"] for row in rows] == [
+        "2026-12-14", "2026-12-15", "2026-12-16",
+    ]
+    assert all(row["is_trading_day"] == "1" for row in rows)
