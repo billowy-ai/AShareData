@@ -27,6 +27,9 @@ def main() -> int:
     pdf_path = output_dir / "announcement.pdf"
     text_path = output_dir / "announcement.txt"
     report_path = output_dir / "extraction-report.json"
+    existing = [path.name for path in (pdf_path, text_path, report_path) if path.exists()]
+    if existing:
+        raise SystemExit(f"refusing to overwrite existing output artifacts: {existing}")
 
     download = download_cninfo_announcement_pdf(
         args.url, pdf_path, max_bytes=args.max_bytes,
