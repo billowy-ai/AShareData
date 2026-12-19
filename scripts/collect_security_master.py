@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -84,7 +85,8 @@ def main() -> int:
             max_retries=0,
         )
         for index, batch_codes in enumerate(chunks, start=1):
-            batch_run_id = f"{args.run_id[:64]}-b{index:04d}"
+            run_hash = hashlib.sha256(args.run_id.encode("utf-8")).hexdigest()[:8]
+            batch_run_id = f"{args.run_id[:55]}-{run_hash}-b{index:04d}"
             request = CollectionRequest(
                 "tqcenter", "security_master", batch_run_id,
                 security_codes=batch_codes,
