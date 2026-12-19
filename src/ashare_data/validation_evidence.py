@@ -122,6 +122,9 @@ def verify_evidence_manifest(
     """Verify a package manifest and bind it to the RT/provider/run/Git identity."""
     if evidence.get("artifact_integrity") is None:
         return {"status": "legacy_unverified"}
+    if not evidence.get("manifest_required") and not evidence.get("manifest_path"):
+        # Older D3.7/D3.8 hashed packages predate the manifest contract.
+        return {"status": "legacy_unverified"}
     if base_dir is None:
         raise ValueError("hashed evidence manifest requires evidence_base_dir")
     manifest_value = evidence.get("manifest_path")
