@@ -246,3 +246,11 @@ GitHub Actions 只跑离线代码/fixture/少量受控结构检查。TQCenter �
 - 官方文档警告不支持的板块代码可能回退为客户端自选股列表，因此新增单 block 手动 smoke 并要求人工确认返回成员。
 - 输出只标记 snapshot_date 和 temporal_precision=snapshot_only，不产生 valid_from/valid_to；后续映射现有 industry_member_snapshots / concept_member_snapshots。
 - get_sector_list 详细参数页尚未定位，当前不自动发现板块目录。
+
+
+### T4 行业/概念现有采集入口接入 native TQCenter
+
+- collect_industry_members.py：TQCenter 模式可直接使用 native get_stock_list_in_sector；固定 taxonomy=tdx_industry，要求 snapshot_date 为 Asia/Shanghai 当日，显式核验代码 allowlist，最多 10 个 block。
+- collect_concept_members.py：同样接入 native TQCenter，固定 taxonomy=tdx_concept；概念代码作为 API block_code 传入，显示名称仅用于标准化标签。
+- 两个脚本继续复用已有 RAW→NORMALIZED、Manifest lineage、幂等发布流程；没有新增行业/概念 Schema。
+- unsupported block code 可能返回自选股，因此代码 allowlist 和单 block 人工 smoke 是前置条件。
