@@ -67,7 +67,12 @@ def main() -> int:
             json.loads(line) for line in raw_result.raw_file.read_text(encoding="utf-8").splitlines()
             if line.strip()
         ]
-        if raw_rows:
+        if collector.last_result_metadata:
+            metadata = {
+                "total_count": collector.last_result_metadata["total_count"],
+                "truncated": collector.last_result_metadata["truncated"],
+            }
+        elif raw_rows:
             metadata = {
                 "total_count": int(raw_rows[0]["_query_total_count"]),
                 "truncated": bool(raw_rows[0]["_query_truncated"]),
