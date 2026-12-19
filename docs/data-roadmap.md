@@ -1106,4 +1106,7 @@ D3 当前完成了执行器、证据保存和层级验收门禁；未完成项�
 
 约束：指标和公式由 AShareData 自行计算；TQCenter ForwardFactor 非必需；回测执行使用未复权真实行情，公司行为通过组合账本处理；动态复权用于连续价格研究和历史 PIT 分析。退市历史事件等待后续确认，D3.5 PDF/OCR 深化继续暂停。TQCenter 原生 Windows 验证不以 Linux fixture 替代；GitHub Actions 不执行全市场或全历史采集。
 
-当前状态：**方案已记录；T0 文档基线已建立；代码适配器与 Schema 盘点仍在进行；未触发批次 CI，未进行真实数据采集。**
+当前状态：**方案和首轮 T0 代码盘点已记录；T1 已新增批量证券资料、native 股票日线和 native SH 日历入口；离线测试待集中 CI；未触发批次 CI，未进行 TQCenter Windows 原生验证或真实数据采集。****
+
+
+首轮接口代码清单和 Schema 复用判断见 [TQCenter 本地模式接口与代码盘点](tqcenter-interface-inventory.md)。
