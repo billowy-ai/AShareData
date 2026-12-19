@@ -124,9 +124,10 @@ def extract_cninfo_pdf_text(
     if page_count < 1:
         raise ValueError("CNINFO PDF has no pages")
     selected_pages = min(page_count, max_pages)
-    chunks, char_count = [], 0
+    chunks, char_count, pages_read = [], 0, 0
     for index in range(selected_pages):
         page_text = reader.pages[index].extract_text() or ""
+        pages_read += 1
         if not isinstance(page_text, str):
             raise TypeError(f"PDF page {index + 1} extractor returned non-text")
         remaining = max_text_chars - char_count
@@ -139,9 +140,9 @@ def extract_cninfo_pdf_text(
     normalized_length = len("".join(text.split()))
     status = "ocr_required" if normalized_length < 30 else "extracted"
     return {
-        "path": str(path), "page_count": page_count, "pages_extracted": selected_pages,
+        "path": str(path), "page_count": page_count, "pages_extracted": pages_read,
         "text": text, "text_chars": len(text), "non_whitespace_chars": normalized_length,
-        "truncated": page_count > selected_pages or char_count >= max_text_chars,
+        "truncated": page_count > pages_read or char_count >= max_text_chars,
         "status": status, "extractor": "pypdf",
         "extracted_at": datetime.now(timezone.utc).isoformat(),
     }
