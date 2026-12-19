@@ -265,3 +265,11 @@ CNINFO's announcement search exposes distinct categories for `风险提示`, `�
 
 
 TQCenter T3 专业财务 RAW 适配离线回归：Batch CI Run #49，456 passed、0 failed、3 warnings。该证据不包含 Windows TQCenter 专业财务包下载或真实数据核验。
+
+
+### 9.5 TQCenter 行业/概念当前成分快照
+
+- get_stock_list_in_sector 本地模式文档明确 block_type=0/list_type=1，可返回板块当前成员代码和名称。
+- 适配器只接受显式且预先核验的 block_code；每批最多 10 个 block。文档警告不支持代码可能回退到自选股，因此必须人工核验单 block smoke。
+- 输出 temporal_precision=snapshot_only，后续映射现有行业/概念快照表，不写历史 valid_from/valid_to。
+- get_sector_list 详细参数/返回结构仍未确认，暂不自动发现分类目录。
