@@ -261,3 +261,12 @@ GitHub Actions 只跑离线代码/fixture/少量受控结构检查。TQCenter �
 - Batch CI Run #50 成功：**462 passed、0 failed、3 warnings**。
 - 覆盖 verified block code 校验、snapshot_only 语义、native fetcher、行业/概念脚本适配和 T3/T1 回归。
 - BaoStock/AKShare live sample 步骤在该 run 中 skipped；TQCenter Windows smoke 未执行。真实行业/概念成员正确性和 fallback 风险仍需本机单 block 人工验证。
+
+
+### Windows 真实证据采集工具（2026-12-19）
+
+- 新增 scripts/tqcenter_evidence_collector.py：Windows 本地 TQCenter 端执行，按 JSON plan 调用 allowlist 中的接口。
+- 原始返回结构序列化，DataFrame 保留 index/columns/dtypes/records；每次请求记录参数、时间、耗时、错误、响应文件 SHA-256。
+- 限制每次最多 10 只证券、单请求日期跨度最多 15,000 天、单包最多 100 次调用；不自动重试、不自动发现全市场。
+- 新增 phase-1、phase-1B adjustment experiment、phase-2 company actions/share capital/financial 三份计划。
+- 尚未覆盖参数签名不明确的板块目录、涨跌停和市场统计接口；待本机签名/文档核实后添加计划，不猜测参数。
