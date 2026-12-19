@@ -35,7 +35,6 @@ datasets:
   security_event_announcements:
     allow_empty: true
     date_field: announcement_date
-    date_field: announcement_date
   security_master:
     allow_empty: false
   corporate_actions_raw:
