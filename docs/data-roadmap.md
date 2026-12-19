@@ -962,7 +962,7 @@ D2.1～D2.6 全部完成。Data Health 1.2.0 已接入 RT 验收台账、采集�
 
 D3 当前完成了执行器、证据保存和层级验收门禁；未完成项主要依赖真实来源能力和 Windows 客户端环境。任何离线 CI 通过都不代表 RT-001～RT-114 的真实数据验收状态通过。
 
-## D3.7 Smoke 证据文件完整性校验（离线实现，待集中 CI）
+## D3.7 Smoke 证据文件完整性校验（离线实现与回归完成）
 
 真实 Smoke 执行器现在为每个证据包中的 RAW、NORMALIZED 和 report 文件生成 SHA-256、文件大小及绝对路径元数据。哈希在文件写入完成后计算，统一放在 evidence 引用对象的 `artifact_integrity` 字段中，随 D2 evidence importer 一起进入 Catalog。
 
@@ -972,7 +972,7 @@ D3 当前完成了执行器、证据保存和层级验收门禁；未完成项�
 - 单元测试核对三个产物的 SHA-256 和字节数。
 - 本批只修改代码与离线测试，不触发真实数据请求。
 
-## D3.8 Smoke 证据包导入前完整性复核（离线实现，待集中 CI）
+## D3.8 Smoke 证据包导入前完整性复核（离线实现与回归完成）
 
 - `register_validation_evidence` 在写入 Catalog 前复核 RAW、NORMALIZED、report 三个文件的 SHA-256 和字节数。
 - 证据文件缺失、摘要不匹配、长度不匹配、路径与 RAW/report 引用不一致、完整性结构不完整时拒绝导入。
@@ -983,7 +983,7 @@ D3 当前完成了执行器、证据保存和层级验收门禁；未完成项�
 - 本批仅运行离线测试；真实数据 Smoke 不纳入自动 CI。
 
 
-## D3.9 证据包导入路径边界（离线实现，待集中 CI）
+## D3.9 证据包导入路径边界与身份完整性（离线实现与回归完成）
 
 - 哈希证据包导入现在必须显式提供 `evidence_base_dir`，不再允许调用方省略根目录而跳过路径边界检查。
 - RAW、NORMALIZED、report 三个产物在解析真实文件前均执行 resolve 后的目录包含性检查，拒绝目录外文件及符号链接解析后的越界路径。
@@ -1000,7 +1000,7 @@ D3 当前完成了执行器、证据保存和层级验收门禁；未完成项�
 - Run #33 暴露上述调用方遗漏；修复后重新集中回归，Run #33 的失败结果不作为修复后代码的验收依据。
 
 
-### D3.9.2 版本化证据 Manifest 与身份绑定（离线实现，待集中 CI）
+### D3.9.2 版本化证据 Manifest 与身份绑定（离线实现与回归完成）
 
 - Smoke Runner 为每个新证据包生成 `manifest.json`，schema 版本为 `1.0.0`；清单记录 RT test_id、run_id、provider/API、branch、commit、tested_at、有界 scope，以及 RAW/NORMALIZED/report 的路径、SHA-256 和字节数。
 - manifest 不对自身做哈希；其 SHA-256 由 evidence.json 的 `manifest_id` / `manifest_sha256` 引用，避免自引用。
@@ -1008,3 +1008,14 @@ D3 当前完成了执行器、证据保存和层级验收门禁；未完成项�
 - 新版 Smoke 哈希证据包缺少 manifest、清单被篡改、身份字段错配或 artifact 声明不一致时拒绝导入；D3.7/D3.8 已生成的旧哈希证据仍校验原有 artifact 摘要，但 manifest 状态标记为 `legacy_unverified`，保持兼容。旧版无哈希证据同样显式标记 `legacy_unverified`。
 - Data Health 报告 Schema 升级至 1.3.0，逐条展示 artifact/manifest verification status，并输出 verified、legacy_unverified、missing 计数；证据导入 CLI 默认以 evidence.json 所在目录作为证据包根目录，也支持显式 `--evidence-base-dir`；RT 台账状态不会因导入或报告自动升级。
 - 该机制验证证据包内部完整性与身份关联，不代表数据源真实性或业务数据准确性；本阶段不执行真实数据采集。
+
+
+### D3.9 集中回归结项（2026-12-19）
+
+- 最终集中回归 [Run #36](https://github.com/billowy-ai/AShareData/actions/runs/50424318073)：**397 passed，0 failed，3 warnings**。
+- Python 3.12 `compileall src scripts` 通过；完整 pytest 通过；证据导入 CLI 根目录解析测试通过。
+- 新 Smoke 证据包生成版本化 manifest；导入前验证 SHA-256、包目录边界、RT/run/provider/API/Git commit/test_id/scope 与产物清单一致性。
+- D3.7/D3.8 旧哈希证据继续校验既有 artifact 摘要，缺少 manifest 时单独标记 `legacy_unverified`，保持兼容。
+- Data Health 1.3.0 展示每条证据的 artifact/manifest 状态及汇总计数；RT-001～RT-114 台账状态不自动升级。
+- Live Smoke 两个步骤均 skipped；没有请求 AKShare/BaoStock 实时接口，没有启动 TQCenter Windows 客户端，没有执行全市场或全历史采集。
+- D3.9 离线实现、导入入口、兼容性与回归全部完成。真实数据 L1-L4 验收仍按 RT 台账单独执行。
