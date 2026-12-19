@@ -130,5 +130,5 @@ def test_arrow_schema_maps_cninfo_event_announcement_candidates():
     ]
     assert schema.field("announcement_date").type == pa.date32()
     assert schema.field("announced_at").type == pa.timestamp("us", tz="UTC")
-    assert schema.field("query_category").metadata[b"enum"].startswith(b"风险提示")
+    assert schema.field("query_category").metadata[b"enum"].startswith("风险提示".encode("utf-8"))
     assert schema.field("document_url").nullable is True
