@@ -5,7 +5,7 @@ from datetime import date,datetime,timezone
 from pathlib import Path
 from typing import Any
 from ashare_data.calendar import reconcile_market_trade_calendar
-from ashare_data.collection.calendar import AKShareCalendarCollector,BaoStockCalendarCollector,TQCenterCalendarCollector,fetch_akshare_trading_dates,fetch_baostock_trade_calendar,tqcenter_calendar_fetcher
+from ashare_data.collection.calendar import AKShareCalendarCollector,BaoStockCalendarCollector,TQCenterCalendarCollector,fetch_akshare_trading_dates,fetch_baostock_trade_calendar,fetch_tqcenter_trading_dates,tqcenter_calendar_fetcher
 from ashare_data.collection.engine import CollectionEngine
 from ashare_data.collection.protocol import CollectionRequest,CollectorRegistry
 from ashare_data.dataset_pipeline import build_dataset_table,publish_dataset
@@ -21,7 +21,7 @@ def load_callable(spec:str):
 def main():
     p=argparse.ArgumentParser(description="Collect a market calendar locally into RAW and NORMALIZED layers.")
     p.add_argument("--market",default="CN",choices=("CN",)); p.add_argument("--start-date",required=True); p.add_argument("--end-date",required=True)
-    p.add_argument("--sources",default="baostock,akshare"); p.add_argument("--tqcenter-callable")
+    p.add_argument("--sources",default="baostock,akshare"); p.add_argument("--tqcenter-callable"); p.add_argument("--tqcenter-initialize-path",default=str(Path(__file__).resolve()))
     p.add_argument("--data-root",default="data"); p.add_argument("--manifest-root",default="manifests"); p.add_argument("--catalog-path",default="catalog.duckdb")
     p.add_argument("--run-id",required=True); p.add_argument("--code-version",default=os.environ.get("GITHUB_SHA","local")); a=p.parse_args()
     start=date.fromisoformat(a.start_date); end=date.fromisoformat(a.end_date)
@@ -31,8 +31,11 @@ def main():
     if "baostock" not in sources or set(sources)-allowed: raise SystemExit("BaoStock is required; sources: baostock,akshare,tqcenter")
     fetchers={"baostock":fetch_baostock_trade_calendar,"akshare":fetch_akshare_trading_dates}
     if "tqcenter" in sources:
-        if not a.tqcenter_callable: raise SystemExit("TQCenter requires --tqcenter-callable module.path:attribute")
-        fetchers["tqcenter"]=tqcenter_calendar_fetcher(load_callable(a.tqcenter_callable),market="SH")
+        if a.tqcenter_callable:
+            fetchers["tqcenter"]=tqcenter_calendar_fetcher(load_callable(a.tqcenter_callable),market="SH")
+        else:
+            fetchers["tqcenter"]=lambda start,end: fetch_tqcenter_trading_dates(
+                start,end,initialize_path=a.tqcenter_initialize_path,market="SH")
     collectors={"baostock":BaoStockCalendarCollector(fetchers["baostock"]),"akshare":AKShareCalendarCollector(fetchers["akshare"])}
     if "tqcenter" in sources: collectors["tqcenter"]=TQCenterCalendarCollector(fetchers["tqcenter"])
     data=Path(a.data_root).resolve(); manifest_root=Path(a.manifest_root).resolve(); catalog_path=Path(a.catalog_path).resolve()
