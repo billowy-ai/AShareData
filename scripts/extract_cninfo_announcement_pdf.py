@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 from pathlib import Path
 
 from ashare_data.security_master import security_code
@@ -19,7 +20,9 @@ def main() -> int:
     parser.add_argument("--url", required=True, help="CNINFO static PDF URL")
     parser.add_argument("--announcement-id", required=True)
     parser.add_argument("--security-code", required=True, help="Canonical CODE.SH/SZ/BJ")
-    parser.add_argument("--output-dir", required=True)
+    parser.add_argument("--raw-root", default="data/raw/cninfo/announcement_documents")
+    parser.add_argument("--derived-root", default="data/derived/events/announcement_text")
+    parser.add_argument("--report-root", default="metadata/document_extraction_reports")
     parser.add_argument("--max-bytes", type=int, default=DEFAULT_MAX_PDF_BYTES)
     parser.add_argument("--max-pages", type=int, default=DEFAULT_MAX_PAGES)
     parser.add_argument("--max-text-chars", type=int, default=DEFAULT_MAX_TEXT_CHARS)
@@ -33,11 +36,11 @@ def main() -> int:
     if not args.announcement_id.strip():
         raise SystemExit("--announcement-id must be non-empty")
 
-    output_dir = Path(args.output_dir).resolve()
-    output_dir.mkdir(parents=True, exist_ok=True)
-    pdf_path = output_dir / "raw" / "announcement.pdf"
-    text_path = output_dir / "derived" / "announcement.txt"
-    report_path = output_dir / "metadata" / "extraction-report.json"
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}", args.announcement_id.strip()):
+        raise SystemExit("--announcement-id must be a safe 1..128 character identifier")
+    pdf_path = Path(args.raw_root).resolve() / args.announcement_id / "announcement.pdf"
+    text_path = Path(args.derived_root).resolve() / args.announcement_id / "announcement.txt"
+    report_path = Path(args.report_root).resolve() / args.announcement_id / "extraction-report.json"
     existing = [path.name for path in (pdf_path, text_path, report_path) if path.exists()]
     if existing:
         raise SystemExit(f"refusing to overwrite existing output artifacts: {existing}")
