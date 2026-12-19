@@ -206,3 +206,11 @@ GitHub Actions 只跑离线代码/fixture/少量受控结构检查。TQCenter �
 - CorporateActionReconciliationPipeline 对 TQCenter 证券请求按每批最多 10 只切分。
 - 修复 DataFrame 把 Date 放在 index 时，原适配器会丢失除权日期的问题；现在在转换 records 前恢复 Date。
 - 尚未进行 Windows 原生数据核验；Type/Bonus/AllotPrice/ShareBonus/Allotment 的实际业务口径和历史覆盖仍需实测。
+
+
+### T1 证券主数据批次发布入口（2026-12-19）
+
+- 新增显式证券代码输入的本地采集 CLI，支持逗号列表和代码文件。
+- 每批最多 10 只证券，RAW 与 NORMALIZED 分别发布 Manifest，NORMALIZED 绑定 RAW parent。
+- 同一 snapshot/run_id 可幂等重跑；不覆盖已有 Parquet，不自动枚举全市场。
+- 仍需在 Windows TQCenter 客户端做一次单证券/小批量真实验证，确认字段和历史证券覆盖。
