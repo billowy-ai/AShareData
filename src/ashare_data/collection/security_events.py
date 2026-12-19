@@ -136,6 +136,8 @@ def normalize_cninfo_event_announcements(
     if collected_at.tzinfo is None or collected_at.utcoffset() is None:
         raise ValueError("collected_at must be timezone-aware")
     rows = result.get("rows")
+    if (isinstance(max_rows, bool) or not isinstance(max_rows, int) or not 1 <= max_rows <= 30):
+        raise ValueError("max_rows must be between 1 and 30")
     if not isinstance(rows, list) or len(rows) > max_rows:
         raise ValueError("CNINFO result rows are missing or exceed max_rows")
     security = result.get("security_code")
@@ -153,7 +155,11 @@ def normalize_cninfo_event_announcements(
     total_count = result.get("total_count")
     if isinstance(total_count, bool) or not isinstance(total_count, int) or total_count < len(rows):
         raise ValueError("CNINFO total_count is invalid")
-    if bool(result.get("truncated")) != (total_count > len(rows)):
+    returned_count = result.get("returned_count", len(rows))
+    if isinstance(returned_count, bool) or not isinstance(returned_count, int) or returned_count != len(rows):
+        raise ValueError("CNINFO returned_count does not match rows")
+    truncated = result.get("truncated")
+    if not isinstance(truncated, bool) or truncated != (total_count > len(rows)):
         raise ValueError("CNINFO truncation flag does not match counts")
 
     collected = collected_at.astimezone(timezone.utc)
