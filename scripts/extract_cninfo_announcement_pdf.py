@@ -33,12 +33,13 @@ def main() -> int:
         canonical_code = security_code(base, exchange)
     except (ValueError, TypeError) as exc:
         raise SystemExit(f"--security-code must be canonical CODE.SH/SZ/BJ: {exc}") from exc
-    if not args.announcement_id.strip():
+    announcement_id = args.announcement_id.strip()
+    if not announcement_id:
         raise SystemExit("--announcement-id must be non-empty")
 
-    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}", args.announcement_id.strip()):
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}", announcement_id):
         raise SystemExit("--announcement-id must be a safe 1..128 character identifier")
-    pdf_path = Path(args.raw_root).resolve() / args.announcement_id / "announcement.pdf"
+    pdf_path = Path(args.raw_root).resolve() / announcement_id / "announcement.pdf"
     text_path = Path(args.derived_root).resolve() / args.announcement_id / "announcement.txt"
     report_path = Path(args.report_root).resolve() / args.announcement_id / "extraction-report.json"
     existing = [path.name for path in (pdf_path, text_path, report_path) if path.exists()]
@@ -48,7 +49,7 @@ def main() -> int:
     download = download_cninfo_announcement_pdf(
         args.url, pdf_path, max_bytes=args.max_bytes,
     )
-    download["announcement_id"] = args.announcement_id.strip()
+    download["announcement_id"] = announcement_id
     download["security_code"] = canonical_code
     extraction = extract_cninfo_pdf_text(
         pdf_path, max_pages=args.max_pages, max_text_chars=args.max_text_chars,
