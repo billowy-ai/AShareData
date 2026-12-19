@@ -25,6 +25,8 @@ CNINFO_STOCK_LIST_URL = "https://www.cninfo.com.cn/new/data/szse_stock.json"
 CNINFO_ANNOUNCEMENT_URL = "https://www.cninfo.com.cn/new/hisAnnouncement/query"
 CNINFO_DETAIL_URL = "https://www.cninfo.com.cn/new/disclosure/detail"
 CNINFO_DOCUMENT_BASE_URL = "https://static.cninfo.com.cn/"
+MAX_CNINFO_STOCK_MAP_BYTES = 10 * 1024 * 1024
+MAX_CNINFO_ANNOUNCEMENT_PAGE_BYTES = 2 * 1024 * 1024
 _HEADERS = {
     "User-Agent": "Mozilla/5.0 (compatible; AShareData/1.0)",
     "Referer": "https://www.cninfo.com.cn/",
@@ -36,7 +38,10 @@ def _get_json(url: str, params: Mapping[str, str], timeout: float) -> dict[str, 
     request_url = f"{url}?{urlencode(params)}"
     request = Request(request_url, headers=_HEADERS, method="GET")
     with urlopen(request, timeout=timeout) as response:
-        return json.loads(response.read().decode("utf-8"))
+        raw = response.read(MAX_CNINFO_STOCK_MAP_BYTES + 1)
+    if len(raw) > MAX_CNINFO_STOCK_MAP_BYTES:
+        raise ValueError("CNINFO stock mapping response exceeds 10 MiB")
+    return json.loads(raw.decode("utf-8"))
 
 
 def _post_json(url: str, data: Mapping[str, str], timeout: float) -> dict[str, Any]:
@@ -45,7 +50,10 @@ def _post_json(url: str, data: Mapping[str, str], timeout: float) -> dict[str, A
         **_HEADERS, "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
     }, method="POST")
     with urlopen(request, timeout=timeout) as response:
-        return json.loads(response.read().decode("utf-8"))
+        raw = response.read(MAX_CNINFO_ANNOUNCEMENT_PAGE_BYTES + 1)
+    if len(raw) > MAX_CNINFO_ANNOUNCEMENT_PAGE_BYTES:
+        raise ValueError("CNINFO announcement page exceeds 2 MiB")
+    return json.loads(raw.decode("utf-8"))
 
 
 def _validate_scope(
@@ -83,8 +91,8 @@ def fetch_cninfo_event_announcements(
     announcement page. Pagination and automatic retries are intentionally disabled.
     """
     canonical = _validate_scope(security, start_date, end_date, category, max_rows)
-    if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or timeout <= 0:
-        raise ValueError("timeout must be a positive number")
+    if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or not 0 < timeout <= 60:
+        raise ValueError("timeout must be greater than 0 and at most 60 seconds")
     base, _exchange = canonical.rsplit(".", 1)
     get_json = get_json or _get_json
     post_json = post_json or _post_json
