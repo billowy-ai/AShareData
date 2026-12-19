@@ -74,6 +74,11 @@ def approve_cninfo_event_candidates(
         raise ValueError("a 64-character document_sha256 reference is required for approval")
     if review.get("document_sha256") != document_sha:
         raise ValueError("review document_sha256 does not match candidate package")
+    document_text_sha = candidates.get("document_text_sha256")
+    if not isinstance(document_text_sha, str) or not re.fullmatch(r"[0-9a-f]{64}", document_text_sha):
+        raise ValueError("a 64-character document_text_sha256 reference is required for approval")
+    if review.get("document_text_sha256") != document_text_sha:
+        raise ValueError("review document_text_sha256 does not match candidate package")
     source_record_id = str(candidates.get("source_record_id", "")).strip()
     source_url = str(candidates.get("source_url", "")).strip()
     if not source_record_id or not source_url:
@@ -100,6 +105,8 @@ def approve_cninfo_event_candidates(
         date_evidence_id = item.get("effective_date_evidence_id")
         effective_date = None
         if decision == "approve":
+            if candidates.get("document_text_status") != "extracted" or candidates.get("document_text_truncated") is not False:
+                raise ValueError("approval requires complete extracted text; OCR-required or truncated text cannot be approved")
             event_type = candidate.get("event_type_candidate")
             required_role = _REQUIRED_DATE_ROLES.get(event_type)
             if required_role is None:
@@ -156,7 +163,7 @@ def approve_cninfo_event_candidates(
     events_by_revision = {row["revision_id"]: row for row in normalized_events}
     event_provenance = [{
         **item, "event_id": events_by_revision[item["revision_id"]]["event_id"],
-        "review_id": review_id, "document_sha256": document_sha,
+        "review_id": review_id, "document_sha256": document_sha, "document_text_sha256": document_text_sha,
         "reviewer": reviewer, "reviewed_at": reviewed_at.isoformat(),
     } for item in approved_provenance]
     return {
