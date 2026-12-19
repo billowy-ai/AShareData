@@ -79,3 +79,25 @@ def test_json_safe_preserves_dataframe_like_index_columns_and_dtypes():
         "dtypes": {"Close": "float64"},
         "records": [{"Close": 10.5}],
     }
+
+
+def test_repository_phase_profiles_validate():
+    config_root = Path(__file__).resolve().parents[2] / "configs" / "tqcenter"
+    for name in (
+        "evidence-phase-1.json",
+        "evidence-phase-1b-adjustment.json",
+        "evidence-phase-2.json",
+    ):
+        plan = __import__("json").loads((config_root / name).read_text(encoding="utf-8"))
+        assert MODULE.validate_plan(plan)
+
+
+def test_plan_accepts_positional_arguments():
+    calls = MODULE.validate_plan({
+        "calls": [{
+            "endpoint": "get_divid_factors",
+            "args": ["600000.SH", "20200101", "20261218"],
+            "parameters": {},
+        }],
+    })
+    assert calls[0]["args"][0] == "600000.SH"
