@@ -1,0 +1,52 @@
+# TQCenter 本地模式接口与代码盘点
+
+> 更新日期：2026-12-19  
+> 分支：future  
+> 范围：仅通达信 Windows 客户端的 TQCenter 本地模式；不将 TQServer / TdxAiData 能力计入。
+
+## 1. 本轮代码改造结果
+
+| 接口 | 官方本地模式文档 | 当前代码入口 | 数据集/用途 | 当前状态与边界 |
+|---|---|---|---|---|
+| get_stock_info_batch | [批量获取股票基本信息](https://help.tdx.com.cn/quant/docs/markdown/mindoc-1ctuhthaq5qmg/mindoc-1hlnuonsp0amo.html) | collection/security_master.py：fetch_tqcenter_stock_info_batch、TQCenterBatchSecurityMasterCollector | security_master RAW；标准化只映射代码、名称、上市日期 | 本轮新增有界 1..10 代码批量适配器和 fixture 测试；本地 Windows 实测未做 |
+| get_stock_info | [获取证券基本信息](https://help.tdx.com.cn/quant/docs/markdown/mindoc-1ctuhthaq5qmg/mindoc-1h10jj7r7jol4.html) | 暂无独立 native collector | 与批量接口字段相近 | 文档已确认；批量接口优先，单只接口暂不重复实现 |
+| get_market_data（日线） | [获取K线数据](https://help.tdx.com.cn/quant/docs/markdown/mindoc-1ctuhthaq5qmg/mindoc-1h10g60jt68sc.html) | collection/index_daily.py：fetch_tqcenter_index_daily_bars；collection/daily_bars.py：fetch_tqcenter_daily_bars、tqcenter_native_collector | index_daily、stock_daily | 股票日线新增 native 调用入口，复用同一市场数据响应提取；明确 dividend_type=none。成交量/成交额单位必须由本机版本实测确认并显式传入 |
+| get_trading_dates | [获取交易日列表](https://help.tdx.com.cn/quant/docs/markdown/mindoc-1ctuhthaq5qmg/mindoc-1h10q7i3702rk.html) | collection/calendar.py：fetch_tqcenter_trading_dates | trade_calendar_raw | 新增 native 入口；文档当前固定 SH，需要本地预先下载上证指数 999999 盘后数据；只提供开市日观测，不提供闭市日证据 |
+| get_divid_factors | [获取分红送配数据](https://help.tdx.com.cn/quant/docs/markdown/mindoc-1ctuhthaq5qmg/mindoc-1h10hsiat36k4.html) | collection/corporate_actions.py：fetch_tqcenter_dividend_factors、TQCenterDividendCollector；scripts/smoke_tqcenter_corporate_actions.py | corporate_actions_raw | 已有注入式适配器和本地 smoke 脚本；批量 RAW 采集仍要求注入 callable；字段 Type/Bonus/AllotPrice/ShareBonus/Allotment 需继续核验业务语义 |
+| get_gb_info | 官方文档待逐项复核 | 暂无适配器 | 待定股本数据集 | T2 调查项，不按接口名称推断字段含义 |
+| get_gb_info_by_date | 官方文档待逐项复核 | 暂无适配器 | 待定历史股本数据集 | T2 调查项；需要确认日期参数、返回粒度、覆盖范围和历史修订 |
+| get_financial_data / get_financial_data_by_date | 本轮未完成本地模式文档核验 | 暂无 TQCenter 适配器 | 现有 financial_statements 等模型 | T3 调查项；先核实报告期、公告时间、可用时间、修订和单位 |
+| get_relation / 板块接口 | 本轮未完成本地模式文档核验 | 现有行业/概念适配器不等于 TQCenter native 已接入 | industry / concept snapshots | T4 调查项；taxonomy 独立版本化，不能把板块快照伪装成历史有效区间 |
+
+## 2. 本轮代码改动
+
+- 新增 collection/tqcenter_client.py，统一懒加载和初始化本地 TQCenter 客户端；导入模块和普通 CI 不连接 Windows 客户端。
+- security_master.py 新增 get_stock_info_batch native adapter 和 TQCenterBatchSecurityMasterCollector。限制每次 1..10 个显式证券代码；拒绝缺失、额外、重复、身份不匹配和 ErrorId 非零记录；保留供应商字段。
+- daily_bars.py 新增 native TQCenter 股票日线入口，复用 index_daily.py 的 get_market_data 响应解析逻辑。
+- collect_daily_bars.py 支持无自定义 callable 时使用 native TQCenter；TQCenter 成交量和成交额单位不再有默认值，必须显式指定。
+- calendar.py 新增 native TQCenter 交易日入口；collect_trade_calendar.py 支持本地 native 调用，也保留注入 callable 以便离线测试。
+- smoke_akshare_security_master.py 增加 TQCenter 单证券手动 smoke 选项；采集范围仍严格为一个证券代码。
+- 新增离线测试覆盖批量证券边界、TQCenter 日线适配入口和交易日历参数契约。
+
+## 3. Schema 复用结论
+
+本轮没有新增 Schema，优先复用现有：
+
+- security_master：证券代码、名称、交易所、上市日期和基础生命周期字段。
+- stock_daily：未复权个股日线。
+- index_daily：未复权指数日线。
+- trade_calendar：统一市场交易日历；TQCenter SH-only 观测不能单独推断 SZ/BJ 或闭市日。
+- corporate_actions_raw / corporate_actions / adjustment_factors：公司行为证据、归一事件和自有派生复权因子。
+
+get_stock_info_batch 返回的大量股本、财务摘要、股东人数、ST/资格、行业地域字段暂时只保留在 RAW 原始记录，不塞入 security_master。后续按数据时间语义分别设计证券属性快照、财务报告期数据、股本历史和行业分类数据。尤其 J_gdrs、J_HalfYearFlag 等字段尚不能仅凭字段名确定可用时间和 PIT 语义。
+
+## 4. 原生客户端共享初始化
+
+所有 native adapter 应经 collection/tqcenter_client.py 的 get_tqcenter_client() 获取客户端。禁止在模块 import 时导入 tqcenter 或初始化客户端。测试通过注入 callable / fake client 完成，不要求 GitHub runner 安装 Windows 客户端。
+
+## 5. 验证状态
+
+- 离线适配与 fixture 测试：代码已新增，待本轮集中 CI。
+- TQCenter Windows 原生接口：尚未在用户本机执行，本轮不能标记 live_smoke_passed。
+- 行情单位：未由用户本机客户端实测前不得猜测。
+- 历史覆盖、业务一致性：均未通过本轮代码提交获得证明。
