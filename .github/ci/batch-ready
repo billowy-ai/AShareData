@@ -1,11 +1,6 @@
-batch_id: 2026-12-19-tqcenter-t1-native-adapters-batch1
+batch_id: 2026-12-19-tqcenter-t1-native-adapters-batch1-retry
 branch: future
 scope:
-  - add shared lazy native TQCenter client initialization without import-time desktop connection
-  - add bounded get_stock_info_batch security master adapter and one-symbol manual smoke option
-  - add native unadjusted TQCenter stock daily-bars CLI path with mandatory explicit units
-  - add native SH get_trading_dates collection path while retaining injected offline adapter
-  - add fixture tests for security batch bounds, daily-bars adapter routing and calendar request contract
-  - document TQCenter local interface inventory and reuse existing schemas without schema expansion
-  - correct CNINFO extraction tamper test to accept early PDF size validation
-summary: "TQCenter T1 native adapter batch and D3.5.4 integrity assertion correction; offline regression only, no live provider calls."
+  - rerun consolidated validation after correcting the TQCenter stock daily test to assert native get_market_data dividend_type=none
+  - retain all TQCenter batch security, native calendar, shared client, docs and existing D3.5.4 integrity test changes from the preceding batch
+summary: "Retry the single consolidated offline regression after correcting the new unadjusted-market-data assertion; no live provider calls."
