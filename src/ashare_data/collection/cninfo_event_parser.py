@@ -112,7 +112,11 @@ def extract_cninfo_event_candidates(
         if identity in seen_dates:
             continue
         seen_dates.add(identity)
+        date_evidence_id = sha256(
+            f"{announcement_id}|date|{parsed.isoformat()}|{match.start()}|{roles}".encode("utf-8")
+        ).hexdigest()
         date_evidence.append({
+            "date_evidence_id": date_evidence_id,
             "date_candidate": parsed.isoformat(), "matched_text": match.group(0),
             "text_span": [match.start(), match.end()], "context": context,
             "date_roles": roles, "requires_manual_review": True,
