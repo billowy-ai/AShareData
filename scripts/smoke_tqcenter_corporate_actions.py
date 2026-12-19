@@ -13,6 +13,7 @@ from datetime import date
 from decimal import Decimal
 
 from ashare_data.collection.corporate_actions import fetch_tqcenter_dividend_factors
+from ashare_data.collection.tqcenter_client import get_tqcenter_client
 from ashare_data.corporate_actions_mapping import map_tqcenter_dividend_rows
 
 
@@ -44,12 +45,7 @@ def _json_value(value):
 
 def main() -> int:
     args = parse_args()
-    try:
-        from tqcenter import tq
-    except ImportError as exc:
-        raise SystemExit("Run this script inside the Windows TQCenter Python environment") from exc
-
-    tq.initialize(__file__)
+    tq = get_tqcenter_client(__file__)
     rows = fetch_tqcenter_dividend_factors(
         tq.get_divid_factors, args.security_code, args.start_date, args.end_date
     )
