@@ -79,6 +79,8 @@ def main() -> int:
             }
         else:
             metadata = {"total_count": 0, "truncated": False}
+        if metadata["total_count"] > 0 and not raw_rows:
+            raise RuntimeError("CNINFO reported announcements but returned no rows; refusing incomplete publication")
         source_rows = [{key: value for key, value in row.items()
                         if not key.startswith("_query_") and key != "security_code"}
                        for row in raw_rows]
