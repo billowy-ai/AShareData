@@ -164,6 +164,7 @@ def main() -> int:
         from tqcenter import tq
         tq.initialize(str(args.initialize_path.resolve()))
         environment["tqcenter_client_version"] = str(getattr(tq, "__version__", "not_exposed_by_client"))
+        write_json(output / "environment.json", environment)
     except Exception as exc:
         write_json(output / "initialization_error.json", {
             "error_type": type(exc).__name__, "error": str(exc),
