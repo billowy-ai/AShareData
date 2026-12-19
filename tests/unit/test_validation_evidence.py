@@ -156,7 +156,7 @@ def test_import_verifies_all_hashed_artifacts_before_catalog_write(tmp_path):
     record["evidence"]["report"] = integrity["artifacts"]["report"]["path"]
     record["evidence"]["artifact_integrity"] = integrity
     with MetadataCatalog(tmp_path / "integrity.duckdb") as catalog:
-        result = register_validation_evidence(catalog, payload, _ledger())
+        result = register_validation_evidence(catalog, payload, _ledger(), evidence_base_dir=evidence_dir)
         rows = catalog.real_data_validation_evidence()
     assert result["registered_evidence_count"] == 1
     assert '"status": "verified"' in rows[0]["evidence_json"]
@@ -204,3 +204,22 @@ def test_legacy_evidence_without_hashes_is_imported_as_unverified(tmp_path):
         register_validation_evidence(catalog, _payload(), _ledger())
         rows = catalog.real_data_validation_evidence()
     assert '"status": "legacy_unverified"' in rows[0]["evidence_json"]
+
+
+def test_hashed_import_requires_explicit_evidence_base_dir(tmp_path):
+    import hashlib
+
+    payload = _payload()
+    record = payload["evidence_records"][0]
+    bundle = tmp_path / "bundle"
+    bundle.mkdir()
+    artifacts = {}
+    for name, data in {"raw": b"r", "normalized": b"n", "report": b"{}"}.items():
+        path = bundle / f"{name}.json"
+        path.write_bytes(data)
+        artifacts[name] = {"path": str(path.resolve()), "sha256": hashlib.sha256(data).hexdigest(), "size_bytes": len(data)}
+    record["evidence"].update(raw=artifacts["raw"]["path"], report=artifacts["report"]["path"],
+                              artifact_integrity={"algorithm": "sha256", "artifacts": artifacts})
+    with MetadataCatalog(tmp_path / "no-base.duckdb") as catalog:
+        with pytest.raises(ValueError, match="requires evidence_base_dir"):
+            register_validation_evidence(catalog, payload, _ledger())
