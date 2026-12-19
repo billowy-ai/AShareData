@@ -64,7 +64,7 @@ def test_import_evidence_rejects_unsafe_or_incomplete_records(tmp_path, mutate, 
     mutate(payload)
     with MetadataCatalog(tmp_path / "invalid-evidence.duckdb") as catalog:
         with pytest.raises(ValueError, match=message):
-            register_validation_evidence(catalog, payload, _ledger(), evidence_base_dir=bundle)
+            register_validation_evidence(catalog, payload, _ledger())
 
 
 
@@ -196,7 +196,7 @@ def test_import_rejects_tampered_missing_or_mismatched_artifacts(tmp_path, damag
         record["evidence"]["raw"] = str(bundle / "other.jsonl")
     with MetadataCatalog(tmp_path / f"{damage}.duckdb") as catalog:
         with pytest.raises(ValueError, match=message):
-            register_validation_evidence(catalog, payload, _ledger())
+            register_validation_evidence(catalog, payload, _ledger(), evidence_base_dir=bundle)
 
 
 def test_legacy_evidence_without_hashes_is_imported_as_unverified(tmp_path):
