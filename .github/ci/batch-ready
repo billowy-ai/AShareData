@@ -1,11 +1,11 @@
-batch_id: 2026-12-19-tqcenter-t3-financial-raw-and-security-master-cli-batch3
+batch_id: 2026-12-19-tqcenter-t4-sector-snapshot-and-t3-financial-batch4
 branch: future
 scope:
-  - add TQCenter get_financial_data RAW adapter with explicit FN fields and announcement/report-period timestamps
-  - preserve zero-valued provider metrics and raw units; do not assign available_at without announcement-time precision
-  - add one-security bounded financial-data smoke requiring a pre-downloaded professional financial package
-  - complete TQCenter security master local collection CLI with explicit code lists/files, batches of ten, RAW parent lineage and rerun idempotency
-  - normalize integral numeric listing dates safely
-  - harden selected-date share-capital and financial metric response validation
-  - add fixture E2E tests for security batch publication and financial PIT date/field semantics
-summary: "TQCenter T1 local security-master batch pipeline plus T3 professional-financial RAW adapter; offline regression only."
+  - add verified TQCenter get_stock_list_in_sector RAW snapshot adapter using block_type=0 and list_type=1
+  - require explicit block-code allowlist to prevent unsupported-code fallback to custom watchlists
+  - integrate native TQCenter snapshots into existing industry and concept RAW-to-NORMALIZED pipelines
+  - restrict TQCenter membership snapshots to current Asia/Shanghai date and at most 10 verified blocks per run
+  - preserve snapshot_only semantics; never create valid_from/valid_to from current membership
+  - add one-block manual Windows smoke and fixture tests for allowlists, fallback guards, taxonomy and native client wiring
+  - include TQCenter T3 financial RAW adapter and T1 security-master CLI regression
+summary: "TQCenter T4 industry/concept current snapshot integration plus T3/T1 regression; offline tests only, no live provider calls."
