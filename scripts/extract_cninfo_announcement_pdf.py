@@ -35,9 +35,9 @@ def main() -> int:
 
     output_dir = Path(args.output_dir).resolve()
     output_dir.mkdir(parents=True, exist_ok=True)
-    pdf_path = output_dir / "announcement.pdf"
-    text_path = output_dir / "announcement.txt"
-    report_path = output_dir / "extraction-report.json"
+    pdf_path = output_dir / "raw" / "announcement.pdf"
+    text_path = output_dir / "derived" / "announcement.txt"
+    report_path = output_dir / "metadata" / "extraction-report.json"
     existing = [path.name for path in (pdf_path, text_path, report_path) if path.exists()]
     if existing:
         raise SystemExit(f"refusing to overwrite existing output artifacts: {existing}")
@@ -51,6 +51,7 @@ def main() -> int:
         pdf_path, max_pages=args.max_pages, max_text_chars=args.max_text_chars,
     )
     text_bytes = extraction["text"].encode("utf-8")
+    text_path.parent.mkdir(parents=True, exist_ok=True)
     text_path.write_bytes(text_bytes)
     extraction["text_path"] = str(text_path)
     extraction["text_sha256"] = hashlib.sha256(text_bytes).hexdigest()
