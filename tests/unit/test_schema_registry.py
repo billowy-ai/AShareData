@@ -13,8 +13,8 @@ REGISTRY_PATH = REPO_ROOT / "configs" / "schemas" / "registry.yaml"
 
 def test_registry_yaml_parses_and_contains_core_datasets():
     registry = load_registry(REGISTRY_PATH)
-    assert registry["schema_registry_version"] == "1.8.0"
-    assert {"security_master", "trade_calendar", "stock_daily", "index_daily", "index_master",
+    assert registry["schema_registry_version"] == "1.9.0"
+    assert {"security_master", "trade_calendar", "stock_daily", "index_daily", "index_master", "security_event_announcements",
             "corporate_actions", "security_events", "financial_statements",
             "shareholder_events", "index_constituent_snapshots", "concept_master",
             "concept_member_snapshots", "concept_members", "concept_membership_observations"}.issubset(registry["datasets"])
@@ -118,3 +118,17 @@ def test_arrow_schema_maps_concept_snapshot_contract():
     ]
     assert schema.field("snapshot_date").type == pa.date32()
     assert schema.field("available_at").type == pa.timestamp("us", tz="UTC")
+
+
+
+def test_arrow_schema_maps_cninfo_event_announcement_candidates():
+    schema = arrow_schema_for(load_registry(REGISTRY_PATH), "security_event_announcements")
+    assert schema.names == [
+        "announcement_id", "security_code", "announcement_title", "announcement_date",
+        "announced_at", "query_category", "source", "source_record_id", "source_org_id",
+        "source_url", "document_url", "query_start_date", "query_end_date", "collected_at",
+    ]
+    assert schema.field("announcement_date").type == pa.date32()
+    assert schema.field("announced_at").type == pa.timestamp("us", tz="UTC")
+    assert schema.field("query_category").metadata[b"enum"].startswith(b"风险提示")
+    assert schema.field("document_url").nullable is True
