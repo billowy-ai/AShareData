@@ -1122,3 +1122,8 @@ D3 当前完成了执行器、证据保存和层级验收门禁；未完成项�
 ### T1 证券主数据批次发布进展（2026-12-19）
 
 已新增 scripts/collect_security_master.py：显式输入代码列表或文件，固定每批最多 10 只，发布 RAW JSONL/Manifest 和 NORMALIZED Parquet/Manifest，并建立 parent lineage。相同 snapshot/run_id 重跑复用已有产物，不会重复调用或覆盖文件。真实 TQCenter Windows 客户端验证仍待执行。
+
+
+### TQCenter 升级批次验证记录（2026-12-19）
+
+最新集中 CI Run #48 成功：448 passed、0 failed、3 warnings。覆盖证券主数据分批 RAW→NORMALIZED lineage、重复运行幂等、TQCenter native 适配器 fixture、股本 RAW 校验和公司行为 Date 索引解析。TQCenter Windows 原生 smoke 未执行，因此 L1-L4 真实数据验收状态不变。
