@@ -369,3 +369,33 @@ def test_pre_manifest_hashed_evidence_remains_importable_as_manifest_legacy(tmp_
         rows = catalog.real_data_validation_evidence()
     assert '"artifact_integrity_verification": {"status": "verified"' in rows[0]["evidence_json"]
     assert '"artifact_manifest_verification": {"status": "legacy_unverified"' in rows[0]["evidence_json"]
+
+
+
+def test_health_report_summarizes_verified_manifest_evidence(tmp_path):
+    import hashlib
+    from ashare_data.health import analyze_data_health
+
+    payload = _payload()
+    record = payload["evidence_records"][0]
+    bundle = tmp_path / "health-manifest"
+    bundle.mkdir()
+    artifacts = {}
+    for name, content in {"raw": b"raw", "normalized": b"normalized", "report": b"report"}.items():
+        path = bundle / f"{name}.json"
+        path.write_bytes(content)
+        artifacts[name] = {"path": str(path.resolve()), "sha256": hashlib.sha256(content).hexdigest(),
+                           "size_bytes": len(content)}
+    record["evidence"].update(raw=artifacts["raw"]["path"], report=artifacts["report"]["path"],
+                              artifact_integrity={"algorithm": "sha256", "artifacts": artifacts})
+    _write_manifest(record, bundle)
+    ledger = _ledger()
+    with MetadataCatalog(tmp_path / "health-manifest.duckdb") as catalog:
+        register_validation_evidence(catalog, payload, ledger, evidence_base_dir=bundle)
+        report = analyze_data_health(catalog, validation_ledger=ledger)
+    section = report["real_data_validation"]
+    assert section["evidence_integrity_summary"]["artifact_integrity_verified_count"] == 1
+    assert section["evidence_integrity_summary"]["manifest_verified_count"] == 1
+    assert section["evidence_records"][0]["artifact_integrity_status"] == "verified"
+    assert section["evidence_records"][0]["manifest_status"] == "verified"
+    assert ledger["items"][0]["status"] == "not_tested"
