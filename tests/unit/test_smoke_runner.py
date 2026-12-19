@@ -20,6 +20,10 @@ def test_calendar_smoke_writes_raw_normalized_report_and_rt_evidence(tmp_path):
     raw = (target / "raw.jsonl").read_text(encoding="utf-8")
     normalized = (target / "normalized.jsonl").read_text(encoding="utf-8")
     evidence = json.loads((target / "evidence.json").read_text(encoding="utf-8"))
+    manifest = json.loads((target / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["manifest_schema_version"] == "1.0.0"
+    assert manifest["run_id"] == report["run_id"]
+    assert manifest["test_id"] == "RT-008"
     assert '"is_trading_day": "1"' in raw
     assert '"is_open": true' in normalized
     assert evidence["evidence_records"][0]["levels"] == {
@@ -42,6 +46,8 @@ def test_calendar_smoke_writes_raw_normalized_report_and_rt_evidence(tmp_path):
     with MetadataCatalog(tmp_path / "evidence-catalog.duckdb") as catalog:
         result = register_validation_evidence(catalog, evidence, ledger, evidence_base_dir=target)
         assert result["registered_evidence_count"] == 1
+        rows = catalog.real_data_validation_evidence()
+        assert '"artifact_manifest_verification": {"manifest_id":' in rows[0]["evidence_json"]
 
 
 def test_daily_bars_smoke_requires_one_security_and_is_bounded(tmp_path):
