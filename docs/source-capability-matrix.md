@@ -245,3 +245,11 @@ CNINFO's announcement search exposes distinct categories for `风险提示`, `�
 - 每次请求限制 1..10 个显式证券代码；日期范围、日期列表、重复日期、数值有效性和 max_rows 均有离线边界校验。
 - 本地人工 smoke 限定单证券和最多 31 个自然日。get_gb_info_by_date 依赖本地对应证券日 K 线。
 - Zgb/Ltgb 单位未在官方文档明确，本轮不做转换，不新增 NORMALIZED Schema，不声称历史覆盖已验证。
+
+
+### 9.3 TQCenter 证券主数据 RAW→NORMALIZED 本地批次入口
+
+- 新增 scripts/collect_security_master.py，显式接收代码列表/文件，不自动调用全市场证券列表。
+- 每批最多 10 只证券；每批发布 RAW JSONL/Manifest 与 NORMALIZED Parquet/Manifest，NORMALIZED parent_manifest_ids 绑定 RAW。
+- 相同 snapshot/run_id 重跑复用已有结果；不会覆盖 Parquet，也不会在 GitHub Actions 触发真实 TQCenter 调用。
+- 仍未在 Windows 客户端验证 get_stock_info_batch 字段、历史证券覆盖及空值语义。
