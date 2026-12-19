@@ -1,4 +1,4 @@
-quality_rules_version: "1.4.0"
+quality_rules_version: "1.5.0"
 datasets:
   stock_daily:
     allow_empty: false
@@ -32,6 +32,9 @@ datasets:
   trade_calendar:
     allow_empty: false
     date_field: trade_date
+  security_event_announcements:
+    allow_empty: false
+    date_field: announcement_date
   security_master:
     allow_empty: false
   corporate_actions_raw:
