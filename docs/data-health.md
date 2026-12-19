@@ -317,3 +317,6 @@ Evidence imported into the Catalog carries two separate verification results:
 New hashed Smoke packages emit a `manifest.json` (schema `1.0.0`). The manifest is not self-hashed; its SHA-256 is stored in `evidence.json` as `manifest_id` and `manifest_sha256`. Pre-manifest D3.7/D3.8 packages remain importable: artifact hashes are still checked, while their absent manifest is explicitly `legacy_unverified`. New Smoke packages set `manifest_required=true`; missing or invalid manifests are rejected.
 
 The `real_data_validation.evidence_integrity_summary` section counts verified, legacy-unverified and missing artifact/manifest verification states. Per-record fields expose `artifact_integrity_status` and `manifest_status`. Importing evidence never changes the authoritative RT ledger status. Hashes and manifest consistency establish package integrity and identity linkage, not provider authenticity or data correctness.
+
+
+The evidence import CLI accepts `--evidence-base-dir`; when omitted, it uses the directory containing the input `evidence.json` as the package root. This keeps the normal one-folder Smoke export/import flow usable without weakening the importer’s path-boundary check.
