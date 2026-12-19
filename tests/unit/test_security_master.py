@@ -128,3 +128,9 @@ def test_tqcenter_batch_security_master_rejects_provider_errors_and_bad_identity
             ["600000.SH"],
             get_stock_info_batch=lambda **_: {"600000.SH": {"Name": ""}},
         )
+
+
+def test_optional_date_accepts_integral_numeric_provider_date():
+    from ashare_data.security_master import optional_date
+
+    assert optional_date(19991110.0) == date(1999, 11, 10)
