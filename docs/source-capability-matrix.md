@@ -161,3 +161,10 @@ The source registry now exposes a separate `concepts` domain for AKShare and TQC
 | BaoStock | No concept-history adapter registered | Not used as a concept source in this milestone | No inferred capability |
 
 AKShare candidate calls are isolated in the concept adapter and must be confirmed against the installed AKShare version with a bounded sample before any RT item is upgraded. Industry and concept taxonomies are not interchangeable.
+
+
+## CNINFO security-risk announcement candidates (D3.5.1)
+
+CNINFO's announcement search exposes distinct categories for `风险提示`, `特别处理和退市`, and `退市整理期`. The current adapter uses the official CNINFO stock-code/orgId mapping and one `hisAnnouncement/query` page for one security, one category and at most seven calendar days. It caps `pageSize` at 30, performs no automatic pagination or retry, and reports truncation when the upstream total exceeds the returned page. The normalized dataset is announcement metadata only: title, publication date/time, source record ID, detail URL and optional PDF URL.
+
+**Important semantic boundary:** an announcement candidate is not a confirmed ST/*ST or delisting event. The adapter does not infer `event_type`, `effective_date`, or `end_date` from a title. Those require reading and validating the original announcement document and extracting the explicitly stated business effective date. The source is marked unverified until bounded live samples and original-document checks are completed.
