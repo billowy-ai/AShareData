@@ -1,11 +1,11 @@
-batch_id: 2026-12-19-d3.5.2-cninfo-pdf-evidence
+batch_id: 2026-12-19-d3.5.3-cninfo-event-candidates
 branch: future
 scope:
-  - download one CNINFO PDF only from static.cninfo.com.cn HTTPS with redirect host validation
-  - enforce 20 MiB maximum, 15-second default/60-second hard timeout, one request and zero retries
-  - verify Content-Length, PDF magic bytes, SHA-256, byte size and immutable output paths
-  - extract at most 100 pages and 2,000,000 text characters using pypdf
-  - flag scanned or textless PDFs as ocr_required without automatic OCR
-  - bind extracted artifacts to announcement_id and security_code and separate RAW/DERIVED/metadata paths
-  - test redirects, content types, size caps, incomplete payloads, page/text caps and overwrite protection
-summary: "D3.5.2 bounded CNINFO PDF evidence download and text extraction; offline CI only, no live PDF requests."
+  - extract title-based risk warning applied/changed/removed candidates
+  - identify suspension/resumption, delisting arrangement and termination candidates
+  - extract explicit Chinese dates with original text context and character spans
+  - mark possible/proposed/preliminary notices as conditional
+  - retain announcement identity and document SHA while requiring manual review
+  - add classify_cninfo_announcement.py review-only JSON CLI; never publish security_events
+  - test multi-event titles, date roles, conditional wording, invalid dates and text limits
+summary: "D3.5.3 review-only CNINFO event and date candidate extraction; offline CI only, no real PDF or live data."
