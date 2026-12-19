@@ -41,8 +41,8 @@ def download_cninfo_announcement_pdf(
     _validate_cninfo_document_url(url)
     if isinstance(max_bytes, bool) or not isinstance(max_bytes, int) or not 1 <= max_bytes <= DEFAULT_MAX_PDF_BYTES:
         raise ValueError(f"max_bytes must be between 1 and {DEFAULT_MAX_PDF_BYTES}")
-    if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or timeout <= 0:
-        raise ValueError("timeout must be a positive number")
+    if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or not 0 < timeout <= 60:
+        raise ValueError("timeout must be greater than 0 and at most 60 seconds")
     opener = opener or urlopen
     request = Request(url, headers=_HEADERS, method="GET")
     target = Path(output_path).resolve()
