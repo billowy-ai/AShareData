@@ -14,6 +14,7 @@ from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo
 
 from ..security_master import security_code
+from .protocol import BaseCollector
 
 CNINFO_CATEGORIES = {
     "风险提示": "category_fxts_szsh",
@@ -200,3 +201,42 @@ def normalize_cninfo_event_announcements(
             "query_start_date": start, "query_end_date": end, "collected_at": collected,
         })
     return sorted(normalized, key=lambda row: (row["announced_at"], row["announcement_id"]))
+
+
+
+class CNInfoEventAnnouncementCollector(BaseCollector):
+    """CollectionEngine adapter for one-security CNINFO announcement queries."""
+
+    source_id = "cninfo"
+    dataset_name = "security_event_announcements"
+
+    def __init__(self, fetcher: Callable[..., dict[str, Any]] = fetch_cninfo_event_announcements):
+        self.fetcher = fetcher
+        self.last_result_metadata: dict[str, Any] = {}
+
+    def collect(self, request):
+        if request.source_id != self.source_id or request.dataset_name != self.dataset_name:
+            raise ValueError("request does not match CNINFO event-announcement collector")
+        if len(request.security_codes) != 1 or request.start_date is None or request.end_date is None:
+            raise ValueError("CNINFO announcement collection requires one security and explicit date bounds")
+        category = request.parameters.get("category", "风险提示")
+        max_rows = request.parameters.get("max_rows", 30)
+        result = self.fetcher(
+            request.security_codes[0], request.start_date, request.end_date,
+            category=category, max_rows=max_rows,
+        )
+        self.last_result_metadata = {
+            key: result[key] for key in (
+                "security_code", "category", "start_date", "end_date", "total_count",
+                "returned_count", "truncated", "max_rows", "request_count",
+            )
+        }
+        for row in result["rows"]:
+            yield {
+                **row, "security_code": request.security_codes[0],
+                "_query_total_count": result["total_count"],
+                "_query_truncated": result["truncated"],
+                "_query_category": category,
+                "_query_start_date": result["start_date"],
+                "_query_end_date": result["end_date"],
+            }
