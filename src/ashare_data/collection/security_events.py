@@ -208,6 +208,8 @@ def normalize_cninfo_event_announcements(
             "announcementTime": announced_at.astimezone(local_tz).strftime("%Y-%m-%d %H:%M:%S"),
         })
         adjunct = str(raw.get("adjunctUrl", "") or "").strip()
+        if adjunct.startswith("http://static.cninfo.com.cn/"):
+            adjunct = "https://" + adjunct[len("http://"):]
         document_url = (adjunct if adjunct.startswith(("https://", "http://")) else
                         CNINFO_DOCUMENT_BASE_URL + adjunct.lstrip("/") if adjunct else None)
         normalized.append({
