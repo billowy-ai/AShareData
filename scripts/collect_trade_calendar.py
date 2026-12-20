@@ -21,7 +21,7 @@ def load_callable(spec:str):
 def main():
     p=argparse.ArgumentParser(description="Collect a market calendar locally into RAW and NORMALIZED layers.")
     p.add_argument("--market",default="CN",choices=("CN",)); p.add_argument("--start-date",required=True); p.add_argument("--end-date",required=True)
-    p.add_argument("--sources",default="baostock,akshare"); p.add_argument("--tqcenter-callable"); p.add_argument("--tqcenter-initialize-path",default=str(Path(__file__).resolve()))
+    p.add_argument("--sources",default="tqcenter,baostock,akshare"); p.add_argument("--tqcenter-callable"); p.add_argument("--tqcenter-initialize-path",default=str(Path(__file__).resolve()))
     p.add_argument("--data-root",default="data"); p.add_argument("--manifest-root",default="manifests"); p.add_argument("--catalog-path",default="catalog.duckdb")
     p.add_argument("--run-id",required=True); p.add_argument("--code-version",default=os.environ.get("GITHUB_SHA","local")); a=p.parse_args()
     start=date.fromisoformat(a.start_date); end=date.fromisoformat(a.end_date)
@@ -48,7 +48,7 @@ def main():
             req=CollectionRequest(source,"trade_calendar_raw",f"{a.run_id}-{source}",start_date=start,end_date=end,parameters={"market":a.market})
             result=engine.run(req); raw_results[source]=result
             with result.raw_file.open(encoding="utf-8") as stream: source_records[source]=[json.loads(line) for line in stream if line.strip()]
-        rows,warnings=reconcile_market_trade_calendar(source_records,market=a.market,collected_at=collected_at,start_date=start,end_date=end)
+        rows,warnings=reconcile_market_trade_calendar(source_records,market=a.market,collected_at=collected_at,start_date=start,end_date=end,primary_source="tqcenter" if "tqcenter" in sources else "baostock")
         if not rows: raise ValueError("no market-calendar observations collected")
         validator=QualityValidator(ROOT/"configs/schemas/registry.yaml",ROOT/"configs/quality/rules.yaml")
         table,report=build_dataset_table(rows,dataset_name="trade_calendar",registry_path=ROOT/"configs/schemas/registry.yaml",validator=validator,run_id=a.run_id,expected_start_date=start,expected_end_date=end)

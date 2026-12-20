@@ -1,0 +1,505 @@
+{
+  "profile": "phase-3-local-capabilities",
+  "description": "Bounded local catalog, sector snapshots, and statistics evidence.",
+  "notes": [
+    "Sector codes were selected from a local catalog. Verify them again when refreshing.",
+    "Successful calls may contain null data. Review coverage and field units before use.",
+    "ZDT and sector membership are current snapshots."
+  ],
+  "calls": [
+    {
+      "request_id": "bond-info",
+      "endpoint": "get_kzz_info_batch",
+      "args": [],
+      "parameters": {
+        "stock_list": [
+          "123090.SZ"
+        ],
+        "field_list": [],
+        "return_df": false
+      }
+    },
+    {
+      "request_id": "capital-600000.SH",
+      "endpoint": "get_gb_info",
+      "args": [
+        "600000.SH",
+        [
+          "20261218"
+        ],
+        1
+      ],
+      "parameters": {}
+    },
+    {
+      "request_id": "capital-600519.SH",
+      "endpoint": "get_gb_info",
+      "args": [
+        "600519.SH",
+        [
+          "20261218"
+        ],
+        1
+      ],
+      "parameters": {}
+    },
+    {
+      "request_id": "etf-sample",
+      "endpoint": "get_trackzs_etf_info",
+      "args": [
+        "000300.SH"
+      ],
+      "parameters": {}
+    },
+    {
+      "request_id": "exday-600519",
+      "endpoint": "get_exday_data",
+      "args": [
+        "600519.SH"
+      ],
+      "parameters": {
+        "count": 20
+      }
+    },
+    {
+      "request_id": "list-11",
+      "endpoint": "get_stock_list",
+      "args": [
+        "11"
+      ],
+      "parameters": {
+        "list_type": 1
+      }
+    },
+    {
+      "request_id": "list-12",
+      "endpoint": "get_stock_list",
+      "args": [
+        "12"
+      ],
+      "parameters": {
+        "list_type": 1
+      }
+    },
+    {
+      "request_id": "list-13",
+      "endpoint": "get_stock_list",
+      "args": [
+        "13"
+      ],
+      "parameters": {
+        "list_type": 1
+      }
+    },
+    {
+      "request_id": "list-23",
+      "endpoint": "get_stock_list",
+      "args": [
+        "23"
+      ],
+      "parameters": {
+        "list_type": 1
+      }
+    },
+    {
+      "request_id": "list-24",
+      "endpoint": "get_stock_list",
+      "args": [
+        "24"
+      ],
+      "parameters": {
+        "list_type": 1
+      }
+    },
+    {
+      "request_id": "list-25",
+      "endpoint": "get_stock_list",
+      "args": [
+        "25"
+      ],
+      "parameters": {
+        "list_type": 1
+      }
+    },
+    {
+      "request_id": "list-31",
+      "endpoint": "get_stock_list",
+      "args": [
+        "31"
+      ],
+      "parameters": {
+        "list_type": 1
+      }
+    },
+    {
+      "request_id": "list-32",
+      "endpoint": "get_stock_list",
+      "args": [
+        "32"
+      ],
+      "parameters": {
+        "list_type": 1
+      }
+    },
+    {
+      "request_id": "list-5",
+      "endpoint": "get_stock_list",
+      "args": [
+        "5"
+      ],
+      "parameters": {
+        "list_type": 1
+      }
+    },
+    {
+      "request_id": "list-53",
+      "endpoint": "get_stock_list",
+      "args": [
+        "53"
+      ],
+      "parameters": {
+        "list_type": 1
+      }
+    },
+    {
+      "request_id": "list-7",
+      "endpoint": "get_stock_list",
+      "args": [
+        "7"
+      ],
+      "parameters": {
+        "list_type": 1
+      }
+    },
+    {
+      "request_id": "list-8",
+      "endpoint": "get_stock_list",
+      "args": [
+        "8"
+      ],
+      "parameters": {
+        "list_type": 1
+      }
+    },
+    {
+      "request_id": "market-stats",
+      "endpoint": "get_scjy_value",
+      "args": [
+        [
+          "SC1",
+          "SC3",
+          "SC4",
+          "SC31"
+        ],
+        "20260101",
+        "20261218"
+      ],
+      "parameters": {}
+    },
+    {
+      "request_id": "members-880608.SH-0",
+      "endpoint": "get_stock_list_in_sector",
+      "args": [
+        "880608.SH"
+      ],
+      "parameters": {
+        "block_type": 0,
+        "list_type": 0
+      }
+    },
+    {
+      "request_id": "members-880608.SH-1",
+      "endpoint": "get_stock_list_in_sector",
+      "args": [
+        "880608.SH"
+      ],
+      "parameters": {
+        "block_type": 0,
+        "list_type": 1
+      }
+    },
+    {
+      "request_id": "members-880875.SH-0",
+      "endpoint": "get_stock_list_in_sector",
+      "args": [
+        "880875.SH"
+      ],
+      "parameters": {
+        "block_type": 0,
+        "list_type": 0
+      }
+    },
+    {
+      "request_id": "members-880875.SH-1",
+      "endpoint": "get_stock_list_in_sector",
+      "args": [
+        "880875.SH"
+      ],
+      "parameters": {
+        "block_type": 0,
+        "list_type": 1
+      }
+    },
+    {
+      "request_id": "members-880948.SH-0",
+      "endpoint": "get_stock_list_in_sector",
+      "args": [
+        "880948.SH"
+      ],
+      "parameters": {
+        "block_type": 0,
+        "list_type": 0
+      }
+    },
+    {
+      "request_id": "members-880948.SH-1",
+      "endpoint": "get_stock_list_in_sector",
+      "args": [
+        "880948.SH"
+      ],
+      "parameters": {
+        "block_type": 0,
+        "list_type": 1
+      }
+    },
+    {
+      "request_id": "members-881319.SH-0",
+      "endpoint": "get_stock_list_in_sector",
+      "args": [
+        "881319.SH"
+      ],
+      "parameters": {
+        "block_type": 0,
+        "list_type": 0
+      }
+    },
+    {
+      "request_id": "members-881319.SH-1",
+      "endpoint": "get_stock_list_in_sector",
+      "args": [
+        "881319.SH"
+      ],
+      "parameters": {
+        "block_type": 0,
+        "list_type": 1
+      }
+    },
+    {
+      "request_id": "members-881386.SH-0",
+      "endpoint": "get_stock_list_in_sector",
+      "args": [
+        "881386.SH"
+      ],
+      "parameters": {
+        "block_type": 0,
+        "list_type": 0
+      }
+    },
+    {
+      "request_id": "members-881386.SH-1",
+      "endpoint": "get_stock_list_in_sector",
+      "args": [
+        "881386.SH"
+      ],
+      "parameters": {
+        "block_type": 0,
+        "list_type": 1
+      }
+    },
+    {
+      "request_id": "members-881389.SH-0",
+      "endpoint": "get_stock_list_in_sector",
+      "args": [
+        "881389.SH"
+      ],
+      "parameters": {
+        "block_type": 0,
+        "list_type": 0
+      }
+    },
+    {
+      "request_id": "members-881389.SH-1",
+      "endpoint": "get_stock_list_in_sector",
+      "args": [
+        "881389.SH"
+      ],
+      "parameters": {
+        "block_type": 0,
+        "list_type": 1
+      }
+    },
+    {
+      "request_id": "sector-stats-880608.SH",
+      "endpoint": "get_bkjy_value",
+      "args": [
+        [
+          "880608.SH"
+        ],
+        [
+          "BK1",
+          "BK2",
+          "BK3"
+        ],
+        "20250101",
+        "20261218"
+      ],
+      "parameters": {}
+    },
+    {
+      "request_id": "sector-stats-880875.SH",
+      "endpoint": "get_bkjy_value",
+      "args": [
+        [
+          "880875.SH"
+        ],
+        [
+          "BK1",
+          "BK2",
+          "BK3"
+        ],
+        "20250101",
+        "20261218"
+      ],
+      "parameters": {}
+    },
+    {
+      "request_id": "sector-stats-880948.SH",
+      "endpoint": "get_bkjy_value",
+      "args": [
+        [
+          "880948.SH"
+        ],
+        [
+          "BK1",
+          "BK2",
+          "BK3"
+        ],
+        "20250101",
+        "20261218"
+      ],
+      "parameters": {}
+    },
+    {
+      "request_id": "sector-stats-881319.SH",
+      "endpoint": "get_bkjy_value",
+      "args": [
+        [
+          "881319.SH"
+        ],
+        [
+          "BK1",
+          "BK2",
+          "BK3"
+        ],
+        "20250101",
+        "20261218"
+      ],
+      "parameters": {}
+    },
+    {
+      "request_id": "sector-stats-881386.SH",
+      "endpoint": "get_bkjy_value",
+      "args": [
+        [
+          "881386.SH"
+        ],
+        [
+          "BK1",
+          "BK2",
+          "BK3"
+        ],
+        "20250101",
+        "20261218"
+      ],
+      "parameters": {}
+    },
+    {
+      "request_id": "sector-stats-881389.SH",
+      "endpoint": "get_bkjy_value",
+      "args": [
+        [
+          "881389.SH"
+        ],
+        [
+          "BK1",
+          "BK2",
+          "BK3"
+        ],
+        "20250101",
+        "20261218"
+      ],
+      "parameters": {}
+    },
+    {
+      "request_id": "sectors-codes",
+      "endpoint": "get_sector_list",
+      "args": [],
+      "parameters": {
+        "list_type": 0
+      }
+    },
+    {
+      "request_id": "sectors-names",
+      "endpoint": "get_sector_list",
+      "args": [],
+      "parameters": {
+        "list_type": 1
+      }
+    },
+    {
+      "request_id": "stock-stats-600000.SH",
+      "endpoint": "get_gpjy_value",
+      "args": [
+        [
+          "600000.SH"
+        ],
+        [
+          "GP1",
+          "GP3",
+          "GP15",
+          "GP16",
+          "GP29"
+        ],
+        "20260101",
+        "20261218"
+      ],
+      "parameters": {}
+    },
+    {
+      "request_id": "stock-stats-600519.SH",
+      "endpoint": "get_gpjy_value",
+      "args": [
+        [
+          "600519.SH"
+        ],
+        [
+          "GP1",
+          "GP3",
+          "GP15",
+          "GP16",
+          "GP29"
+        ],
+        "20260101",
+        "20261218"
+      ],
+      "parameters": {}
+    },
+    {
+      "request_id": "version",
+      "endpoint": "get_version",
+      "args": [],
+      "parameters": {}
+    },
+    {
+      "request_id": "zdt-sample",
+      "endpoint": "get_zdt_data",
+      "args": [
+        [
+          "600000.SH",
+          "600519.SH"
+        ]
+      ],
+      "parameters": {}
+    }
+  ]
+}

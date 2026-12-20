@@ -24,7 +24,8 @@ ALLOWED_ENDPOINTS = {
     "get_market_data", "get_trading_dates", "get_divid_factors",
     "get_gb_info", "get_gb_info_by_date", "get_exday_data",
     "get_sector_list", "get_stock_list_in_sector", "get_financial_data",
-    "get_zdt_data",
+    "get_zdt_data", "get_gpjy_value", "get_bkjy_value", "get_scjy_value",
+    "get_version", "get_trackzs_etf_info", "get_kzz_info_batch",
 }
 MAX_CALLS = 100
 MAX_REQUESTED_SECURITIES = 10

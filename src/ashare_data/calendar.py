@@ -35,9 +35,24 @@ def reconcile_market_trade_calendar(source_records:Mapping[str,Iterable[Mapping[
         for row in normalized:
             day=row["trade_date"]
             if source==primary_source: observations[day]={"is_open":row["is_open"],"sources":{source}}
+            elif primary_source == "tqcenter" and source == "baostock" and not row["is_open"]:
+                # TQCenter returns open dates only. BaoStock supplies explicit
+                # closed dates for the complete calendar representation.
+                day = row["trade_date"]
+                if day not in observations:
+                    observations[day] = {"is_open": False, "sources": {source}}
+                elif observations[day]["is_open"]:
+                    warnings.append({"market": market.upper(), "trade_date": day.isoformat(),
+                                     "warning": "supplementary_closed_conflicts_with_primary_open",
+                                     "primary_source": primary_source, "supplementary_source": source})
             elif row["is_open"]:
                 current=observations.get(day)
-                if current is None: observations[day]={"is_open":True,"sources":{source}}
+                if current is None:
+                    observations[day]={"is_open":True,"sources":{source}}
+                    if primary_source == "tqcenter":
+                        warnings.append({"market": market.upper(), "trade_date": day.isoformat(),
+                                         "warning": "primary_open_date_missing",
+                                         "primary_source": primary_source, "supplementary_source": source})
                 elif current["is_open"]: current["sources"].add(source)
                 else: warnings.append({"market":market.upper(),"trade_date":day.isoformat(),"warning":"supplementary_open_conflicts_with_primary_closed","primary_source":primary_source,"supplementary_source":source})
     rows=[{"market":market.upper(),"trade_date":day,"is_open":v["is_open"],"source":"+ ".join(sorted(v["sources"])).replace("+ ","+"),"collected_at":collected_at.astimezone(timezone.utc)} for day,v in sorted(observations.items())]
