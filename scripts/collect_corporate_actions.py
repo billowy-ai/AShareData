@@ -40,7 +40,7 @@ def parse_args() -> argparse.Namespace:
                         help="Comma-separated codes, e.g. 600000.SH,000001.SZ")
     parser.add_argument("--start-date", required=True, help="Inclusive YYYY-MM-DD")
     parser.add_argument("--end-date", required=True, help="Inclusive YYYY-MM-DD")
-    parser.add_argument("--sources", default="akshare,baostock",
+    parser.add_argument("--sources", default="tqcenter",
                         help="Comma-separated subset of akshare,baostock,tqcenter")
     parser.add_argument("--baostock-year-type", choices=("operate", "report"), default="operate")
     parser.add_argument("--tqcenter-callable",

@@ -6,7 +6,7 @@ sources:
     status: configured
     priority: 1
     domains: [security, calendar, market, index, corporate_actions, share_capital, events, financial, industry, concepts, shareholders]
-    notes: Primary market-data source; index_daily uses native tq.get_market_data; confirm volume/amount units per client before collection.
+    notes: Primary market-data source. Native A-share get_market_data uses shares and 10,000 CNY; custom callables require explicit units. Historical sector membership requires a separate source.
   - source_id: akshare
     name: AKShare
     source_type: python_library

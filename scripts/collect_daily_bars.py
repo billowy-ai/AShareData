@@ -76,7 +76,7 @@ def _source_config(args):
              "close": "收盘", "volume": "成交量", "turnover": "成交额"},
             "lot", "CNY",
         )
-    if not args.tqcenter_volume_unit or not args.tqcenter_turnover_unit:
+    if args.tqcenter_callable and (not args.tqcenter_volume_unit or not args.tqcenter_turnover_unit):
         raise ValueError("TQCenter requires explicit volume and turnover units confirmed for the installed client")
     if args.tqcenter_callable:
         if not args.tqcenter_columns:
@@ -94,14 +94,14 @@ def _source_config(args):
             code, start, end, initialize_path=args.tqcenter_initialize_path,
         )
         provider = raw_tqcenter_collector(fetch_one, date_column="trade_date")
-    return provider, columns, args.tqcenter_volume_unit, args.tqcenter_turnover_unit
+    return provider, columns, args.tqcenter_volume_unit or "share", args.tqcenter_turnover_unit or "10k_CNY"
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(
         description="Collect unadjusted daily bars locally; publish RAW and NORMALIZED Parquet."
     )
-    parser.add_argument("--source", choices=("baostock", "akshare", "tqcenter"), required=True)
+    parser.add_argument("--source", choices=("baostock", "akshare", "tqcenter"), default="tqcenter")
     parser.add_argument("--security-codes", required=True, help="Comma-separated CODE.SH/CODE.SZ/CODE.BJ")
     parser.add_argument("--start-date", required=True, help="Inclusive YYYY-MM-DD")
     parser.add_argument("--end-date", required=True, help="Inclusive YYYY-MM-DD")
@@ -118,9 +118,9 @@ def main() -> None:
     parser.add_argument("--tqcenter-columns",
                         help='Required only with a custom callable; JSON map of provider columns')
     parser.add_argument("--tqcenter-volume-unit", choices=("share", "lot"),
-                        help="Required for TQCenter; confirm against the installed client")
+                        help="Native TQCenter defaults to share; required for a custom callable")
     parser.add_argument("--tqcenter-turnover-unit", choices=("CNY", "10k_CNY"),
-                        help="Required for TQCenter; confirm against the installed client")
+                        help="Native TQCenter defaults to 10k_CNY; required for a custom callable")
     args = parser.parse_args()
 
     codes = tuple(code.strip().upper() for code in args.security_codes.split(",") if code.strip())

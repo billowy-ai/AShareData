@@ -229,16 +229,29 @@ def fetch_tqcenter_daily_bars(
 
     return fetch_tqcenter_index_daily_bars(
         code, start_date, end_date, initialize_path=initialize_path,
+        include_source_factor=True,
+    )
+
+
+def raw_tqcenter_native_collector(*, initialize_path=None) -> RawDailyBarsCollector:
+    """Collect unadjusted native bars with the provider factor retained in RAW."""
+    return RawDailyBarsCollector(
+        "tqcenter",
+        lambda code, start, end: fetch_tqcenter_daily_bars(
+            code, start, end, initialize_path=initialize_path,
+        ),
+        date_column="trade_date",
     )
 
 
 def tqcenter_native_collector(
-    *, volume_unit: str, turnover_unit: str, initialize_path=None,
+    *, volume_unit: str = "share", turnover_unit: str = "10k_CNY", initialize_path=None,
 ) -> DailyBarsCollector:
     """Build the native Windows TQCenter stock collector.
 
-    Units remain mandatory inputs: they must be confirmed against the user's
-    installed client/version and are never inferred from fixture data.
+    The local get_market_data documentation specifies shares and 10,000 CNY
+    for A-share volume and amount. Overrides support other client conventions.
+    The source factor is retained by the RAW collector only.
     """
     return DailyBarsCollector(
         "tqcenter",

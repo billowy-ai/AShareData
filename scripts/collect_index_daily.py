@@ -110,7 +110,7 @@ def _source_config(args):
             "trade_date":"日期","open":"开盘","high":"最高","low":"最低",
             "close":"收盘","volume":"成交量","turnover":"成交额",
         }, "lot", "CNY", api_name
-    if not args.tqcenter_volume_unit or not args.tqcenter_turnover_unit:
+    if args.tqcenter_callable and (not args.tqcenter_volume_unit or not args.tqcenter_turnover_unit):
         raise ValueError("TQCenter requires explicit --tqcenter-volume-unit and --tqcenter-turnover-unit; do not assume units")
     if args.tqcenter_callable:
         if not args.tqcenter_columns:
@@ -131,7 +131,7 @@ def _source_config(args):
         provider_api = "tq.get_market_data"
     return (
         raw_tqcenter_index_collector(fetch_one, date_column=date_column),
-        columns, args.tqcenter_volume_unit, args.tqcenter_turnover_unit,
+        columns, args.tqcenter_volume_unit or "share", args.tqcenter_turnover_unit or "10k_CNY",
         provider_api,
     )
 
@@ -140,7 +140,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(
         description="Collect unadjusted index daily bars locally; publish RAW and NORMALIZED Parquet."
     )
-    parser.add_argument("--source", choices=("baostock", "akshare", "tqcenter"), required=True)
+    parser.add_argument("--source", choices=("baostock", "akshare", "tqcenter"), default="tqcenter")
     parser.add_argument("--index-codes", help="Optional comma-separated explicit CODE.SH/CODE.SZ/CODE.BJ list; overrides registry selection")
     parser.add_argument("--index-registry", default=str(ROOT / "configs/indexes/cn_important.yaml"))
     parser.add_argument("--priority", choices=("P0", "P1", "ALL"), default="P0", help="Registry selection when --index-codes is omitted")
@@ -155,8 +155,8 @@ def main() -> None:
     parser.add_argument("--tqcenter-callable", help="Optional custom module:callable; default uses native Windows TQCenter")
     parser.add_argument("--tqcenter-initialize-path", default=str(Path(__file__).resolve()), help="Path passed to tq.initialize for the native client")
     parser.add_argument("--tqcenter-columns")
-    parser.add_argument("--tqcenter-volume-unit", choices=("share", "lot"), help="Required for TQCenter because client/version unit semantics must be confirmed")
-    parser.add_argument("--tqcenter-turnover-unit", choices=("CNY", "10k_CNY"), help="Required for TQCenter because client/version unit semantics must be confirmed")
+    parser.add_argument("--tqcenter-volume-unit", choices=("share", "lot"), help="Native TQCenter defaults to share")
+    parser.add_argument("--tqcenter-turnover-unit", choices=("CNY", "10k_CNY"), help="Native TQCenter defaults to 10k_CNY")
     args = parser.parse_args()
 
     index_registry = _load_index_registry(args.index_registry)

@@ -184,6 +184,7 @@ def fetch_akshare_index_daily_bars(code: str, start_date: date, end_date: date):
 
 def fetch_tqcenter_index_daily_bars(
     code: str, start_date: date, end_date: date, *, initialize_path: str | Path | None = None,
+    include_source_factor: bool = False,
 ):
     """Fetch one index through the native Windows TQCenter client.
 
@@ -212,6 +213,10 @@ def fetch_tqcenter_index_daily_bars(
         "open":"Open", "high":"High", "low":"Low", "close":"Close",
         "volume":"Volume", "turnover":"Amount",
     }
+    if include_source_factor and "ForwardFactor" in payload:
+        field_names["source_forward_factor"] = "ForwardFactor"
+    if include_source_factor and "VolInStock" in payload:
+        field_names["source_vol_in_stock"] = "VolInStock"
     by_date: dict[date, dict[str, Any]] = {}
     for normalized_field, provider_field in field_names.items():
         frame = payload.get(provider_field)
