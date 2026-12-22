@@ -274,3 +274,36 @@ def test_akshare_shareholder_activity_raw_collector_preserves_event_provenance()
     assert rows[0]["announcement_date"]=="2026-10-25"
     assert rows[0]["upstream_provider"]=="eastmoney"
     assert rows[0]["source_record_id"].startswith("akshare-activity:")
+
+
+
+def test_chinaclear_pledge_collector_normalizes_codes_and_records_missing_weeks():
+    from types import SimpleNamespace
+    from ashare_data.collection.chinaclear_pledge import fetch_chinaclear_pledge_rows
+
+    class InvalidParameterError(Exception): pass
+    def fetch(date):
+        if date=="20261204": raise InvalidParameterError("no weekly file")
+        return [{
+            "统计日期":"20261211","股票代码":"600000","股票简称":"浦发银行",
+            "质押笔数":2.0,"无限售股份质押数量":100.0,
+            "有限售股份质押数量":20.0,"A股总股本":100000.0,"质押比例":0.12,
+        }]
+    rows=fetch_chinaclear_pledge_rows(
+        SimpleNamespace(stock_gpzy_pledge_ratio_chinaclear=fetch),
+        ["20261204","20261211"],
+    )
+    assert rows[0]["record_type"]=="query_status"
+    assert rows[1]["security_code"]=="600000.SH"
+    assert rows[1]["source_record_id"].startswith("chinaclear-pledge:")
+
+
+def test_chinaclear_pledge_rejects_dates_before_source_coverage():
+    from types import SimpleNamespace
+    from ashare_data.collection.chinaclear_pledge import fetch_chinaclear_pledge_rows
+
+    with pytest.raises(ValueError,match="starts on 2018-03-09"):
+        fetch_chinaclear_pledge_rows(
+            SimpleNamespace(stock_gpzy_pledge_ratio_chinaclear=lambda **kw:[]),
+            ["20180302"],
+        )
