@@ -95,7 +95,7 @@ def map_tqcenter_financial_rows(
             spec = mapping["fields"][field_code]
             value = payload.get(field_code)
             identity = {
-                "security_code": code, "report_period": period,
+                "source": "tqcenter", "security_code": code, "report_period": period,
                 "announcement_date": announcement, "field_code": field_code,
                 "value": value,
             }
@@ -162,7 +162,7 @@ def map_baostock_financial_rows(
             spec = mapping["fields"][field]
             value = payload.get(field)
             identity = {
-                "security_code": code, "report_period": period,
+                "source": "baostock", "security_code": code, "report_period": period,
                 "announcement_date": announcement_text, "field_code": field,
                 "value": value, "source_record_id": raw.get("source_record_id"),
             }
@@ -229,7 +229,7 @@ def map_akshare_financial_rows(
             spec = mapping["fields"][field]
             value = payload.get(field)
             identity = {
-                "security_code": code, "report_period": period,
+                "source": "akshare", "security_code": code, "report_period": period,
                 "announcement_date": announcement_text, "field_code": field,
                 "value": value, "source_record_id": raw.get("source_record_id"),
             }

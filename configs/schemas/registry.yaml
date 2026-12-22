@@ -1,4 +1,4 @@
-schema_registry_version: "1.11.0"
+schema_registry_version: "1.12.0"
 default_timezone: "UTC"
 date_semantics: "market_local_date"
 interval_convention: "[valid_from, valid_to)"
@@ -345,7 +345,7 @@ datasets:
       collected_at: {type: timestamp_us_utc, nullable: false}
   financial_facts:
     layer: NORMALIZED
-    primary_key: [security_code, report_period, statement_type, metric_code, revision_id]
+    primary_key: [security_code, report_period, statement_type, metric_code, source, revision_id]
     fields:
       security_code: {type: string, nullable: false}
       report_period: {type: date, nullable: false}
