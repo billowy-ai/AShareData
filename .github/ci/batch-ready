@@ -1,6 +1,6 @@
-batch_id: 2026-12-23-schema-version-dynamic-collectors
+batch_id: 2026-12-23-collector-schema-version-regression-guard
 branch: future
 scope:
-  - remove stale hardcoded schema registry versions from concept, index constituent, industry membership and CNINFO announcement collectors
-  - load schema_registry_version from the active schema registry at runtime
-summary: "Collector schema-version consistency batch."
+  - test all collection scripts for stale hardcoded schema registry versions
+  - require collector scripts to resolve the current schema version dynamically
+summary: "Prevent schema version drift in future collectors."
