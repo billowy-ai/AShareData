@@ -71,3 +71,96 @@ def build_akshare_shareholder_count_table(
     if not report.passed:
         raise ValueError("AKShare shareholder-count quality validation failed")
     return table, report
+
+
+
+def bind_shareholder_events_to_evidence(
+    approved_events, evidence_rows_by_source,
+):
+    """Bind reviewed shareholder events to exact source/security/record evidence."""
+    from collections import defaultdict
+
+    index = defaultdict(list)
+    for source, rows in evidence_rows_by_source.items():
+        for row in rows:
+            code, record_id = row.get("security_code"), row.get("source_record_id")
+            if isinstance(code, str) and isinstance(record_id, str) and record_id:
+                index[(source, code, record_id)].append(row)
+    output = []
+    for position, event in enumerate(approved_events):
+        source, code, record_id = event.get("source"), event.get("security_code"), event.get("source_record_id")
+        if not all(isinstance(value, str) and value.strip() for value in (source, code, record_id)):
+            raise ValueError(f"shareholder event {position} requires source/security_code/source_record_id")
+        matches = index.get((source, code, record_id), [])
+        if not matches:
+            raise ValueError(f"shareholder event {position} does not match parent evidence")
+        canonical = matches[0]
+        if any(
+            row.get("announcement_date") != canonical.get("announcement_date")
+            or row.get("source_url") != canonical.get("source_url")
+            for row in matches[1:]
+        ):
+            raise ValueError(f"ambiguous shareholder evidence for source_record_id={record_id}")
+        announcement = canonical.get("announcement_date")
+        if announcement is None:
+            raise ValueError("parent evidence must include announcement_date")
+        if event.get("announcement_date") is not None:
+            if str(event["announcement_date"])[:10] != str(announcement)[:10]:
+                raise ValueError("shareholder event announcement_date conflicts with parent evidence")
+        if event.get("source_url") is not None and canonical.get("source_url") is not None:
+            if event["source_url"] != canonical["source_url"]:
+                raise ValueError("shareholder event source_url conflicts with parent evidence")
+        output.append({**dict(event), "announcement_date": announcement, "source": source})
+    if not output:
+        raise ValueError("no approved shareholder events supplied")
+    return output
+
+
+def build_shareholder_events_table(
+    approved_events, *, evidence_rows_by_source, registry_path, validator,
+    run_id: str, collected_at: datetime | None = None, max_rows: int = 100000,
+):
+    from .shareholders import normalize_shareholder_events
+    if isinstance(max_rows, bool) or not isinstance(max_rows, int) or max_rows < 1:
+        raise ValueError("max_rows must be a positive integer")
+    if len(approved_events) > max_rows:
+        raise ValueError("approved shareholder event batch exceeds max_rows")
+    bound = bind_shareholder_events_to_evidence(approved_events, evidence_rows_by_source)
+    collected = collected_at or datetime.now(timezone.utc)
+    normalized = []
+    for source in sorted({row["source"] for row in bound}):
+        source_rows = [row for row in bound if row["source"] == source]
+        normalized.extend(normalize_shareholder_events(
+            source_rows, source=source, collected_at=collected,
+            max_rows=max_rows,
+        ))
+    table = pa.Table.from_pylist(
+        normalized, schema=arrow_schema_for(load_registry(registry_path), "shareholder_events"),
+    )
+    report = validator.validate_table("shareholder_events", table, run_id=run_id)
+    if not report.passed:
+        raise ValueError("shareholder-events quality validation failed")
+    return table, report, bound
+
+
+def publish_shareholder_events_dataset(
+    table, *, path, data_root, manifest_root, catalog, run_id,
+    schema_registry_path, code_version, quality_report, parent_manifest_ids,
+    parameters=None,
+):
+    from ashare_data.dataset_pipeline import publish_dataset
+    dates = table["announcement_date"].to_pylist()
+    return publish_dataset(
+        table, dataset_name="shareholder_events", path=path,
+        data_root=data_root, manifest_root=manifest_root, catalog=catalog,
+        source_id=None, run_id=run_id, dataset_version="1.0.0",
+        schema_registry_path=schema_registry_path, code_version=code_version,
+        quality_report=quality_report,
+        parent_manifest_ids=tuple(sorted(set(parent_manifest_ids))),
+        min_date=min(dates), max_date=max(dates),
+        parameters={
+            "evidence_policy": "externally_reviewed_source_records_only",
+            "source_coverage_claimed": False,
+            **dict(parameters or {}),
+        },
+    )

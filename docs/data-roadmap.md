@@ -1471,3 +1471,26 @@ python scripts/import_trading_status_evidence.py \
 ```
 
 JSONL 每行至少包含 `security_code`、`source_record_id`、`announcement_date`、`source_url`，并提供 `evidence_text`、`document_path` 或 `document_sha256`。停复牌 `effective_date` 必须由人工审核后写入 approved events，不由导入器从标题或正文自动推断。
+
+
+### D08 Loop 批次 2：股东事件证据发布
+
+- 增加 shareholder_event_evidence_raw 本地证据导入器。
+- 增加 approved shareholder events 到父证据 Manifest 的精确绑定，校验 source/security_code/source_record_id、公告日期和来源 URL。
+- 复用现有 shareholder_events PIT normalizer，发布时记录父 Manifest 血缘；不宣称自动覆盖股东增减持、质押、解禁或大宗交易。
+- 使用流程：先导入原始公告/文档证据，再对人工审核后的 JSONL 进行发布。
+
+
+股东事件证据导入与发布：
+
+```bash
+python scripts/import_shareholder_event_evidence.py \
+  --input-jsonl shareholder-event-evidence.jsonl --source-id cninfo \
+  --start-date 2020-01-01 --end-date 2026-12-31 --run-id holder-evidence-2026
+
+python scripts/publish_shareholder_events.py \
+  --input approved-shareholder-events.jsonl \
+  --parent-dataset raw_shareholder_event_evidence_raw \
+  --parent-manifest <raw-evidence-manifest-id> \
+  --run-id shareholder-events-2026
+```

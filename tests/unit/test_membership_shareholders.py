@@ -212,3 +212,42 @@ def test_gpjy_field_map_rejects_placeholder_template_version():
     {"value_index":0,"metric_code":"gp01_component_0","unit":"provider_native","multiplier":"1"},
    ]}},
   })
+
+
+
+def test_shareholder_events_require_parent_evidence_and_preserve_pit():
+ from datetime import datetime,timezone
+ from pathlib import Path
+ from ashare_data.shareholder_pipeline import build_shareholder_events_table
+ from ashare_data.quality.validator import QualityValidator
+
+ root=Path(__file__).resolve().parents[2]
+ evidence={"cninfo":[{
+  "security_code":"600000.SH","source_record_id":"holder-notice-01",
+  "announcement_date":date(2026,12,18),"source_url":"https://example.org/holder.pdf",
+ }]}
+ approved=[{
+  "source":"cninfo","security_code":"600000.SH",
+  "source_record_id":"holder-notice-01","event_id":"event-01",
+  "shareholder_name":"Example Holder","event_stage":"completed",
+  "direction":"decrease","shares_qty":"1000",
+  "announcement_date":"2026-12-18",
+ }]
+ table,report,bound=build_shareholder_events_table(
+  approved,evidence_rows_by_source=evidence,
+  registry_path=root/"configs/schemas/registry.yaml",
+  validator=QualityValidator(root/"configs/schemas/registry.yaml",root/"configs/quality/rules.yaml"),
+  run_id="shareholder-event-evidence-test",
+  collected_at=datetime(2026,12,19,tzinfo=timezone.utc),
+ )
+ assert table.num_rows==1
+ assert table.to_pylist()[0]["available_at"]==datetime(2026,12,18,15,59,59,tzinfo=timezone.utc)
+ assert report.passed
+
+
+def test_shareholder_event_publication_rejects_unmatched_source_record():
+ from ashare_data.shareholder_pipeline import bind_shareholder_events_to_evidence
+ with pytest.raises(ValueError,match="does not match parent evidence"):
+  bind_shareholder_events_to_evidence([{
+   "source":"cninfo","security_code":"600000.SH","source_record_id":"missing",
+  }],{"cninfo":[{"security_code":"600000.SH","source_record_id":"other"}]})
