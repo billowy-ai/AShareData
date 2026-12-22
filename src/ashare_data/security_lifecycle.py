@@ -87,6 +87,13 @@ def build_baostock_lifecycle_events(
     canonical = security_code(base, exchanges[exchange_prefix])
     if str(record.get("type", "")).strip() != "1":
         raise ValueError("BaoStock lifecycle input must be a stock (type=1)")
+    is_a_share = (
+        exchange_prefix == "sh" and base.startswith("6")
+        or exchange_prefix == "sz" and base.startswith(("0", "3"))
+        or exchange_prefix == "bj"
+    )
+    if not is_a_share:
+        return []
     record_id = source_record_id or provider_code.strip().lower()
     return build_lifecycle_events(
         {
@@ -221,7 +228,10 @@ def build_akshare_delisting_events(
     expected_exchange = "SH" if endpoint == "stock_info_sh_delist" else "SZ"
     if exchange != expected_exchange:
         raise ValueError("AKShare endpoint/exchange mismatch")
-    raw_code = record.get("原公司代码") if exchange == "SH" else record.get("证券代码")
+    raw_code = (
+        record.get("公司代码") or record.get("原公司代码")
+        if exchange == "SH" else record.get("证券代码")
+    )
     code = str(raw_code or "").strip()
     if not code.isdigit() or len(code) != 6:
         return []
@@ -229,10 +239,13 @@ def build_akshare_delisting_events(
     if not is_a_share:
         return []
     canonical = security_code(code, exchange)
-    delist_date = record.get("终止上市日期")
-    if delist_date is None or not str(delist_date).strip():
-        return []
-    native = {"security_code": canonical, "listed": record.get("上市日期"), "delisted": delist_date}
+    # SSE currently exposes 暂停上市日期, not a confirmed termination date.
+    # Never reinterpret that field as a delisting event.
+    delist_date = record.get("终止上市日期") if exchange == "SZ" else None
+    native = {
+        "security_code": canonical, "listed": record.get("上市日期"),
+        "delisted": delist_date,
+    }
     return build_lifecycle_events(
         native, source=f"akshare.{endpoint}",
         source_record_id=source_record_id or canonical,

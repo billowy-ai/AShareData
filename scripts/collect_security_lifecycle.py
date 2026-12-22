@@ -9,7 +9,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from ashare_data.collection.engine import CollectionEngine
-from ashare_data.collection.lifecycle import (\n    AKShareDelistingCollector, BaoStockLifecycleCollector,\n)
+from ashare_data.collection.lifecycle import (
+    AKShareDelistingCollector, BaoStockLifecycleCollector,
+)
 from ashare_data.collection.protocol import CollectionRequest, CollectorRegistry
 from ashare_data.metadata import MetadataCatalog, read_manifest
 from ashare_data.quality.validator import QualityValidator
@@ -55,7 +57,7 @@ def parse_args():
     parser.add_argument("--tqcenter-snapshot-id",
                         help="Reuse this existing collect_security_master --all-a-shares run; no TQCenter call is made")
     parser.add_argument("--providers", default="tqcenter,baostock,akshare",
-                        help="Comma-separated providers: tqcenter,baostock")
+                        help="Comma-separated providers: tqcenter,baostock,akshare")
     parser.add_argument("--run-id", default=datetime.now(timezone.utc).strftime("lifecycle-%Y%m%dT%H%M%SZ"))
     parser.add_argument("--data-root", type=Path, default=ROOT / "data")
     parser.add_argument("--raw-root", type=Path, default=ROOT / "data" / "raw")
@@ -69,6 +71,8 @@ def parse_args():
         parser.error(f"unsupported providers: {sorted(unknown)}")
     if "tqcenter" in providers and not args.tqcenter_snapshot_id:
         parser.error("--tqcenter-snapshot-id is required when tqcenter is selected")
+    if not args.run_id or len(args.run_id) > 80 or any(ch in args.run_id for ch in ("/", "\\", "..")):
+        parser.error("--run-id must be 1..80 safe characters")
     args.providers = providers
     return args
 

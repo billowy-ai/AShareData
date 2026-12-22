@@ -95,7 +95,8 @@ def build_lifecycle_event_table(
     from collections import defaultdict
     from datetime import date
     from ashare_data.security_lifecycle import (
-        build_akshare_delisting_events, build_baostock_lifecycle_events,\n        build_tqcenter_lifecycle_events,
+        build_akshare_delisting_events, build_baostock_lifecycle_events,
+        build_tqcenter_lifecycle_events,
     )
 
     events = []

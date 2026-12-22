@@ -107,8 +107,11 @@ published with quality evidence and lineage to all input RAW manifests.
 
 AKShare's SSE list includes non-A-share rows (including B shares); the normalized
 adapter accepts only six-digit SH A-share codes beginning with 6 and SZ A-share
-codes beginning with 0 or 3. The SZ collector requests the terminated-listing
-category, not the suspended-listing category. AKShare does not currently provide
+codes beginning with 0 or 3. The current SSE endpoint exposes a 暂停上市日期
+field rather than a confirmed termination date, so it contributes only the
+explicit listing date; that pause date is not mislabelled as delisting. The SZ
+collector requests the terminated-listing category, not the suspended-listing
+category. AKShare does not currently provide
 a verified BSE delisting list in this pipeline. Native rows remain in RAW even
 when excluded from the A-share normalized event set.
 

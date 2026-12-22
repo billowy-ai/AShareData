@@ -12,7 +12,7 @@ sources:
     source_type: python_library
     status: configured
     priority: 2
-    domains: [security, calendar, market, index, corporate_actions, events, financial, industry, concepts, shareholders]
+    domains: [security, lifecycle, calendar, market, index, corporate_actions, events, financial, industry, concepts, shareholders]
     notes: Supplementary/fallback source, not a peer default. Use only where TQCenter lacks a required dataset, field or historical range; keep source provenance explicit. Index history uses index_zh_hist_em (legacy name index_zh_a_hist); endpoint availability and history must be tested.
   - source_id: baostock
     name: BaoStock

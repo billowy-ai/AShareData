@@ -7,7 +7,7 @@ def test_akshare_delisting_collector_preserves_native_rows_and_endpoint_metadata
 
     collector = AKShareDelistingCollector(
         sh_fetch=lambda **kwargs: pd.DataFrame([{
-            "原公司代码": "600001", "原公司简称": "邯郸钢铁",
+            "公司代码": "600001", "公司简称": "邯郸钢铁",
             "上市日期": "1998-01-22", "终止上市日期": "2009-12-29",
         }]),
         sz_fetch=lambda **kwargs: pd.DataFrame([{
@@ -28,20 +28,20 @@ def test_akshare_delisting_adapter_excludes_b_shares_and_normalizes_a_shares():
 
     sh = build_akshare_delisting_events({
         "_exchange": "SH", "_source_endpoint": "stock_info_sh_delist",
-        "原公司代码": "600001", "上市日期": "1998-01-22",
-        "终止上市日期": "2009-12-29",
+        "公司代码": "600001", "上市日期": "1998-01-22",
+        "暂停上市日期": "2009-12-29",
     })
     b_share = build_akshare_delisting_events({
         "_exchange": "SH", "_source_endpoint": "stock_info_sh_delist",
-        "原公司代码": "-", "上市日期": "1995-07-27",
-        "终止上市日期": "2016-12-16",
+        "公司代码": "900901", "上市日期": "1995-07-27",
+        "暂停上市日期": "2016-12-16",
     })
     sz = build_akshare_delisting_events({
         "_exchange": "SZ", "_source_endpoint": "stock_info_sz_delist",
         "证券代码": "000003", "上市日期": "1991-01-14",
         "终止上市日期": "2002-06-14",
     })
-    assert [row["event_type"] for row in sh] == ["listing", "delisting"]
+    assert [row["event_type"] for row in sh] == ["listing"]
     assert sh[0]["event_date"] == date(1998, 1, 22)
     assert b_share == []
     assert sz[-1]["security_code"] == "000003.SZ"
@@ -89,6 +89,7 @@ def test_lifecycle_publisher_persists_parquet_manifest_and_raw_lineage(tmp_path)
                 "priority": 3, "domains": ["lifecycle"], "notes": "",
             }]
         })
+        catalog.register_manifest(manifest, manifest_path=manifest_path)
         result, result_path = publish_lifecycle_event_dataset(
             table, path=data_root / "normalized/security_lifecycle_events/publish-lifecycle.parquet",
             data_root=data_root, manifest_root=manifest_dir, catalog=catalog,
@@ -100,3 +101,12 @@ def test_lifecycle_publisher_persists_parquet_manifest_and_raw_lineage(tmp_path)
         assert result.row_count == 2
         assert result.parent_manifest_ids == (manifest.manifest_id,)
         assert catalog.lineage(result.manifest_id) == [manifest.manifest_id]
+
+
+def test_baostock_adapter_excludes_b_share_rows():
+    from ashare_data.security_lifecycle import build_baostock_lifecycle_events
+
+    assert build_baostock_lifecycle_events({
+        "code": "sh.900901", "type": "1",
+        "ipoDate": "1995-07-27", "outDate": "2016-12-16",
+    }) == []
