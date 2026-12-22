@@ -1,7 +1,7 @@
-batch_id: 2026-12-23-shareholder-lifecycle-direction-and-docs
+batch_id: 2026-12-23-security-code-history-pit
 branch: future
 scope:
-  - permit unknown plan direction to be resolved by later explicitly linked shareholder stages
-  - document current implementation and remaining real-data acceptance by data domain
-  - distinguish offline CI success from live-provider and Windows TQCenter acceptance
-summary: "Shareholder lifecycle refinement and status-documentation batch."
+  - add security_code_as_of for explicitly evidenced successor-code chains
+  - validate exact date cutoffs for historical code and name resolution
+  - add chain, interval and datetime-boundary tests
+summary: "D01 point-in-time code-history resolver batch."
