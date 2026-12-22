@@ -1458,3 +1458,16 @@ python scripts/publish_trading_status_events.py \
 ```
 
 如果使用 CNINFO 审核包，可直接把其 `normalized_events` 作为输入；只会提升已审核的停牌/复牌类型，不会根据公告标题自动推断。
+
+
+停复牌证据 RAW 导入命令（本地文件，不代表自动采集接口）：
+
+```bash
+python scripts/import_trading_status_evidence.py \
+  --input-jsonl reviewed-source-evidence.jsonl \
+  --source-id sse \
+  --start-date 2020-01-01 --end-date 2026-12-31 \
+  --run-id sse-trading-status-evidence-2026
+```
+
+JSONL 每行至少包含 `security_code`、`source_record_id`、`announcement_date`、`source_url`，并提供 `evidence_text`、`document_path` 或 `document_sha256`。停复牌 `effective_date` 必须由人工审核后写入 approved events，不由导入器从标题或正文自动推断。
