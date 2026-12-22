@@ -206,3 +206,79 @@ def audit_stock_daily_coverage(
         "absence_means_suspended": False,
         "sources": source_reports,
     }
+
+
+
+def select_preferred_stock_daily(
+    source_rows: Mapping[str, Iterable[Mapping[str, Any]]],
+    *,
+    priority: tuple[str, ...] = ("tqcenter", "akshare", "baostock"),
+    collected_at=None,
+) -> list[dict[str, Any]]:
+    """Select a preferred daily bar with explicit per-field provenance.
+
+    TQCenter wins when it supplies a non-null field. AKShare and BaoStock fill
+    only missing fields. Any differing non-null values are retained in the
+    conflict audit; no source observation is modified or discarded.
+    """
+    import json
+    from datetime import datetime, timezone
+
+    fields = ("open", "high", "low", "close", "volume", "turnover")
+    if len(set(priority)) != len(priority) or set(source_rows) - set(priority):
+        raise ValueError("priority must contain each supplied source exactly once")
+    if not source_rows:
+        raise ValueError("at least one source is required")
+    grouped = defaultdict(dict)
+    for source, rows in source_rows.items():
+        for row in rows:
+            if not isinstance(row, Mapping):
+                raise TypeError("normalized daily-bar rows must be mappings")
+            code, day = row.get("security_code"), row.get("trade_date")
+            if not isinstance(code, str) or "." not in code or type(day) is not date:
+                raise ValueError("preferred daily bars require canonical code and date")
+            base, exchange = code.rsplit(".", 1)
+            if security_code(base, exchange) != code:
+                raise ValueError("preferred daily bars require canonical security codes")
+            if row.get("source") not in {None, source}:
+                raise ValueError("row source does not match source_rows key")
+            key = (code, day)
+            if source in grouped[key]:
+                raise ValueError(f"duplicate daily bar for {source}: {code} {day}")
+            grouped[key][source] = row
+
+    timestamp = collected_at or datetime.now(timezone.utc)
+    if timestamp.tzinfo is None or timestamp.utcoffset() is None:
+        raise ValueError("collected_at must be timezone aware")
+    output = []
+    for (code, day), observations in sorted(grouped.items()):
+        ordered_sources = [source for source in priority if source in observations]
+        chosen = {}
+        field_sources = {}
+        conflicts = []
+        for field in fields:
+            candidates = [(source, observations[source].get(field)) for source in ordered_sources
+                          if observations[source].get(field) is not None]
+            chosen[field] = candidates[0][1] if candidates else None
+            if candidates:
+                field_sources[field] = candidates[0][0]
+            distinct = {str(value) for _, value in candidates}
+            if len(distinct) > 1:
+                conflicts.append({
+                    "field": field,
+                    "selected_source": candidates[0][0],
+                    "selected_value": str(candidates[0][1]),
+                    "observations": {source: str(value) for source, value in candidates},
+                })
+        contributing = sorted(set(field_sources.values()), key=priority.index)
+        status = "conflict" if conflicts else ("supplemented" if len(contributing) > 1 else "single_source")
+        output.append({
+            "security_code": code, "trade_date": day, **chosen,
+            "source_ids_json": json.dumps(ordered_sources, ensure_ascii=False),
+            "field_sources_json": json.dumps(field_sources, ensure_ascii=False, sort_keys=True),
+            "conflicts_json": json.dumps(conflicts, ensure_ascii=False, sort_keys=True),
+            "reconciliation_status": status,
+            "selection_policy": ">".join(priority),
+            "collected_at": timestamp.astimezone(timezone.utc),
+        })
+    return output

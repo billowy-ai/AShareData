@@ -127,3 +127,13 @@ python scripts/reconcile_daily_bars.py \
 - 对账 CLI 增加可选 --calendar-parquet 与 --security-ranges-json；必须显式声明日历基准完整，才允许覆盖报告为 complete。
 - security ranges JSON 格式为 {"securities":[{"security_code":"600000.SH","valid_from":"2010-01-01","valid_to":null}]}，valid_to 为排他边界。
 - 本批添加 fixture 测试，尚未执行；未触发 GitHub Actions。真实 TQCenter / AKShare 行情数据未验证。
+
+
+## D03 Loop 批次 2：TQCenter 优先的统一行情选择层（2026-12-22）
+
+- 新增 DERIVED 数据集 stock_daily_preferred，按 TQCenter > AKShare > BaoStock 逐字段选择非空值。
+- 较低优先级来源只补充高优先级缺失字段；不同来源非空值不静默覆盖，完整差异写入 conflicts_json。
+- 输出 source_ids_json、field_sources_json、conflicts_json、reconciliation_status 和 selection_policy，保留逐字段来源血缘。
+- Schema Registry 升级至 1.10.0，quality rules 升级至 1.8.0；增加 OHLC 与非负数值质量规则。
+- 该函数只生成可审计的优先选择结果，不改变原始来源 NORMALIZED 数据；后续批次将接入 Parquet/Manifest 发布入口。
+- 本批测试尚未执行，Actions 未触发。

@@ -1,4 +1,4 @@
-quality_rules_version: "1.7.0"
+quality_rules_version: "1.8.0"
 datasets:
   stock_daily:
     allow_empty: false
@@ -18,6 +18,17 @@ datasets:
       weight: {min: 0}
   index_master:
     allow_empty: false
+  stock_daily_preferred:
+    allow_empty: false
+    date_field: trade_date
+    numeric_ranges:
+      open: {min: 0}
+      high: {min: 0}
+      low: {min: 0}
+      close: {min: 0}
+      volume: {min: 0}
+      turnover: {min: 0}
+    ohlc_consistency: true
   index_daily:
     allow_empty: false
     date_field: trade_date

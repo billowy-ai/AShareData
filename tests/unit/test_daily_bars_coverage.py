@@ -112,3 +112,44 @@ def test_daily_bar_coverage_rejects_invalid_security_ranges():
             security_ranges={"600000.SH": (date(2026, 1, 2), date(2026, 1, 2))},
             calendar_baseline_complete=True,
         )
+
+
+
+def test_preferred_daily_bars_use_tqcenter_first_and_supplement_missing_fields():
+    import json
+    from ashare_data.market_data_reconciliation import select_preferred_stock_daily
+
+    key = {"security_code": "600000.SH", "trade_date": date(2026, 1, 5)}
+    rows = select_preferred_stock_daily({
+        "tqcenter": [{**key, "open": 10, "high": 11, "low": 9, "close": None,
+                      "volume": 1000, "turnover": None, "source": "tqcenter"}],
+        "akshare": [{**key, "open": 10.1, "high": 11.1, "low": 9.1, "close": 10.5,
+                     "volume": 1100, "turnover": 10000, "source": "akshare"}],
+        "baostock": [{**key, "close": 10.4, "turnover": 9900, "source": "baostock"}],
+    })
+    row = rows[0]
+    assert row["open"] == 10
+    assert row["close"] == 10.5
+    assert row["turnover"] == 10000
+    assert row["reconciliation_status"] == "conflict"
+    assert json.loads(row["field_sources_json"])["close"] == "akshare"
+    assert json.loads(row["conflicts_json"])[0]["selected_source"] == "tqcenter"
+
+
+def test_preferred_daily_bars_reject_duplicate_source_observations():
+    from ashare_data.market_data_reconciliation import select_preferred_stock_daily
+
+    row = {"security_code": "600000.SH", "trade_date": date(2026, 1, 5),
+           "close": 10, "source": "tqcenter"}
+    with pytest.raises(ValueError, match="duplicate"):
+        select_preferred_stock_daily({"tqcenter": [row, row]})
+
+
+def test_preferred_daily_bars_reject_naive_collection_timestamp():
+    from datetime import datetime
+    from ashare_data.market_data_reconciliation import select_preferred_stock_daily
+
+    with pytest.raises(ValueError, match="timezone aware"):
+        select_preferred_stock_daily({
+            "tqcenter": [{"security_code": "600000.SH", "trade_date": date(2026, 1, 5)}]
+        }, collected_at=datetime(2026, 1, 5))
