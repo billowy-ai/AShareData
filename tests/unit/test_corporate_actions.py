@@ -138,3 +138,10 @@ def test_adjustment_multiplier_ignores_other_security_duplicate_dates():
     ]
     assert adjust_price("10", "600000.SH", date(2026, 5, 29), factors,
                         mode="qfq", anchor_date=date(2026, 6, 2)) == Decimal("9.0909090909")
+
+
+
+def test_hfq_base_date_cannot_be_later_than_bar_date():
+    with pytest.raises(ValueError, match="base_date cannot be later"):
+        adjust_price("10", "600000.SH", date(2026, 5, 29), [],
+                     mode="hfq", base_date=date(2026, 6, 2))

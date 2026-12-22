@@ -123,6 +123,8 @@ def adjustment_multiplier(security: str, bar_date: date, factors: Iterable[Mappi
     if mode not in {"qfq","hfq","dynamic"}: raise ValueError("mode must be qfq, hfq or dynamic")
     if mode in {"qfq","dynamic"} and anchor_date is None: raise ValueError("anchor_date is required for qfq/dynamic adjustment")
     if mode == "hfq" and base_date is None: raise ValueError("base_date is required for hfq adjustment")
+    if mode == "hfq" and type(base_date) is date and type(bar_date) is date and base_date > bar_date:
+        raise ValueError("base_date cannot be later than bar_date")
     if type(bar_date) is not date:
         raise TypeError("bar_date must be datetime.date")
     if anchor_date is not None and type(anchor_date) is not date:
