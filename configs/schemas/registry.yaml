@@ -1,4 +1,4 @@
-schema_registry_version: "1.15.0"
+schema_registry_version: "1.16.0"
 default_timezone: "UTC"
 date_semantics: "market_local_date"
 interval_convention: "[valid_from, valid_to)"
@@ -371,6 +371,8 @@ datasets:
       valid_from: {type: date, nullable: false}
       valid_to: {type: date, nullable: true}
       announcement_date: {type: date, nullable: true}
+      available_at: {type: timestamp_us_utc, nullable: true}
+      pit_usable: {type: bool, nullable: false}
       source: {type: string, nullable: false}
       source_record_id: {type: string, nullable: true}
   industry_daily_preferred:

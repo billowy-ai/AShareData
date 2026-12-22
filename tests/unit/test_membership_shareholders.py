@@ -437,3 +437,53 @@ def test_shareholder_event_lifecycle_rejects_same_time_conflicting_stage():
  ],source="fixture",collected_at=datetime(2026,12,19,tzinfo=timezone.utc))
  with pytest.raises(ValueError,match="ambiguous shareholder lifecycle state"):
   shareholder_event_lifecycle_as_of(rows,date(2026,12,19))
+
+
+
+def test_index_membership_known_as_of_respects_announcement_availability():
+ from datetime import datetime,timezone
+ from ashare_data.membership import normalize_index_constituents,members_known_as_of,members_as_of
+
+ rows=normalize_index_constituents([
+  {
+   "index_code":"000300.SH","member_code":"600000.SH",
+   "valid_from":"2026-01-01","valid_to":None,
+   "announcement_date":"2025-12-20",
+  },
+  {
+   "index_code":"000300.SH","member_code":"000001.SZ",
+   "valid_from":"2026-01-01","valid_to":None,
+  },
+ ],source="fixture")
+ assert rows[0]["pit_usable"] is True
+ assert rows[1]["pit_usable"] is False
+ assert members_as_of(rows,as_of=date(2026,1,2),group_field="index_code",group_value="000300.SH")==["000001.SZ","600000.SH"]
+ assert members_known_as_of(
+  rows,as_of=date(2026,1,2),
+  knowledge_cutoff=datetime(2025,12,20,15,59,58,tzinfo=timezone.utc),
+  group_field="index_code",group_value="000300.SH",
+ )==[]
+ assert members_known_as_of(
+  rows,as_of=date(2026,1,2),
+  knowledge_cutoff=datetime(2025,12,20,16,0,tzinfo=timezone.utc),
+  group_field="index_code",group_value="000300.SH",
+ )==["600000.SH"]
+
+
+def test_index_membership_rejects_available_at_before_announcement_and_naive_cutoff():
+ from datetime import datetime,timezone
+ from ashare_data.membership import normalize_index_constituents,members_known_as_of
+
+ with pytest.raises(ValueError,match="cannot precede announcement_date"):
+  normalize_index_constituents([{
+   "index_code":"000300.SH","member_code":"600000.SH",
+   "valid_from":"2026-01-01","announcement_date":"2025-12-20",
+   "available_at":datetime(2025,12,20,1,0,tzinfo=timezone.utc),
+  }],source="fixture")
+ rows=normalize_index_constituents([{
+  "index_code":"000300.SH","member_code":"600000.SH",
+  "valid_from":"2026-01-01","announcement_date":"2025-12-20",
+ }],source="fixture")
+ with pytest.raises(ValueError,match="knowledge_cutoff"):
+  members_known_as_of(rows,as_of=date(2026,1,2),knowledge_cutoff=datetime(2025,12,20),
+   group_field="index_code",group_value="000300.SH")
