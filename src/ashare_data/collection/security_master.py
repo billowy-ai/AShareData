@@ -281,6 +281,73 @@ def fetch_tqcenter_stock_info_batch(
     return [by_code[code] for code in canonical]
 
 
+
+def fetch_tqcenter_a_share_universe(*, get_stock_list=None, initialize_path=None):
+    """Fetch the TQCenter all-A-share universe (market='5') with names.
+
+    TQCenter documents market='5' as all A-shares and list_type=1 as
+    code/name records. This endpoint is used for stock discovery only; other
+    market categories (funds, bonds, indices, etc.) are deliberately excluded.
+    """
+    if get_stock_list is None:
+        from .tqcenter_client import get_tqcenter_client
+        tq = get_tqcenter_client(initialize_path or __file__)
+        get_stock_list = tq.get_stock_list
+    if not callable(get_stock_list):
+        raise TypeError("get_stock_list must be callable")
+
+    payload = get_stock_list(market="5", list_type=1)
+    if not isinstance(payload, (list, tuple)):
+        raise TypeError("TQCenter get_stock_list must return a list of code/name mappings")
+    if not payload:
+        raise ValueError("TQCenter returned an empty all-A-share universe")
+
+    rows = []
+    seen = set()
+    for item in payload:
+        if not isinstance(item, Mapping):
+            raise TypeError("TQCenter stock-list entries must be mappings")
+        raw_code = item.get("Code")
+        name = item.get("Name")
+        if not isinstance(raw_code, str) or not isinstance(name, str) or not name.strip():
+            raise ValueError("TQCenter stock-list entry requires string Code and non-empty Name")
+        value = raw_code.strip().upper()
+        if "." not in value:
+            raise ValueError(f"TQCenter stock-list code must include exchange suffix: {raw_code!r}")
+        base, exchange = value.rsplit(".", 1)
+        canonical = security_code(base, exchange)
+        if canonical in seen:
+            raise ValueError(f"TQCenter all-A-share universe contains duplicate code: {canonical}")
+        seen.add(canonical)
+        rows.append({**dict(item), "Code": base, "security_code": canonical,
+                     "universe_market": "5", "security_type": "stock"})
+    return rows
+
+
+class TQCenterAShareUniverseCollector(BaseCollector):
+    """RAW collector for TQCenter's documented all-A-share stock universe."""
+
+    source_id = "tqcenter"
+    dataset_name = "security_universe"
+
+    def __init__(self, get_stock_list=None, *, initialize_path=None):
+        self.get_stock_list = get_stock_list
+        self.initialize_path = initialize_path
+
+    def collect(self, request):
+        if request.source_id != self.source_id or request.dataset_name != self.dataset_name:
+            raise ValueError("request does not match TQCenter A-share universe collector")
+        if request.security_codes:
+            raise ValueError("A-share universe discovery does not accept explicit security_codes")
+        requested_market = str(request.parameters.get("market", "5"))
+        if requested_market != "5":
+            raise ValueError("only TQCenter market='5' (all A-shares) is supported")
+        return fetch_tqcenter_a_share_universe(
+            get_stock_list=self.get_stock_list,
+            initialize_path=self.initialize_path,
+        )
+
+
 class TQCenterBatchSecurityMasterCollector(BaseCollector):
     """Bounded RAW collector for the documented TQCenter batch stock-info API."""
 
