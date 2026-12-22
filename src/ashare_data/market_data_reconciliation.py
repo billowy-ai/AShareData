@@ -182,7 +182,7 @@ def audit_stock_daily_coverage(
             "observed_rows": len(observed),
             "missing_rows": len(missing),
             "coverage_ratio": round(len(observed) / len(expected), 6),
-            "out_of_scope_rows": len(out_of_scope),
+            "out_of_scope_rows": out_of_scope_count,
             "missing_samples": [
                 {"security_code": code, "trade_date": day.isoformat()}
                 for code, day in sorted(missing)[:sample_limit]
