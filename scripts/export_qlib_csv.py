@@ -139,12 +139,9 @@ def main():
     ]
     if not stock_rows:
         raise ValueError("no preferred stock bars in requested export range")
-    if preferred_coverage.get("observed_rows") != len(stock_rows):
+    if (preferred_coverage.get("observed_rows") != len(stock_rows)
+            or preferred_coverage.get("expected_rows") != len(stock_rows)):
         raise ValueError("coverage audit row count does not match the exact preferred-bar export range")
-    if coverage_audit.get("expected_start_date") != min(row["trade_date"] for row in stock_rows).isoformat():
-        raise ValueError("coverage audit start date does not match the preferred-bar export range")
-    if coverage_audit.get("expected_end_date") != max(row["trade_date"] for row in stock_rows).isoformat():
-        raise ValueError("coverage audit end date does not match the preferred-bar export range")
     factors = _factor_map(adjustment_rows, export_start, export_end) if adjustment_rows else {}
 
     grouped = {}
