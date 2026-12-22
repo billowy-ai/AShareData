@@ -159,3 +159,39 @@ def test_risk_warning_state_rejects_conflicting_events_with_same_effective_and_a
     ], source="fixture", collected_at=NOW)
     with pytest.raises(ValueError, match="ambiguous risk-warning events"):
         risk_warning_state_as_of(rows, "600000.SH", date(2026,12,22))
+
+
+
+def test_financial_fact_requires_announcement_date_for_pit_visibility():
+    row = fact("missing-announcement", NOW, "10")
+    row.pop("announcement_date")
+    with pytest.raises(ValueError, match="announcement_date"):
+        normalize_financial_facts(
+            [row], source="fixture", collected_at=NOW,
+            start_period=date(2025, 1, 1), end_period=date(2025, 12, 31),
+        )
+
+
+def test_financial_fact_rejects_available_at_before_china_announcement_date():
+    row = fact(
+        "early-availability",
+        datetime(2026, 3, 1, 15, 0, tzinfo=timezone.utc),
+        "10",
+    )
+    row["announcement_date"] = "2026-03-02"
+    with pytest.raises(ValueError, match="cannot precede announcement_date"):
+        normalize_financial_facts(
+            [row], source="fixture", collected_at=NOW,
+            start_period=date(2025, 1, 1), end_period=date(2025, 12, 31),
+        )
+
+
+def test_financial_as_of_rejects_ambiguous_same_timestamp_revisions():
+    available = datetime(2026, 3, 1, tzinfo=timezone.utc)
+    rows = normalize_financial_facts(
+        [fact("revision-a", available, "10"), fact("revision-b", available, "11")],
+        source="fixture", collected_at=NOW,
+        start_period=date(2025, 1, 1), end_period=date(2025, 12, 31),
+    )
+    with pytest.raises(ValueError, match="ambiguous financial revisions"):
+        financial_facts_as_of(rows, datetime(2026, 3, 2, tzinfo=timezone.utc))

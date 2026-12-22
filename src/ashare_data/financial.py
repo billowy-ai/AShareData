@@ -29,9 +29,16 @@ def normalize_financial_facts(records:Iterable[Mapping[str,Any]],*,source:str,
         if statement not in _STATEMENTS: raise ValueError("invalid statement_type")
         metric=str(raw.get("metric_code","")).strip()
         if not metric: raise ValueError("metric_code is required")
+        announcement=optional_date(raw.get("announcement_date"))
+        if announcement is None:
+            raise ValueError("announcement_date is required for PIT visibility")
         available=raw.get("available_at")
         if not isinstance(available,datetime) or available.tzinfo is None or available.utcoffset() is None:
             raise ValueError("available_at must be a timezone-aware datetime")
+        from zoneinfo import ZoneInfo
+        market_date=available.astimezone(ZoneInfo("Asia/Shanghai")).date()
+        if market_date < announcement:
+            raise ValueError("available_at cannot precede announcement_date in China-local time")
         revision=str(raw.get("revision_id","")).strip()
         if not revision: raise ValueError("revision_id is required")
         key=(code,period,statement,metric,revision)
@@ -40,7 +47,7 @@ def normalize_financial_facts(records:Iterable[Mapping[str,Any]],*,source:str,
         rows.append({"security_code":code,"report_period":period,"statement_type":statement,
             "metric_code":metric,"metric_value":_value(raw.get("metric_value")),
             "unit":str(raw.get("unit") or "CNY"),"currency":str(raw.get("currency") or "CNY"),
-            "announcement_date":optional_date(raw.get("announcement_date")),
+            "announcement_date":announcement,
             "available_at":available.astimezone(timezone.utc),"revision_id":revision,
             "consolidation_scope":raw.get("consolidation_scope"),"source":source,
             "source_record_id":raw.get("source_record_id"),
@@ -56,6 +63,12 @@ def financial_facts_as_of(records:Iterable[Mapping[str,Any]],as_of:datetime)->li
         if row["available_at"]>as_of.astimezone(timezone.utc): continue
         key=(row["security_code"],row["report_period"],row["statement_type"],row["metric_code"],row.get("consolidation_scope"))
         current=latest.get(key)
-        if current is None or (row["available_at"],row["revision_id"])>(current["available_at"],current["revision_id"]):
+        if current is None or row["available_at"]>current["available_at"]:
             latest[key]=row
+        elif row["available_at"] == current["available_at"]:
+            if row.get("revision_id") != current.get("revision_id") or row.get("metric_value") != current.get("metric_value"):
+                raise ValueError(
+                    "ambiguous financial revisions share the same available_at for "
+                    f"{key}; refuse arbitrary revision ordering"
+                )
     return sorted(latest.values(),key=lambda r:(r["security_code"],r["report_period"],r["metric_code"]))
