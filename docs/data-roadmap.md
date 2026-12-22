@@ -1570,3 +1570,11 @@ python scripts/collect_chinaclear_pledge.py \
 - 该 CI 的 BaoStock/AKShare live smoke 步骤为 skipped；没有真实来源调用。
 - 随后增加了 shareholder lifecycle 对未知计划方向的解析容错（commit `056a8a4`），该后续提交尚待下一批 CI。
 - 因此当前状态是“离线代码链路通过、真实数据验收未完成”，不能标记为所有数据域最终完成。
+
+
+### D01 / D07 2026-12-23 补充
+
+- D01 增加 `security_code_as_of`：只沿显式记录的 successor code 链解析，不从证券状态推断换码；历史名称和代码查询拒绝 datetime 冒充 date。
+- D07 增加 `available_at` 与 `pit_usable`：指数成分有效区间有公告日或显式可见时间才可用于知识时点查询；仅有有效区间但缺少可见性证据的记录仍可用于 effective-date 查询，不进入 PIT-known 结果。
+- `members_known_as_of` 对无时区、公告日前可见时间和未来信息进行拒绝/排除。
+- Schema registry 当前版本为 1.16.0。

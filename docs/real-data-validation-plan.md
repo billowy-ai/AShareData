@@ -262,3 +262,6 @@ notes: "<边界、排除项和重试条件>"
 Batch CI [Run #51119677454](https://github.com/billowy-ai/AShareData/actions/runs/51119677454) 对 `ec3d3f8050517ac28c18b3ca7426c74394494e15` 执行 compileall 与完整单元测试并成功。BaoStock/AKShare live smoke 和日线真实样本步骤均 skipped，因此 RT 台账的真实数据状态不因该 CI 自动提升。
 
 本轮离线修复覆盖 PIT 财务可用时间、公司行为修订身份、停复牌冲突、行情覆盖分母、Qlib CSV/BIN 契约、ChinaClear 来源注册和股东事件关联生命周期。Windows TQCenter 客户端、BaoStock/AKShare 真实接口、全市场历史覆盖及字段语义核验仍按 RT 编号有界执行。
+
+
+D01/D07 新增历史证券代码 successor 链查询和指数成分知识时点查询。成分记录没有公告日或显式 `available_at` 时，`pit_usable=false`，不会被当作已知信息纳入 PIT 查询。该规则的离线边界测试不替代交易所/指数公司真实公告时间验证。
