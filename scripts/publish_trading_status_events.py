@@ -38,7 +38,7 @@ def _load_approved(path: Path):
     raise ValueError("approved event input must be JSONL, a JSON array, or a review package")
 
 
-def _load_parent_rows(catalog, data_root: Path, dataset: str, manifest_ids):
+def _load_parent_rows(catalog, data_root: Path, raw_root: Path, dataset: str, manifest_ids):
     registered = {
         item["manifest_id"]: item for item in catalog.list_manifests(dataset)
     }
@@ -51,8 +51,9 @@ def _load_parent_rows(catalog, data_root: Path, dataset: str, manifest_ids):
         if not isinstance(source, str) or not source:
             raise ValueError(f"parent manifest has no source_id: {manifest_id}")
         rows = evidence.setdefault(source, [])
+        manifest_root = raw_root if manifest.get("layer") == "RAW" else data_root
         for item in catalog.list_files(manifest_id):
-            path = data_root / item["file_path"]
+            path = manifest_root / item["file_path"]
             if not path.is_file():
                 raise FileNotFoundError(path)
             suffix = path.suffix.lower()
@@ -82,6 +83,7 @@ def main():
     parser.add_argument("--parent-manifest", action="append", required=True)
     parser.add_argument("--run-id", required=True)
     parser.add_argument("--data-root", type=Path, default=ROOT / "data")
+    parser.add_argument("--raw-root", type=Path, default=ROOT / "data" / "raw")
     parser.add_argument("--manifest-root", type=Path, default=ROOT / "metadata" / "manifests")
     parser.add_argument("--catalog-path", type=Path, default=ROOT / "metadata" / "catalog.duckdb")
     parser.add_argument("--max-rows", type=int, default=1000000)
@@ -96,7 +98,7 @@ def main():
     with MetadataCatalog(args.catalog_path) as catalog:
         catalog.register_source_registry(load_source_registry(ROOT / "configs" / "sources" / "registry.yaml"))
         evidence = _load_parent_rows(
-            catalog, args.data_root, args.parent_dataset, args.parent_manifest,
+            catalog, args.data_root, args.raw_root, args.parent_dataset, args.parent_manifest,
         )
         bound = bind_trading_status_events_to_evidence(approved, evidence)
         registry_path = ROOT / "configs" / "schemas" / "registry.yaml"

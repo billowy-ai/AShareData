@@ -1452,7 +1452,7 @@ D02 停复牌事件发布：
 ```bash
 python scripts/publish_trading_status_events.py \
   --input approved-trading-status-events.jsonl \
-  --parent-dataset trading_status_evidence_raw \
+  --parent-dataset raw_trading_status_evidence_raw \
   --parent-manifest <raw-evidence-manifest-id> \
   --run-id reviewed-trading-status-2026
 ```
