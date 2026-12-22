@@ -40,9 +40,9 @@ def publish_financial_facts_dataset(
     dates = table["report_period"].to_pylist()
     return publish_dataset(
         table, dataset_name="financial_facts",
-        path=Path(data_root) / "normalized" / "financial_facts" / "tqcenter" / f"{run_id}.parquet",
+        path=Path(data_root) / "normalized" / "financial_facts" / source_id / f"{run_id}.parquet",
         data_root=data_root, manifest_root=manifest_root, catalog=catalog,
-        source_id="tqcenter", run_id=run_id, dataset_version="1.0.0",
+        source_id=source_id, run_id=run_id, dataset_version="1.0.0",
         schema_registry_path=schema_registry_path, code_version=code_version,
         quality_report=quality_report,
         parent_manifest_ids=(raw_manifest_id,),
