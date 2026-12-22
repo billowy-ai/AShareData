@@ -102,7 +102,7 @@ def main():
     output.write_text(json.dumps({
         "counts":counts,"row_count":len(report),"rows":report,
         "coverage_audit":coverage_audit,
-    },ensure_ascii=False,indent=2,default=str)+"\\n",encoding="utf-8")
+    },ensure_ascii=False,indent=2,default=str),encoding="utf-8")
 
     manifest_id=None
     publication=(args.data_root,args.manifest_root,args.catalog_path)
