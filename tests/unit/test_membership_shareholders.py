@@ -251,3 +251,26 @@ def test_shareholder_event_publication_rejects_unmatched_source_record():
   bind_shareholder_events_to_evidence([{
    "source":"cninfo","security_code":"600000.SH","source_record_id":"missing",
   }],{"cninfo":[{"security_code":"600000.SH","source_record_id":"other"}]})
+
+
+
+def test_akshare_shareholder_activity_raw_collector_preserves_event_provenance():
+    from types import SimpleNamespace
+    from ashare_data.collection.akshare_shareholder_activity import fetch_akshare_shareholder_activity
+
+    api=SimpleNamespace(
+        stock_gdfx_free_holding_detail_em=lambda **kw:[{
+            "股票代码":"600000","股票简称":"浦发银行","报告期":"2026-09-30",
+            "公告日":"2026-10-25","股东名称":"示例股东","期末持股-数量":1000,
+        }],
+        stock_gdfx_holding_detail_em=lambda **kw:[],
+        stock_restricted_release_detail_em=lambda **kw:[],
+        stock_dzjy_mrmx=lambda **kw:[],
+    )
+    rows=fetch_akshare_shareholder_activity(
+        api,event_types=["free_top10_holders"],report_dates=["20260930"],
+    )
+    assert rows[0]["security_code"]=="600000.SH"
+    assert rows[0]["announcement_date"]=="2026-10-25"
+    assert rows[0]["upstream_provider"]=="eastmoney"
+    assert rows[0]["source_record_id"].startswith("akshare-activity:")

@@ -1504,3 +1504,11 @@ python scripts/publish_shareholder_events.py \
 - [x] 增加指数日线基于交易日历与 index 有效区间的 coverage audit。
 - [ ] TQCenter 行业历史接口字段和单位仍需 Windows 本地验证；BaoStock 没有被虚构为行业指数日线源。
 - [ ] 行业历史范围必须由真实分类版本/有效期证据提供，不能把当前行业分类回填历史。
+
+
+### D08 Loop 批次 3：AKShare 股东/解禁/大宗 RAW 采集
+
+- 增加 AKShare/Eastmoney 原始采集：十大股东、十大流通股东、限售股解禁明细、大宗交易每日明细。
+- 保留上游接口、原始字段、报告期、公告日/事件日、证券代码和确定性 source_record_id。
+- 这些数据目前进入 RAW，不在未核验单位/公告时点前直接生成 PIT 事件或因子。
+- 当前未发现可确认的 AKShare 股权质押明细接口，因此不伪造质押采集适配器；质押继续列为待确认来源。
