@@ -1,10 +1,8 @@
-batch_id: 2026-12-23-regression-root-cause-fix1
+batch_id: 2026-12-23-catalog-fixtures-lineage-regression-fix1
 branch: future
 scope:
-  - repair ChinaClear source registry type/status metadata
-  - make suspension-state reconstruction deterministic and reject same-day ambiguity
-  - align outdated tests with current schema, quality and date-type contracts
-  - repair factor validation error consistency
-  - fix GPJY component-order assertions
-  - retain Qlib input/output validation and PIT evidence fixes
-summary: "Consolidated regression-fix batch; offline suite only, no live provider calls."
+  - register corporate-action adjustment-factor test closes through quality-passed stock_daily manifests
+  - align factor lineage assertions with preferred-bar provenance ancestry
+  - correct remaining canonical date, Decimal and provider-status assertions
+  - preserve source registry and suspension baseline fixes
+summary: "Catalog-backed regression test batch; offline unit suite, no live provider calls."
