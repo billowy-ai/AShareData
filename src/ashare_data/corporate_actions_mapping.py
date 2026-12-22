@@ -1084,7 +1084,9 @@ def publish_corporate_action_adjustment_factors(
         for row in table.to_pylist()
     )
     for existing in catalog.list_manifests("adjustment_factors"):
-        if parent_manifest_id not in catalog.lineage(existing["manifest_id"]):
+        existing_lineage = set(catalog.lineage(existing["manifest_id"]))
+        if (parent_manifest_id not in existing_lineage
+                or not set(previous_close_manifest_ids).issubset(existing_lineage)):
             continue
         parquet_files = [
             item for item in catalog.list_files(existing["manifest_id"])
