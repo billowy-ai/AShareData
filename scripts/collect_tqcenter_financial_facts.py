@@ -14,11 +14,10 @@ import yaml
 from ashare_data.collection.engine import CollectionEngine
 from ashare_data.collection.financial_data import TQCenterFinancialDataCollector
 from ashare_data.collection.protocol import CollectionRequest, CollectorRegistry
-from ashare_data.dataset_pipeline import build_dataset_table
 from ashare_data.metadata import MetadataCatalog
 from ashare_data.metadata.source_registry import load_source_registry
 from ashare_data.quality.validator import QualityValidator
-from ashare_data.financial_pipeline import publish_financial_facts_dataset
+from ashare_data.financial_pipeline import build_financial_facts_table, publish_financial_facts_dataset
 from ashare_data.financial_mapping import validate_financial_field_map
 
 ROOT = Path(__file__).resolve().parents[1]
