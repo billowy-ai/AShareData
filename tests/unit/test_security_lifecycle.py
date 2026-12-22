@@ -79,3 +79,52 @@ def test_schema_registry_contains_pit_security_history_datasets():
     datasets = load_registry(root / "configs/schemas/registry.yaml")["datasets"]
     assert {"security_lifecycle_events", "security_name_history",
             "security_code_history"} <= set(datasets)
+
+
+
+def test_baostock_basic_dates_become_listing_and_delisting_events():
+    from ashare_data.security_lifecycle import build_baostock_lifecycle_events
+
+    rows = build_baostock_lifecycle_events({
+        "code": "sh.600001", "code_name": "邯郸钢铁", "type": "1",
+        "status": "0", "ipoDate": "1998-01-22", "outDate": "2009-12-29",
+    })
+    assert [row["security_code"] for row in rows] == ["600001.SH", "600001.SH"]
+    assert [row["event_type"] for row in rows] == ["listing", "delisting"]
+    assert [row["event_date"] for row in rows] == [
+        date(1998, 1, 22), date(2009, 12, 29),
+    ]
+    assert all(row["source"] == "baostock.query_stock_basic" for row in rows)
+
+
+def test_baostock_status_never_infers_missing_delisting_date():
+    from ashare_data.security_lifecycle import build_baostock_lifecycle_events
+
+    rows = build_baostock_lifecycle_events({
+        "code": "sz.000001", "type": "1", "status": "0",
+        "ipoDate": "1991-04-03", "outDate": "",
+    })
+    assert [row["event_type"] for row in rows] == ["listing"]
+
+
+def test_baostock_lifecycle_rejects_non_stock_and_unknown_exchange():
+    from ashare_data.security_lifecycle import build_baostock_lifecycle_events
+
+    with pytest.raises(ValueError, match="stock"):
+        build_baostock_lifecycle_events({"code": "sh.000001", "type": "2"})
+    with pytest.raises(ValueError, match="exchange"):
+        build_baostock_lifecycle_events({
+            "code": "bj.430047", "type": "1", "ipoDate": "2014-01-01",
+        })
+
+
+def test_tqcenter_lifecycle_uses_j_start_but_never_infers_delisting_from_flag():
+    from ashare_data.security_lifecycle import build_tqcenter_lifecycle_events
+
+    rows = build_tqcenter_lifecycle_events({
+        "security_code": "600000.SH", "J_start": "19991110",
+        "IsQuitGP": "1",
+    })
+    assert len(rows) == 1
+    assert rows[0]["event_type"] == "listing"
+    assert rows[0]["event_date"] == date(1999, 11, 10)

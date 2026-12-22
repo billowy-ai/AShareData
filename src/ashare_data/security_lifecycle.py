@@ -67,6 +67,60 @@ def build_lifecycle_events(
     return rows
 
 
+
+def build_baostock_lifecycle_events(
+    record: Mapping[str, Any], *, source_record_id: str | None = None,
+) -> list[dict[str, Any]]:
+    """Normalize BaoStock query_stock_basic IPO/out dates as explicit events.
+
+    Only type=1 rows are accepted. The provider status is deliberately not used
+    to invent an outDate: a delisted status without an explicit date stays
+    date-unknown. BaoStock's sh./sz. code is converted to CODE.EXCHANGE.
+    """
+    provider_code = record.get("code")
+    if not isinstance(provider_code, str) or "." not in provider_code:
+        raise ValueError("BaoStock code must use sh.XXXXXX or sz.XXXXXX")
+    exchange_prefix, base = provider_code.strip().lower().split(".", 1)
+    exchanges = {"sh": "SH", "sz": "SZ"}
+    if exchange_prefix not in exchanges:
+        raise ValueError(f"unsupported BaoStock exchange prefix: {exchange_prefix}")
+    canonical = security_code(base, exchanges[exchange_prefix])
+    if str(record.get("type", "")).strip() != "1":
+        raise ValueError("BaoStock lifecycle input must be a stock (type=1)")
+    record_id = source_record_id or provider_code.strip().lower()
+    return build_lifecycle_events(
+        {
+            "security_code": canonical,
+            "ipoDate": record.get("ipoDate"),
+            "outDate": record.get("outDate"),
+            "announcement_date": record.get("announcement_date"),
+            "delist_reason": record.get("delist_reason"),
+            "source_url": record.get("source_url"),
+        },
+        source="baostock.query_stock_basic",
+        source_record_id=record_id,
+        date_columns={"list_date": "ipoDate", "delisting_date": "outDate"},
+    )
+
+
+def build_tqcenter_lifecycle_events(
+    record: Mapping[str, Any], *, source_record_id: str | None = None,
+) -> list[dict[str, Any]]:
+    """Normalize TQCenter J_start as a listing fact only.
+
+    IsQuitGP is a current delisting-period flag, not a delisting date or
+    termination event, so it is intentionally ignored here.
+    """
+    code = record.get("security_code")
+    if not isinstance(code, str):
+        raise ValueError("TQCenter security_code is required")
+    return build_lifecycle_events(
+        {"security_code": code, "J_start": record.get("J_start")},
+        source="tqcenter.get_stock_info_batch",
+        source_record_id=source_record_id or code,
+        date_columns={"list_date": "J_start"},
+    )
+
 def normalize_name_history(
     records: Iterable[Mapping[str, Any]], *, source: str,
     security: str | None = None,

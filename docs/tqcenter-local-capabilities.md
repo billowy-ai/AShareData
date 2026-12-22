@@ -41,28 +41,9 @@ installed Windows client before live acceptance.
 
 ## A-share stock universe discovery
 
-The stock-master collection path uses `get_stock_list(market="5", list_type=1)`
-for discovery. The TQCenter API reference identifies market `5` as all A-shares
-and `list_type=1` as code/name records. It deliberately does not query the
-separate ETF, fund, convertible-bond, REITs, index, futures, HK or US categories.
-
-Run the complete stock-universe path on the Windows TQCenter host with:
-
-```powershell
-python scripts/collect_security_master.py --all-a-shares --run-id tq-all-a-shares-YYYYMMDD
-```
-
-The discovered universe is first stored as its own immutable RAW manifest. The
-codes are then sent to `get_stock_info_batch` in bounded groups of ten, and each
-detail batch is normalized and linked to its RAW manifest. Ten is the current
-project batch size, not a claim about the vendor's maximum supported batch size.
-
-The market-5 list is a current discovery snapshot, not a complete historical
-security lifecycle. A stock missing from a later snapshot is not automatically
-marked delisted, and the current list must not be used to reconstruct past
-listing/unlisting dates. Historical delisted-stock coverage remains a separate
-lifecycle reconciliation task. The actual Windows API response shape, full
-market coverage and client-local data availability still require live evidence.
+The former single-category `market="5"` discovery note is obsolete.
+The current stock-universe path uses the explicit SH/SZ and BSE categories
+documented below: `market="50"` plus `market="53"`.
 
 
 ## A-share stock universe discovery
@@ -92,3 +73,21 @@ marked delisted, and current lists must not reconstruct past listing/unlisting
 dates. Historical delisted-stock coverage remains a separate lifecycle
 reconciliation task. Actual Windows response shape and local data coverage still
 require live evidence.
+
+
+## Listing and delisting lifecycle field mapping
+
+- TQCenter `get_stock_info_batch`: `J_start` is mapped to an explicit
+  `listing` lifecycle event. `IsQuitGP` is a current delisting-period flag;
+  it is not a delisting date and must not create a `delisting` event.
+- BaoStock `query_stock_basic`: only `type=1` stock rows are eligible.
+  `ipoDate` maps to `listing`; `outDate` maps to `delisting`.
+  `status=0` without `outDate` remains date-unknown and must not generate a
+  fabricated event.
+- These adapters create source-specific event facts using the shared
+  `security_lifecycle_events` contract. They do not create daily security-master
+  snapshots, and they do not infer last-trade dates, termination dates or reasons.
+- BaoStock's published API contract documents `ipoDate`, `outDate`, `type`
+  and `status`; historical coverage and the completeness of the current dataset
+  still require local reconciliation. Windows TQCenter live responses remain
+  unverified until captured by the local evidence collector.
