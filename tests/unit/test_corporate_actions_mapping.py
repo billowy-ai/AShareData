@@ -51,7 +51,7 @@ def _publish_stock_daily_fixture(catalog, tmp_path, rows, run_id):
     table, report = build_dataset_table(
         normalized, dataset_name="stock_daily",
         registry_path=root / "configs/schemas/registry.yaml",
-        validator=validator, run_id=f"{run_id}-quality",
+        validator=validator, run_id=run_id,
     )
     return publish_dataset(
         table, dataset_name="stock_daily",
