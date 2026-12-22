@@ -1309,7 +1309,7 @@ python scripts/collect_akshare_shareholder_counts.py \
 
 - 新增 Qlib 兼容 CSV 导出器，输入必须是 quality-passed 的 stock_daily_preferred Manifest。
 - 导出按证券分文件，字段包含 date/open/high/low/close/volume/amount/factor，生成哈希和来源 Manifest 记录。
-- raw 模式 factor=1；qfq 模式从 adjustment_factors 计算每个交易日的未来除权因子乘积，并要求显式确认复权因子历史已完成覆盖验收。
+- raw 模式 factor=1；qfq 模式从 adjustment_factors 计算每个交易日未来事件的 `1 / adjustment_factor` 连乘（与 `adjustment_multiplier(mode="qfq")` 一致），并要求显式确认复权因子历史已完成覆盖验收。
 - 默认拒绝存在跨源冲突的行情行；只有明确传入 allow-conflicts 才允许导出。
 - 本批只负责 Qlib CSV 输入格式，不调用 Qlib dump_bin，也不生成 .bin；本地 Qlib 转换步骤按官方 dump_bin 文档执行。
 - 本批尚未执行测试或导出；qfq 因子完整性未验证。
@@ -1356,7 +1356,7 @@ python scripts/export_qlib_csv.py \
   --output-dir exports/qlib-csv-2026
 ```
 
-4. 调用本机 Qlib 的 dump_bin.py 转换 CSV 为 .bin。Qlib 的价格/成交量复权由 factor 字段驱动；raw 模式 factor=1，qfq 模式必须额外指定完整且验收过的 adjustment_factors Manifest。
+4. 调用本机 Qlib 的 dump_bin.py 转换 CSV 为 .bin。Qlib 的价格/成交量复权由 factor 字段驱动；raw 模式 factor=1，qfq 模式必须额外指定完整且验收过的 adjustment_factors Manifest；因子方向按 `previous_close / theoretical_ex_price` 存储，导出时取倒数以得到 Qlib 的前复权价格/原始价格比率。
 
 
 ## 2026-12-22 Loop 顺序开发新增进度
