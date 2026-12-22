@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Publish A-share listing/delisting event facts from existing TQCenter RAW and BaoStock."""
+"""Publish A-share lifecycle events from existing TQCenter RAW, BaoStock and AKShare."""
 from __future__ import annotations
 
 import argparse
 import json
 import os
+import re
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -71,7 +72,7 @@ def parse_args():
         parser.error(f"unsupported providers: {sorted(unknown)}")
     if "tqcenter" in providers and not args.tqcenter_snapshot_id:
         parser.error("--tqcenter-snapshot-id is required when tqcenter is selected")
-    if not args.run_id or len(args.run_id) > 80 or any(ch in args.run_id for ch in ("/", "\\", "..")):
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,79}", args.run_id):
         parser.error("--run-id must be 1..80 safe characters")
     args.providers = providers
     return args
