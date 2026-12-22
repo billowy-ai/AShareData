@@ -5,6 +5,7 @@ from zoneinfo import ZoneInfo
 import hashlib,json
 from decimal import Decimal,InvalidOperation
 from typing import Any,Iterable,Mapping
+from collections import defaultdict
 from .security_master import optional_date,security_code
 
 _STAGES={"plan","progress","completed","cancelled"}
@@ -65,6 +66,11 @@ def normalize_shareholder_events(records:Iterable[Mapping[str,Any]],*,source:str
             "effective_date":optional_date(raw.get("effective_date")),"shares_qty":qty,
             "price_amount":price,"amount":amount,"holding_ratio_before":before,"holding_ratio_after":after,
             "source":source,"source_record_id":raw.get("source_record_id"),
+            "parent_event_id": (
+                str(raw.get("parent_event_id")).strip()
+                if raw.get("parent_event_id") is not None and str(raw.get("parent_event_id")).strip()
+                else None
+            ),
             "available_at":available_at.astimezone(timezone.utc),"revision_id":revision,
             "collected_at":collected_at.astimezone(timezone.utc)})
         if len(rows)>max_rows: raise ValueError(f"shareholder sample exceeds max_rows={max_rows}")
@@ -80,3 +86,61 @@ def shareholder_events_as_of(records:Iterable[Mapping[str,Any]],as_of:date|datet
         raise TypeError("as_of must be date or timezone-aware datetime")
     market_tz=ZoneInfo("Asia/Shanghai")
     return [row for row in records if row["available_at"].astimezone(market_tz).date()<=as_of]
+
+
+
+def shareholder_event_lifecycle_as_of(
+    records: Iterable[Mapping[str, Any]], as_of: date | datetime,
+) -> list[dict[str, Any]]:
+    """Reconstruct explicitly linked shareholder plan/progress/execution state as of a PIT cutoff.
+
+    Records without parent_event_id remain independent events. The function
+    never guesses that two announcements concern the same underlying plan.
+    """
+    visible = list(shareholder_events_as_of(records, as_of))
+    grouped: dict[str, list[Mapping[str, Any]]] = defaultdict(list)
+    for row in visible:
+        lifecycle_id = str(row.get("parent_event_id") or row["event_id"]).strip()
+        if not lifecycle_id:
+            raise ValueError("shareholder lifecycle identity cannot be empty")
+        grouped[lifecycle_id].append(row)
+
+    output = []
+    for lifecycle_id, events in sorted(grouped.items()):
+        identities = {
+            (row["security_code"], row["shareholder_name"], row["direction"])
+            for row in events
+        }
+        if len(identities) != 1:
+            raise ValueError(
+                f"shareholder lifecycle {lifecycle_id} mixes security/shareholder/direction identities"
+            )
+        events.sort(key=lambda row: (
+            row["available_at"], row["announcement_date"], row["event_id"],
+        ))
+        latest_at = max(row["available_at"] for row in events)
+        latest_rows = [row for row in events if row["available_at"] == latest_at]
+        latest_states = {
+            (row["event_stage"], row.get("shares_qty"), row.get("amount"),
+             row.get("effective_date"))
+            for row in latest_rows
+        }
+        if len(latest_states) != 1:
+            raise ValueError(
+                f"ambiguous shareholder lifecycle state at {latest_at}: {lifecycle_id}"
+            )
+        latest = min(latest_rows, key=lambda row: (
+            str(row.get("revision_id") or ""), str(row["event_id"]),
+        ))
+        output.append({
+            "lifecycle_id": lifecycle_id,
+            "security_code": latest["security_code"],
+            "shareholder_name": latest["shareholder_name"],
+            "direction": latest["direction"],
+            "current_stage": latest["event_stage"],
+            "latest_event_id": latest["event_id"],
+            "available_at": latest["available_at"],
+            "event_ids": [row["event_id"] for row in events],
+            "events": events,
+        })
+    return output

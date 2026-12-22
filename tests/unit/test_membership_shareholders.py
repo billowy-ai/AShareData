@@ -385,3 +385,55 @@ def test_shareholder_event_binding_rejects_conflicting_parent_document_evidence(
             "shareholder_name": "Example Holder",
             "announcement_date": date(2026, 12, 18),
         }], evidence)
+
+
+
+def test_shareholder_event_lifecycle_reconstructs_only_explicitly_linked_stages():
+ from ashare_data.shareholders import shareholder_event_lifecycle_as_of
+
+ records=normalize_shareholder_events([
+  {
+   "event_id":"plan-1","parent_event_id":"plan-group-1",
+   "security_code":"600000.SH","shareholder_name":"A",
+   "event_stage":"plan","direction":"decrease",
+   "announcement_date":"2026-12-18","plan_start_date":"2026-12-20",
+  },
+  {
+   "event_id":"done-1","parent_event_id":"plan-group-1",
+   "security_code":"600000.SH","shareholder_name":"A",
+   "event_stage":"completed","direction":"decrease",
+   "announcement_date":"2026-12-20","effective_date":"2026-12-20",
+   "shares_qty":"1000",
+  },
+  {
+   "event_id":"unlinked-plan","security_code":"600000.SH","shareholder_name":"A",
+   "event_stage":"plan","direction":"increase","announcement_date":"2026-12-19",
+  },
+ ],source="fixture",collected_at=datetime(2026,12,21,tzinfo=timezone.utc))
+ early=shareholder_event_lifecycle_as_of(records,date(2026,12,19))
+ assert {row["lifecycle_id"]:row["current_stage"] for row in early}=={
+  "plan-group-1":"plan","unlinked-plan":"plan",
+ }
+ later=shareholder_event_lifecycle_as_of(records,date(2026,12,21))
+ states={row["lifecycle_id"]:row["current_stage"] for row in later}
+ assert states=={"plan-group-1":"completed","unlinked-plan":"plan"}
+ assert next(row for row in later if row["lifecycle_id"]=="plan-group-1")["event_ids"]==["plan-1","done-1"]
+
+
+def test_shareholder_event_lifecycle_rejects_same_time_conflicting_stage():
+ from ashare_data.shareholders import shareholder_event_lifecycle_as_of
+
+ rows=normalize_shareholder_events([
+  {
+   "event_id":"plan-a","parent_event_id":"same-plan",
+   "security_code":"600000.SH","shareholder_name":"A",
+   "event_stage":"plan","direction":"decrease","announcement_date":"2026-12-18",
+  },
+  {
+   "event_id":"cancel-b","parent_event_id":"same-plan",
+   "security_code":"600000.SH","shareholder_name":"A",
+   "event_stage":"cancelled","direction":"decrease","announcement_date":"2026-12-18",
+  },
+ ],source="fixture",collected_at=datetime(2026,12,19,tzinfo=timezone.utc))
+ with pytest.raises(ValueError,match="ambiguous shareholder lifecycle state"):
+  shareholder_event_lifecycle_as_of(rows,date(2026,12,19))
