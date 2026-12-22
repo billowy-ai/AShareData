@@ -163,7 +163,7 @@ def audit_stock_daily_coverage(
     suspension_rows = list(suspension_events)
     suspended = {
         (code, day) for code, day in expected
-        if is_security_suspended(code, day, suspension_rows)
+        if is_security_suspended(suspension_rows, code, day)
     }
     expected.difference_update(suspended)
     if not expected:
