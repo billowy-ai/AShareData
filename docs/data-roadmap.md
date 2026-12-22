@@ -1357,3 +1357,33 @@ python scripts/export_qlib_csv.py \
 ```
 
 4. 调用本机 Qlib 的 dump_bin.py 转换 CSV 为 .bin。Qlib 的价格/成交量复权由 factor 字段驱动；raw 模式 factor=1，qfq 模式必须额外指定完整且验收过的 adjustment_factors Manifest。
+
+
+## 2026-12-22 Loop 顺序开发新增进度
+
+### D04 公司行为与复权
+- [x] 复权因子优先读取质量通过的 stock_daily_preferred。
+- [x] 因子 Manifest 同时记录公司行为父节点和前收盘价行情父节点；preferred close 冲突时拒绝计算。
+- [ ] 公司行为历史完整性、送转/现金分红/配股/拆并股等边界样本的本地验收。
+
+### D05 风险事件
+- [x] 人工审核事件绑定 CNINFO 公告 source_record_id，公告日期/时间/URL 从父 Manifest 读取。
+- [ ] 增加更完整的交易所公告来源、ST/*ST 事件类型字典审计、历史状态重建和真实样本验收。
+
+### D06 财务 PIT
+- [x] TQCenter 专业财务 RAW → FN 显式映射 → financial_facts NORMALIZED 发布 CLI。
+- [x] available_at 按公告日上海时区日终保守设置，避免公告日期内未知时刻造成前视。
+- [ ] 增加 AKShare/BaoStock 的财务适配与 metric_code 统一映射；TQCenter 字段字典需要用户提供并本地验证。
+
+### D08 股东与股本行为
+- [x] TQCenter GPJY RAW 适配器，原样保存 GP 字段值数组。
+- [x] GPJY 到 shareholder_activity_facts 的显式 field-map 规范化与 Manifest 发布。
+- [x] AKShare 股东户数历史详情 RAW 采集和 PIT 事实发布；统计截止日与公告日期分开保存。
+- [x] shareholder_events 补齐 available_at、revision_id，支持日期和时间粒度 as-of 查询。
+- [ ] TQCenter GP 字段真实语义/单位核验；股东增减持计划/实施/完成、质押、解禁、大宗交易的结构化事件和多源覆盖继续开发。
+
+### D09 Qlib 数据出口
+- [x] stock_daily_preferred 导出 Qlib CSV，factor 字段 raw=1、qfq=未来除权因子乘积。
+- [x] 增加官方 Qlib dump_bin.py 包装器，不复制 Qlib 二进制格式实现。
+- [x] 导出强制依赖完整日历、停复牌和证券生命周期覆盖审计；默认拒绝有跨源冲突的行情行。
+- [ ] Windows 本地跑通 CSV → .bin，检查日历、instruments、features 和抽样数据；QFQ 仅在公司行为全历史验收后启用。
