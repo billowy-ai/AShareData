@@ -1391,7 +1391,7 @@ python scripts/export_qlib_csv.py \
 
 字段映射模板位于：
 
-- `configs/tqcenter/financial-field-map.example.yaml`\n- `configs/baostock/financial-field-map.example.yaml`
+- `configs/tqcenter/financial-field-map.example.yaml`\n- `configs/baostock/financial-field-map.example.yaml`\n- `configs/akshare/financial-field-map.example.yaml`
 - `configs/shareholders/gpjy-field-map.example.yaml`
 
 两个文件都只是结构模板，不能未经核实直接作为生产字段字典。金融 FN 编号和 GPJY 多值数组的每个 component、单位、币种/倍率，都需要对照本地通达信专业数据说明确认。
@@ -1413,3 +1413,18 @@ BaoStock 的 pubDate 作为公告可用日期，statDate 作为报告期；无 p
 
 
 D06 BaoStock 采集器目前覆盖 query_profit_data、query_balance_data、query_cash_flow_data、query_operation_data、query_growth_data、query_dupont_data 六类季度接口。每次按证券/年份/季度查询；statDate 是报告期，pubDate 是公告日期。没有 pubDate 的行不写入 PIT facts。不同接口字段语义和单位差异较大，必须按接口单独维护 field map，不能将 BaoStock 字段名与 TQCenter FN 编号混用。
+
+
+AKShare/Sina 财务补充采集命令示例：
+
+```bash
+python scripts/collect_akshare_financial_facts.py \
+  --security-codes 600000.SH \
+  --statement income \
+  --fields 归母净利润 \
+  --field-map configs/akshare/financial-field-map.example.yaml \
+  --start-date 2010-01-01 --end-date 2026-12-31 \
+  --run-id akshare-income-600000
+```
+
+AKShare 的三大报表接口每只证券/报表一次获取历史报表；报表日期作为 report_period，公告日期作为 PIT 可用日期。来源为新浪财经接口，经 AKShare 封装；不能将其与 AKShare 自身东方财富财务指标接口视为同一口径，也不能与 BaoStock/TQCenter 的字段直接拼接。

@@ -340,3 +340,36 @@ def test_baostock_financial_collector_rejects_unsupported_bse():
             lambda **kwargs: None, ["430047.BJ"], ["netProfit"],
             date(2024,1,1), date(2024,12,31), query_method="query_profit_data",
         )
+
+
+
+def test_akshare_financial_collector_and_mapper_keep_report_and_pub_dates():
+    from datetime import datetime, timezone
+    from decimal import Decimal
+    from ashare_data.collection.akshare_financial import fetch_akshare_financial_data
+    from ashare_data.financial_mapping import map_akshare_financial_rows
+
+    raw = fetch_akshare_financial_data(
+        lambda **kwargs: [{
+            "报告日":"20241231","公告日期":"2025-03-31",
+            "归母净利润":"123456","币种":"人民币","单位":"元",
+        }],
+        ["600000.SH"],["归母净利润"],
+        date(2024,1,1),date(2024,12,31),statement="income",
+    )
+    mapped = map_akshare_financial_rows(
+        raw,field_map={
+            "field_map_version":"akshare-fixture-v1",
+            "fields":{
+                "归母净利润":{
+                    "metric_code":"net_profit","statement_type":"income",
+                    "unit":"CNY","currency":"CNY",
+                },
+            },
+        },collected_at=datetime(2025,4,1,tzinfo=timezone.utc),
+    )
+    assert len(mapped)==1
+    assert mapped[0]["source"]=="akshare"
+    assert mapped[0]["report_period"]==date(2024,12,31)
+    assert mapped[0]["available_at"]==datetime(2025,3,31,15,59,59,tzinfo=timezone.utc)
+    assert mapped[0]["metric_value"]==Decimal("123456")
