@@ -28,3 +28,18 @@ def test_qlib_export_factor_ignores_actions_on_or_before_bar_date():
     ]
     factors = _factor_map(rows,date(2026,1,1),date(2026,3,1))
     assert _qfq_factor("600000.SH",date(2026,2,1),factors)==Decimal("1")
+
+
+
+def test_qlib_qfq_prices_and_volume_are_adjusted_consistently():
+    from scripts.export_qlib_csv import _qlib_factor, _adjusted_value
+
+    events = _factor_map([
+        {"security_code":"600000.SH","ex_date":date(2026,2,1),"adjustment_factor":Decimal("1.1111111111111111")},
+    ],date(2026,1,1),date(2026,3,1))
+    factor = _qlib_factor("600000.SH",date(2026,1,1),date(2026,1,1),events)
+    assert factor == Decimal("1")
+    later = _qlib_factor("600000.SH",date(2026,2,2),date(2026,1,1),events)
+    assert later > Decimal("1")
+    assert _adjusted_value(10,later) == Decimal("10") * later
+    assert _adjusted_value(1000,later,divide=True) == Decimal("1000") / later

@@ -14,7 +14,7 @@ import pyarrow.parquet as pq
 
 from ashare_data.metadata import MetadataCatalog
 
-FIELDS = ("open", "high", "low", "close", "volume", "amount", "factor")
+FIELDS = ("open", "high", "low", "close", "volume", "money", "factor")
 
 
 def _read_manifest_rows(catalog, data_root: Path, dataset: str, manifest_id: str):
@@ -69,6 +69,21 @@ def _qfq_factor(code: str, trade_date: date, events) -> Decimal:
         if ex_date > trade_date:
             result *= Decimal("1") / value
     return result
+
+
+def _adjusted_value(value, factor: Decimal, *, divide: bool = False):
+    if value is None:
+        return None
+    number = Decimal(str(value))
+    return number / factor if divide else number * factor
+
+
+def _qlib_factor(code: str, trade_date: date, first_date: date, events) -> Decimal:
+    """Qlib factor = adjusted/original, normalized to 1 on first exported bar."""
+    first_factor = _qfq_factor(code, first_date, events)
+    if first_factor <= 0:
+        raise ValueError(f"invalid first-date QFQ factor for {code}")
+    return _qfq_factor(code, trade_date, events) / first_factor
 
 
 def main():
@@ -160,13 +175,26 @@ def main():
             "date": day.isoformat(),
             "open": row.get("open"), "high": row.get("high"),
             "low": row.get("low"), "close": row.get("close"),
-            "volume": row.get("volume"), "amount": row.get("turnover"),
+            "volume": row.get("volume"), "money": row.get("turnover"),
             "factor": factor,
         })
 
     files = []
     for symbol, rows in sorted(grouped.items()):
         rows.sort(key=lambda row: row["date"])
+        first_date = date.fromisoformat(rows[0]["date"])
+        code = rows[0]["security_code"]
+        for row in rows:
+            day = date.fromisoformat(row["date"])
+            factor = (
+                _qlib_factor(code, day, first_date, factors)
+                if args.price_mode == "qfq" else Decimal("1")
+            )
+            if args.price_mode == "qfq":
+                for field in ("open", "high", "low", "close"):
+                    row[field] = _adjusted_value(row[field], factor)
+                row["volume"] = _adjusted_value(row["volume"], factor, divide=True)
+            row["factor"] = factor
         path = output_dir / f"{symbol}.csv"
         with path.open("w", newline="", encoding="utf-8-sig") as stream:
             writer = csv.DictWriter(stream, fieldnames=("date", *FIELDS))

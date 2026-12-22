@@ -33,7 +33,7 @@ def main():
         "--qlib_dir", str(args.qlib_dir.resolve()),
         "--freq", "day", "--date_field_name", "date",
         "--file_suffix", ".csv",
-        "--include_fields", "open,high,low,close,volume,amount,factor",
+        "--include_fields", "open,high,low,close,volume,money,factor",
     ]
     completed = subprocess.run(command, check=False)
     if completed.returncode:
