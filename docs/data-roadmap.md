@@ -1316,3 +1316,15 @@ python scripts/collect_akshare_shareholder_counts.py \
 
 
 Qlib 导出前必须先生成完整覆盖报告。对账命令使用 preferred Parquet 作为覆盖输入，并提供交易日历、日历覆盖证据、证券生命周期区间以及完整停复牌事件数据。只有覆盖审计为 complete 才可导出，避免 Qlib 将未解释的数据缺口按 NaN 处理成停牌。
+
+
+Qlib CSV 转换为官方 .bin 格式：
+
+```bash
+python scripts/convert_qlib_csv_to_bin.py \
+  --qlib-root D:/src/qlib \
+  --csv-dir D:/AShareData/exports/qlib-csv \
+  --qlib-dir D:/AShareData/exports/qlib-bin
+```
+
+该包装器直接调用本地 Qlib 仓库的 scripts/dump_bin.py，不复制或维护 Qlib 的二进制格式实现。Qlib 官方要求 CSV 至少包含 open、high、low、close、volume、factor，factor 定义为复权价格/原始价格；参见 <Link url="https://github.com/microsoft/qlib/blob/main/docs/component/data.rst" title="Qlib Data Layer 文档"/>。
