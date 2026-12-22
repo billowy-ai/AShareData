@@ -42,3 +42,44 @@ def test_duplicate_dates_are_rejected():
     with pytest.raises(ValueError, match="duplicated"):
         fetch_tqcenter_statistics(lambda **kw: {"SC3": [point, point]}, scope="market",
             fields=["SC3"], start_date=date(2026, 1, 1), end_date=date(2026, 1, 31))
+
+
+
+def test_missing_requested_field_is_not_silently_accepted():
+    with pytest.raises(ValueError, match="field mismatch"):
+        fetch_tqcenter_statistics(
+            lambda **kw: {"SC3": [{"Date": "20260105", "Value": ["1"]}]},
+            scope="market", fields=["SC3", "SC4"],
+            start_date=date(2026, 1, 1), end_date=date(2026, 1, 31),
+        )
+
+
+def test_empty_requested_series_is_preserved_as_zero_observations():
+    rows = fetch_tqcenter_statistics(
+        lambda **kw: {"SC3": []},
+        scope="market", fields=["SC3"],
+        start_date=date(2026, 1, 1), end_date=date(2026, 1, 31),
+    )
+    assert rows == []
+
+
+def test_statistics_max_rows_is_enforced():
+    points = [
+        {"Date": "20260105", "Value": ["1"]},
+        {"Date": "20260106", "Value": ["2"]},
+    ]
+    with pytest.raises(ValueError, match="more than 1 rows"):
+        fetch_tqcenter_statistics(
+            lambda **kw: {"SC3": points},
+            scope="market", fields=["SC3"],
+            start_date=date(2026, 1, 1), end_date=date(2026, 1, 31),
+            max_rows=1,
+        )
+
+
+def test_statistics_rejects_string_field_sequence():
+    with pytest.raises(TypeError, match="sequence"):
+        fetch_tqcenter_statistics(
+            lambda **kw: {}, scope="market", fields="SC3",
+            start_date=date(2026, 1, 1), end_date=date(2026, 1, 31),
+        )
