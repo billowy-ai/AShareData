@@ -55,7 +55,7 @@ def reconcile_market_trade_calendar(source_records:Mapping[str,Iterable[Mapping[
                                          "warning": "primary_open_date_missing",
                                          "primary_source": primary_source, "supplementary_source": source})
                 elif current["is_open"]: current["sources"].add(source)
-                else: warnings.append({"market":market.upper(),"trade_date":day.isoformat(),"warning":"supplementary_open_conflicts_with_primary_closed","primary_source":primary_source,"supplementary_source":source})
+                else: warnings.append({"market":market.upper(),"trade_date":day.isoformat(),"warning":"supplementary_open_conflicts_with_explicit_closed","primary_source":primary_source,"closed_source":"+ ".join(sorted(current["sources"])),"supplementary_source":source})
     rows=[{"market":market.upper(),"trade_date":day,"is_open":v["is_open"],"source":"+ ".join(sorted(v["sources"])).replace("+ ","+"),"collected_at":collected_at.astimezone(timezone.utc)} for day,v in sorted(observations.items())]
     return rows,warnings
 def audit_trade_calendar_coverage(

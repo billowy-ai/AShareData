@@ -161,7 +161,7 @@ def test_calendar_reconciliation_applies_explicit_closed_evidence_before_open_on
     )
     assert rows[0]["is_open"] is False
     assert rows[0]["source"] == "baostock"
-    assert warnings[0]["warning"] == "supplementary_open_conflicts_with_primary_closed"
+    assert warnings[0]["warning"] == "supplementary_open_conflicts_with_explicit_closed"
 
 
 def test_suspension_interval_ends_without_a_separate_resume_event():
