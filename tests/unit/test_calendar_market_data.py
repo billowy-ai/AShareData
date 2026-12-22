@@ -145,3 +145,29 @@ def test_calendar_coverage_requires_explicit_baseline_and_valid_scope():
             {"baostock": []}, [], market="CN",
             start_date=date(2026, 1, 2), end_date=date(2026, 1, 1),
         )
+
+
+
+def test_calendar_reconciliation_applies_explicit_closed_evidence_before_open_only_sources():
+    sources = {
+        "tqcenter": [],
+        "baostock": [{"calendar_date": "2026-01-02", "is_trading_day": "0"}],
+        "akshare": [{"calendar_date": "2026-01-02", "is_trading_day": "1"}],
+    }
+    rows, warnings = reconcile_market_trade_calendar(
+        sources, market="CN", collected_at=NOW,
+        start_date=date(2026, 1, 2), end_date=date(2026, 1, 2),
+        primary_source="tqcenter",
+    )
+    assert rows[0]["is_open"] is False
+    assert rows[0]["source"] == "baostock"
+    assert warnings[0]["warning"] == "supplementary_open_conflicts_with_primary_closed"
+
+
+def test_suspension_interval_ends_without_a_separate_resume_event():
+    events = normalize_trading_status_events([{
+        "security_code": "600000.SH", "status_type": "suspended",
+        "effective_date": "2026-01-02", "end_date": "2026-01-05",
+    }], source="fixture", collected_at=NOW)
+    assert is_security_suspended(events, "600000.SH", date(2026, 1, 4)) is True
+    assert is_security_suspended(events, "600000.SH", date(2026, 1, 5)) is False

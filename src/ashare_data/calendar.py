@@ -29,7 +29,8 @@ def normalize_trade_calendar(records:Iterable[Mapping[str,Any]],*,market:str,sou
 def reconcile_market_trade_calendar(source_records:Mapping[str,Iterable[Mapping[str,Any]]],*,market:str,collected_at:datetime,start_date:date,end_date:date,primary_source:str="baostock")->tuple[list[dict[str,Any]],list[dict[str,Any]]]:
     if primary_source not in source_records: raise ValueError(f"primary source {primary_source!r} is required")
     observations={}; warnings=[]
-    for source in sorted(source_records, key=lambda item: (item != primary_source, item)):
+    # Deterministic precedence: primary source, BaoStock explicit open/closed evidence, then open-date-only supplements.
+    for source in sorted(source_records, key=lambda item: (item != primary_source, item != "baostock", item)):
         records = source_records[source]
         normalized=normalize_trade_calendar(records,market=market,source=source,collected_at=collected_at,start_date=start_date,end_date=end_date,date_column="calendar_date",open_column="is_trading_day")
         for row in normalized:
@@ -159,4 +160,7 @@ def is_security_suspended(events:Iterable[Mapping[str,Any]],security_code_value:
     relevant=[row for row in events if row["security_code"]==security_code_value and row["effective_date"]<=as_of and row["status_type"] in {"suspended","resumed"}]
     if not relevant: return None
     latest=max(relevant,key=lambda row:(row["effective_date"],row["event_id"]))
-    return latest["status_type"]=="suspended"
+    if latest["status_type"] != "suspended":
+        return False
+    # end_date is the exclusive boundary at which the suspension interval ends.
+    return latest["end_date"] is None or as_of < latest["end_date"]
