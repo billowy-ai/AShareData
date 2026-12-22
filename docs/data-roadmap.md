@@ -1391,7 +1391,7 @@ python scripts/export_qlib_csv.py \
 
 字段映射模板位于：
 
-- `configs/tqcenter/financial-field-map.example.yaml`
+- `configs/tqcenter/financial-field-map.example.yaml`\n- `configs/baostock/financial-field-map.example.yaml`
 - `configs/shareholders/gpjy-field-map.example.yaml`
 
 两个文件都只是结构模板，不能未经核实直接作为生产字段字典。金融 FN 编号和 GPJY 多值数组的每个 component、单位、币种/倍率，都需要对照本地通达信专业数据说明确认。
@@ -1410,3 +1410,6 @@ python scripts/collect_baostock_financial_facts.py \
 ```
 
 BaoStock 的 pubDate 作为公告可用日期，statDate 作为报告期；无 pubDate 的记录不进入 PIT 事实。BaoStock 字段名和单位仍通过独立 field map 明确配置，不与 TQCenter FN 编号混用。BSE 当前不支持此适配器，不能因此推断北交所历史财务覆盖。
+
+
+D06 BaoStock 采集器目前覆盖 query_profit_data、query_balance_data、query_cash_flow_data、query_operation_data、query_growth_data、query_dupont_data 六类季度接口。每次按证券/年份/季度查询；statDate 是报告期，pubDate 是公告日期。没有 pubDate 的行不写入 PIT facts。不同接口字段语义和单位差异较大，必须按接口单独维护 field map，不能将 BaoStock 字段名与 TQCenter FN 编号混用。
