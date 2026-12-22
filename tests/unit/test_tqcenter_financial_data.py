@@ -300,10 +300,10 @@ def test_baostock_financial_collector_and_mapper_keep_pubdate_pit():
         error_code = "0"
         error_msg = ""
         fields = ["code", "pubDate", "statDate", "netProfit", "epsTTM"]
-        def __init__(self):
+        def __init__(self, has_row):
             self.rows = iter([
                 ["sh.600000", "2025-04-03", "2024-12-31", "123456", "0.75"],
-            ])
+            ] if has_row else [])
         def next(self):
             try:
                 self.current = next(self.rows)
@@ -314,7 +314,7 @@ def test_baostock_financial_collector_and_mapper_keep_pubdate_pit():
             return self.current
 
     raw = fetch_baostock_financial_data(
-        lambda **kwargs: Result(), ["600000.SH"], ["netProfit", "epsTTM"],
+        lambda **kwargs: Result(kwargs["quarter"] == 4), ["600000.SH"], ["netProfit", "epsTTM"],
         date(2024,1,1), date(2024,12,31), query_method="query_profit_data",
     )
     mapped = map_baostock_financial_rows(
