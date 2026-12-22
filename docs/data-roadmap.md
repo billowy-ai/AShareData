@@ -1526,3 +1526,22 @@ python scripts/collect_akshare_shareholder_activity.py \
 ```
 
 如需完整十大股东（非仅流通股东），可增加 `top10_holders`；默认按 6 类股东类型 × 4 类持股变动筛选拉取，建议先小范围验证再扩大历史日期，避免高频请求。
+
+
+### D08 Loop 批次 4：中登每周股权质押快照
+
+- 增加中国结算（ChinaClear）官方周频质押比例采集，覆盖全 A 股，历史起点 2018-03-09。
+- 从 CN 交易日历自动取每个 ISO 周最后一个交易日，保留无数据周的 query_status。
+- 明确把源字段的“万股”转换为股、质押百分比转换为 0–1 比例。
+- ChinaClear 接口未提供可验证的公告发布时间，因此 `available_at=null`、`pit_usable=false`；不能直接当作当日收盘前已知因子。
+- 需要 AKShare 提供 `stock_gpzy_pledge_ratio_chinaclear`（当前官方 AKShare main 标注 1.20.81 起提供）；旧版本地包会明确报缺少接口。
+
+
+ChinaClear 质押快照采集示例：
+
+```bash
+python scripts/collect_chinaclear_pledge.py \
+  --calendar-parquet data/normalized/market/trade_calendar/<calendar-run>.parquet \
+  --start-date 2018-03-09 --end-date 2026-12-22 \
+  --run-id chinaclear-pledge-2018-2026
+```

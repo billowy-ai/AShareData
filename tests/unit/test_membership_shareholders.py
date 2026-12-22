@@ -307,3 +307,25 @@ def test_chinaclear_pledge_rejects_dates_before_source_coverage():
             SimpleNamespace(stock_gpzy_pledge_ratio_chinaclear=lambda **kw:[]),
             ["20180302"],
         )
+
+
+
+def test_chinaclear_pledge_normalizer_converts_units_and_blocks_pit_use():
+    from datetime import datetime,timezone
+    from decimal import Decimal
+    from ashare_data.shareholder_pledge import normalize_chinaclear_pledge_rows
+
+    rows=normalize_chinaclear_pledge_rows([{
+        "record_type":"pledge_ratio","security_code":"600000.SH",
+        "observation_date":"2026-12-11","source_record_id":"pledge-01",
+        "source_payload":{
+            "质押笔数":2.0,"无限售股份质押数量":100.0,
+            "有限售股份质押数量":20.0,"A股总股本":100000.0,"质押比例":12.5,
+        },
+    }],collected_at=datetime(2026,12,22,tzinfo=timezone.utc))
+    assert rows[0]["free_pledged_shares"]==Decimal("1000000")
+    assert rows[0]["restricted_pledged_shares"]==Decimal("200000")
+    assert rows[0]["total_share_capital"]==Decimal("1000000000")
+    assert rows[0]["pledge_ratio"]==Decimal("0.125")
+    assert rows[0]["available_at"] is None
+    assert rows[0]["pit_usable"] is False
