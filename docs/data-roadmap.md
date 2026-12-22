@@ -1229,7 +1229,7 @@ been executed in this development batch; no GitHub Actions workflow was run.
 - [x] 新增 TQCenter > AKShare > BaoStock 的逐字段优先选择，保留字段来源与冲突明细。
 - [x] 新增 stock_daily_preferred DERIVED Schema、质量规则和发布 CLI；每个输入必须绑定同来源且质量通过的 stock_daily Manifest。
 - [ ] 全市场全历史采集、TQCenter Windows 原生接口/单位验证、AKShare 历史稳定性和跨源独立样本核验。
-- [ ] 指数和行业/板块行情统一优先层与覆盖审计；当前指数日线已有独立三源采集和对账基础，行业日线尚需按真实接口能力推进。
+- [x] 指数和行业/板块日线统一优先层与交易日历覆盖审计代码；指数支持有效区间，行业按分类体系/版本/代码有效区间审计。\n- [ ] TQCenter 行业历史接口字段和单位的 Windows 本地验证；当前不虚构 BaoStock 行业指数日线能力。
 
 
 ### D04 Loop 衔接：复权因子优先消费统一行情（2026-12-22）
@@ -1380,7 +1380,7 @@ python scripts/export_qlib_csv.py \
 - [x] GPJY 到 shareholder_activity_facts 的显式 field-map 规范化与 Manifest 发布。
 - [x] AKShare 股东户数历史详情 RAW 采集和 PIT 事实发布；统计截止日与公告日期分开保存。
 - [x] shareholder_events 补齐 available_at、revision_id，支持日期和时间粒度 as-of 查询。
-- [ ] TQCenter GP 字段真实语义/单位核验；股东增减持计划/实施/完成、质押、解禁、大宗交易的结构化事件和多源覆盖继续开发。
+- [x] 增加 AKShare/Eastmoney 十大股东、十大流通股东、限售解禁、大宗交易 RAW 采集；增加 ChinaClear 周频质押比例快照 NORMALIZED 数据集。\n- [x] 增加人工审核股东事件的证据绑定和 PIT 发布入口。\n- [ ] TQCenter GP 字段真实语义/单位核验；股东增减持计划/实施/完成的自动化结构化事件与历史覆盖继续开发。
 
 ### D09 Qlib 数据出口
 - [x] stock_daily_preferred 导出 Qlib CSV，factor 字段 raw=1、qfq=未来除权因子乘积。
