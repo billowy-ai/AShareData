@@ -13,8 +13,8 @@ class LocalTradingStatusEvidenceCollector(BaseCollector):
     dataset_name = "trading_status_evidence_raw"
 
     def __init__(self, source_id: str = "cninfo"):
-        if source_id not in {"cninfo", "sse", "szse"}:
-            raise ValueError("source_id must be cninfo, sse, or szse")
+        if source_id not in {"cninfo", "exchange_sse", "exchange_szse"}:
+            raise ValueError("source_id must be cninfo, exchange_sse, or exchange_szse")
         self.source_id = source_id
 
     def collect(self, request: CollectionRequest):

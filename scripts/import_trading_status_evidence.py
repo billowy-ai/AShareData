@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input-jsonl", type=Path, required=True)
-    parser.add_argument("--source-id", choices=("cninfo", "sse", "szse"), required=True)
+    parser.add_argument("--source-id", choices=("cninfo", "exchange_sse", "exchange_szse"), required=True)
     parser.add_argument("--start-date", required=True)
     parser.add_argument("--end-date", required=True)
     parser.add_argument("--run-id", required=True)

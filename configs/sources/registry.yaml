@@ -57,15 +57,3 @@ sources:
     domains: [security, calendar, market, corporate_actions, events]
     notes: Official exchange source for cross-checking.
 
-  sse:
-    base_url: https://www.sse.com.cn/
-    priority: 2
-    enabled: true
-    domains: [security, lifecycle, events]
-    notes: Manual evidence import only; no automated suspension/resumption adapter is claimed.
-  szse:
-    base_url: https://www.szse.cn/
-    priority: 2
-    enabled: true
-    domains: [security, lifecycle, events]
-    notes: Manual evidence import only; no automated suspension/resumption adapter is claimed.

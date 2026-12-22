@@ -1465,7 +1465,7 @@ python scripts/publish_trading_status_events.py \
 ```bash
 python scripts/import_trading_status_evidence.py \
   --input-jsonl reviewed-source-evidence.jsonl \
-  --source-id sse \
+  --source-id exchange_sse \
   --start-date 2020-01-01 --end-date 2026-12-31 \
   --run-id sse-trading-status-evidence-2026
 ```
