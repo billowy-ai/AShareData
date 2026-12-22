@@ -1,0 +1,190 @@
+#!/usr/bin/env python3
+"""Export audited stock_daily_preferred data to Qlib-compatible CSV files."""
+from __future__ import annotations
+
+import argparse
+import csv
+import hashlib
+import json
+from datetime import date
+from decimal import Decimal, InvalidOperation
+from pathlib import Path
+
+import pyarrow.parquet as pq
+
+from ashare_data.metadata import MetadataCatalog
+
+FIELDS = ("open", "high", "low", "close", "volume", "amount", "factor")
+
+
+def _read_manifest_rows(catalog, data_root: Path, dataset: str, manifest_id: str):
+    manifests = {item["manifest_id"]: item for item in catalog.list_manifests(dataset)}
+    manifest = manifests.get(manifest_id)
+    if manifest is None or manifest["quality_status"] != "passed":
+        raise ValueError(f"{manifest_id} is not a quality-passed {dataset} manifest")
+    rows = []
+    for item in catalog.list_files(manifest_id):
+        if item["file_path"].endswith(".parquet"):
+            path = data_root / item["file_path"]
+            if not path.is_file():
+                raise FileNotFoundError(path)
+            rows.extend(pq.read_table(path).to_pylist())
+    if not rows:
+        raise ValueError(f"{dataset} manifest contains no Parquet rows: {manifest_id}")
+    return rows
+
+
+def _symbol(code: str) -> str:
+    base, exchange = code.rsplit(".", 1)
+    exchange = exchange.upper()
+    if exchange not in {"SH", "SZ", "BJ"}:
+        raise ValueError(f"unsupported Qlib CN exchange suffix: {exchange}")
+    return f"{exchange}{base}"
+
+
+def _factor_map(rows, start: date, end: date):
+    events = {}
+    for row in rows:
+        code, ex_date = row["security_code"], row["ex_date"]
+        if not start <= ex_date <= end:
+            continue
+        key = (code, ex_date)
+        if key in events:
+            raise ValueError(f"duplicate adjustment factor event: {key}")
+        value = Decimal(str(row["adjustment_factor"]))
+        if not value.is_finite() or value <= 0:
+            raise ValueError(f"invalid adjustment factor for {key}")
+        events[key] = value
+    by_code = {}
+    for (code, ex_date), value in events.items():
+        by_code.setdefault(code, []).append((ex_date, value))
+    for code in by_code:
+        by_code[code].sort()
+    return by_code
+
+
+def _qfq_factor(code: str, trade_date: date, events) -> Decimal:
+    result = Decimal("1")
+    for ex_date, value in events.get(code, []):
+        if ex_date > trade_date:
+            result *= value
+    return result
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--stock-daily-manifest", required=True)
+    parser.add_argument("--adjustment-manifest")
+    parser.add_argument("--price-mode", choices=("raw", "qfq"), default="raw")
+    parser.add_argument("--factor-coverage-verified", action="store_true",
+                        help="Explicitly assert adjustment-factor history is complete for the export range")
+    parser.add_argument("--allow-conflicts", action="store_true")
+    parser.add_argument("--start-date")
+    parser.add_argument("--end-date")
+    parser.add_argument("--data-root", type=Path, default=Path("data"))
+    parser.add_argument("--catalog-path", type=Path, default=Path("metadata/catalog.duckdb"))
+    parser.add_argument("--output-dir", type=Path, required=True)
+    args = parser.parse_args()
+
+    if args.price_mode == "qfq":
+        if not args.adjustment_manifest:
+            raise SystemExit("--adjustment-manifest is required for qfq mode")
+        if not args.factor_coverage_verified:
+            raise SystemExit("qfq export requires --factor-coverage-verified after full corporate-action validation")
+    elif args.adjustment_manifest or args.factor_coverage_verified:
+        raise SystemExit("adjustment manifest and factor-coverage assertion are only valid in qfq mode")
+
+    start = date.fromisoformat(args.start_date) if args.start_date else None
+    end = date.fromisoformat(args.end_date) if args.end_date else None
+    if start and end and start > end:
+        raise SystemExit("--start-date cannot be later than --end-date")
+    output_dir = args.output_dir
+    if output_dir.exists() and any(output_dir.iterdir()):
+        raise SystemExit("output directory must be empty; use a new versioned directory")
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    with MetadataCatalog(args.catalog_path) as catalog:
+        stock_rows = _read_manifest_rows(
+            catalog, args.data_root, "stock_daily_preferred", args.stock_daily_manifest,
+        )
+        adjustment_rows = []
+        if args.price_mode == "qfq":
+            adjustment_rows = _read_manifest_rows(
+                catalog, args.data_root, "adjustment_factors", args.adjustment_manifest,
+            )
+
+    conflicts = [row for row in stock_rows if row.get("reconciliation_status") == "conflict"]
+    if conflicts and not args.allow_conflicts:
+        raise ValueError(
+            f"preferred daily dataset contains {len(conflicts)} conflict rows; "
+            "resolve them or explicitly pass --allow-conflicts"
+        )
+    dates = [row["trade_date"] for row in stock_rows]
+    export_start = start or min(dates)
+    export_end = end or max(dates)
+    stock_rows = [
+        row for row in stock_rows
+        if export_start <= row["trade_date"] <= export_end
+    ]
+    if not stock_rows:
+        raise ValueError("no preferred stock bars in requested export range")
+    factors = _factor_map(adjustment_rows, export_start, export_end) if adjustment_rows else {}
+
+    grouped = {}
+    seen = set()
+    for row in stock_rows:
+        code, day = row["security_code"], row["trade_date"]
+        key = (code, day)
+        if key in seen:
+            raise ValueError(f"duplicate preferred stock bar: {key}")
+        seen.add(key)
+        factor = _qfq_factor(code, day, factors) if args.price_mode == "qfq" else Decimal("1")
+        symbol = _symbol(code)
+        grouped.setdefault(symbol, []).append({
+            "date": day.isoformat(),
+            "open": row.get("open"), "high": row.get("high"),
+            "low": row.get("low"), "close": row.get("close"),
+            "volume": row.get("volume"), "amount": row.get("turnover"),
+            "factor": factor,
+        })
+
+    files = []
+    for symbol, rows in sorted(grouped.items()):
+        rows.sort(key=lambda row: row["date"])
+        path = output_dir / f"{symbol}.csv"
+        with path.open("w", newline="", encoding="utf-8-sig") as stream:
+            writer = csv.DictWriter(stream, fieldnames=("date", *FIELDS))
+            writer.writeheader()
+            for row in rows:
+                writer.writerow({
+                    key: (format(value, "f") if isinstance(value, Decimal) else value)
+                    for key, value in row.items()
+                })
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        files.append({
+            "symbol": symbol, "file": path.name, "row_count": len(rows),
+            "sha256": digest,
+        })
+
+    manifest = {
+        "format": "qlib_csv",
+        "price_mode": args.price_mode,
+        "stock_daily_manifest_id": args.stock_daily_manifest,
+        "adjustment_manifest_id": args.adjustment_manifest,
+        "factor_coverage_verified": bool(args.factor_coverage_verified),
+        "allow_conflict_rows": bool(args.allow_conflicts),
+        "start_date": export_start.isoformat(),
+        "end_date": export_end.isoformat(),
+        "symbols": len(files),
+        "rows": sum(item["row_count"] for item in files),
+        "files": files,
+        "required_fields": ["open", "high", "low", "close", "volume", "factor"],
+    }
+    (output_dir / "qlib_export_manifest.json").write_text(
+        json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8",
+    )
+    print(json.dumps(manifest, ensure_ascii=False, indent=2))
+
+
+if __name__ == "__main__":
+    main()

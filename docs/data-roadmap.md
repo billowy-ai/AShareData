@@ -1303,3 +1303,13 @@ python scripts/collect_akshare_shareholder_counts.py \
 ```
 
 该接口按单只证券返回股东户数历史详情；统计截止日作为 observation_date，公告日期作为 available_at 的 PIT 基准。它是东方财富/CNINFO 上游体系的数据，不应被误认为与同源数据完全独立的第三方核验。
+
+
+### D09 Loop 批次 1：Qlib CSV 数据出口（2026-12-22）
+
+- 新增 Qlib 兼容 CSV 导出器，输入必须是 quality-passed 的 stock_daily_preferred Manifest。
+- 导出按证券分文件，字段包含 date/open/high/low/close/volume/amount/factor，生成哈希和来源 Manifest 记录。
+- raw 模式 factor=1；qfq 模式从 adjustment_factors 计算每个交易日的未来除权因子乘积，并要求显式确认复权因子历史已完成覆盖验收。
+- 默认拒绝存在跨源冲突的行情行；只有明确传入 allow-conflicts 才允许导出。
+- 本批只负责 Qlib CSV 输入格式，不调用 Qlib dump_bin，也不生成 .bin；本地 Qlib 转换步骤按官方 dump_bin 文档执行。
+- 本批尚未执行测试或导出；qfq 因子完整性未验证。
