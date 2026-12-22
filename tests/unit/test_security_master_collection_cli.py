@@ -72,3 +72,68 @@ def test_tqcenter_security_master_cli_chunks_explicit_codes_and_preserves_raw_li
     second = json.loads(capsys.readouterr().out)
     assert all(item["normalized_reused"] for item in second["batches"])
     assert len(calls) == 2
+
+
+
+def test_tqcenter_security_master_cli_discovers_all_a_shares_before_batch_details(
+    tmp_path, monkeypatch, capsys,
+):
+    module = _load_script()
+    discovered = []
+    requested_batches = []
+
+    class FakeUniverseCollector:
+        source_id = "tqcenter"
+        dataset_name = "security_universe"
+
+        def __init__(self, *, initialize_path=None):
+            pass
+
+        def collect(self, request):
+            discovered.append(dict(request.parameters))
+            assert request.security_codes == ()
+            return [
+                {"Code": "600000", "Name": "浦发银行", "security_code": "600000.SH",
+                 "universe_market": "5", "security_type": "stock"},
+                {"Code": "000001", "Name": "平安银行", "security_code": "000001.SZ",
+                 "universe_market": "5", "security_type": "stock"},
+                {"Code": "430047", "Name": "诺思兰德", "security_code": "430047.BJ",
+                 "universe_market": "5", "security_type": "stock"},
+            ]
+
+    class FakeBatchCollector:
+        source_id = "tqcenter"
+        dataset_name = "security_master"
+
+        def __init__(self, *, initialize_path=None):
+            pass
+
+        def collect(self, request):
+            requested_batches.append(request.security_codes)
+            return [{
+                "security_code": code, "Code": code.split(".")[0],
+                "Name": f"样本{code[:6]}", "J_start": "20000101",
+                "IsSTGP": "0",
+            } for code in request.security_codes]
+
+    monkeypatch.setattr(module, "TQCenterAShareUniverseCollector", FakeUniverseCollector)
+    monkeypatch.setattr(module, "TQCenterBatchSecurityMasterCollector", FakeBatchCollector)
+    args = [
+        "collect_security_master.py", "--all-a-shares",
+        "--run-id", "tq-all-a-shares",
+        "--data-root", str(tmp_path / "data"),
+        "--manifest-root", str(tmp_path / "manifests"),
+        "--catalog-path", str(tmp_path / "catalog.duckdb"),
+    ]
+    monkeypatch.setattr(sys, "argv", args)
+    assert module.main() == 0
+    result = json.loads(capsys.readouterr().out)
+
+    assert discovered == [{"snapshot_id": "tq-all-a-shares", "market": "5", "list_type": 1}]
+    assert requested_batches == [
+        ("600000.SH", "000001.SZ", "430047.BJ"),
+    ]
+    assert result["requested_security_count"] == 3
+    assert result["universe_discovery"] == "tqcenter_market_5"
+    assert result["universe_raw_manifest_id"]
+    assert result["live_scope"] == "TQCenter market='5' all-A-share stock universe only"
