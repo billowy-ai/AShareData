@@ -1259,3 +1259,12 @@ python scripts/publish_security_events.py \
 ```
 
 JSONL 只填写经审核的 event_type、event_subtype、effective_date、end_date、reason、revision_id，以及原公告的 security_code/source_record_id。公告日期、时间和链接由父 Manifest 自动绑定，避免人工录入不一致。标题不会被自动转换成 ST/*ST 状态。
+
+
+### D06 Loop 批次 1：TQCenter 财务字段映射与 PIT 规范化（2026-12-22）
+
+- TQCenter 专业财务接口已有 RAW 采集器；新增显式 FN 字段映射规范化，字段含义、报表类型、单位和币种由配置提供，不猜测 FN 编号语义。
+- 公告时间只有日期粒度时，available_at 保守设为公告日 Asia/Shanghai 当日结束（23:59:59），转换为 UTC；避免把公告日内未知时刻的数据提前暴露给 PIT 查询。
+- 原始数值 0 保持为 0；空值语义依官方文档仍需区分接口返回 0 与真正缺失，当前不将 0 自动转为 NULL。
+- 新增 financial_facts 质量规则，并将事实规范化批次上限改为正整数，不再固定限制 5000 条。
+- 本批先完成映射函数与离线测试；完整 RAW→NORMALIZED CLI 及多源财务对照进入下一批。TQCenter 专业数据需要客户端先下载数据包，实际覆盖仍待 Windows 验证。

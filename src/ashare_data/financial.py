@@ -16,7 +16,7 @@ def _value(value:Any)->Decimal|None:
 def normalize_financial_facts(records:Iterable[Mapping[str,Any]],*,source:str,
     collected_at:datetime,start_period:date,end_period:date,max_rows:int=5000)->list[dict[str,Any]]:
     if start_period>end_period: raise ValueError("start_period cannot be later than end_period")
-    if not 1<=max_rows<=5000: raise ValueError("max_rows must be between 1 and 5000")
+    if isinstance(max_rows,bool) or not isinstance(max_rows,int) or max_rows < 1: raise ValueError("max_rows must be a positive integer")
     if collected_at.tzinfo is None or collected_at.utcoffset() is None: raise ValueError("collected_at must be timezone aware")
     rows=[]; keys=set()
     for raw in records:

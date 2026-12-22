@@ -168,3 +168,53 @@ def test_tqcenter_financial_data_rejects_omitted_requested_metric():
             },
             ["600000.SH"], ["FN1", "FN96"], date(2025, 1, 1),
         )
+
+
+
+def test_tqcenter_financial_mapping_preserves_zero_and_uses_conservative_pit_time():
+    from datetime import datetime, timezone
+    from decimal import Decimal
+    from ashare_data.financial_mapping import map_tqcenter_financial_rows
+
+    raw = [{
+        "security_code": "600000.SH",
+        "report_period": "2024-12-31",
+        "announcement_date": "2025-04-03",
+        "source_payload": {"FN1": 0, "FN96": 100000000},
+        "requested_fields": ["FN1", "FN96"],
+    }]
+    field_map = {
+        "field_map_version": "fixture-v1",
+        "fields": {
+            "FN1": {"metric_code": "basic_eps", "statement_type": "income",
+                    "unit": "CNY/share", "currency": "CNY"},
+            "FN96": {"metric_code": "cash_total", "statement_type": "balance",
+                     "unit": "CNY", "currency": "CNY"},
+        },
+    }
+    rows = map_tqcenter_financial_rows(
+        raw, field_map=field_map,
+        collected_at=datetime(2025, 4, 4, tzinfo=timezone.utc),
+    )
+    assert len(rows) == 2
+    eps = next(row for row in rows if row["metric_code"] == "basic_eps")
+    assert eps["metric_value"] == Decimal("0")
+    assert eps["available_at"] == datetime(2025, 4, 3, 15, 59, 59, tzinfo=timezone.utc)
+    assert eps["source_record_id"]
+    assert eps["revision_id"]
+
+
+def test_tqcenter_financial_mapping_rejects_unknown_fn_codes_and_bad_map():
+    from datetime import datetime, timezone
+    from ashare_data.financial_mapping import map_tqcenter_financial_rows
+
+    raw = [{
+        "security_code": "600000.SH", "report_period": "2024-12-31",
+        "announcement_date": "2025-04-03", "source_payload": {"FN999": 1},
+        "requested_fields": ["FN999"],
+    }]
+    with pytest.raises(ValueError, match="field map"):
+        map_tqcenter_financial_rows(
+            raw, field_map={"field_map_version":"v1","fields":{}},
+            collected_at=datetime(2025, 4, 4, tzinfo=timezone.utc),
+        )
