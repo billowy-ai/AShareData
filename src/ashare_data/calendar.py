@@ -158,11 +158,23 @@ def normalize_trading_status_events(records:Iterable[Mapping[str,Any]],*,source:
 def is_security_suspended(events:Iterable[Mapping[str,Any]],security_code_value:str,as_of:date)->bool|None:
     relevant=[row for row in events if row["security_code"]==security_code_value and row["effective_date"]<=as_of and row["status_type"] in {"suspended","resumed"}]
     if not relevant: return None
-    latest=max(relevant,key=lambda row:(row["effective_date"],row["event_id"]))
-    if latest["status_type"] != "suspended":
+    latest_date = max(row["effective_date"] for row in relevant)
+    latest_rows = [row for row in relevant if row["effective_date"] == latest_date]
+    states = {row["status_type"] for row in latest_rows}
+    if len(states) != 1:
+        raise ValueError(
+            f"ambiguous same-day trading-status events for {security_code_value} on {latest_date}"
+        )
+    latest_state = next(iter(states))
+    end_dates = {row.get("end_date") for row in latest_rows}
+    if len(end_dates) > 1:
+        raise ValueError(
+            f"ambiguous suspension end dates for {security_code_value} on {latest_date}"
+        )
+    if latest_state != "suspended":
         return False
-    # end_date is the exclusive boundary at which the suspension interval ends.
-    return latest["end_date"] is None or as_of < latest["end_date"]
+    end_date = next(iter(end_dates))
+    return end_date is None or as_of < end_date
 
 
 

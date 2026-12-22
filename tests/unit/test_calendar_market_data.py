@@ -98,7 +98,7 @@ def test_market_calendar_merge_conflict_and_supplementary_open():
     by_date={r["trade_date"]:r for r in rows}
     assert by_date[date(2026,1,2)]["is_open"] is False
     assert by_date[date(2026,1,5)]["source"]=="akshare+tqcenter"
-    assert len(warnings)==1
+    assert len(warnings)==2
 
 
 
@@ -387,3 +387,15 @@ def test_trading_status_binding_rejects_same_record_id_with_conflicting_document
             "source_record_id": "notice-dup", "status_type": "suspended",
             "effective_date": date(2026, 12, 21),
         }], evidence)
+
+
+
+def test_security_suspension_reconstruction_rejects_same_day_conflicting_states():
+    events = [
+        {"security_code": "600000.SH", "status_type": "suspended",
+         "effective_date": date(2026, 1, 2)},
+        {"security_code": "600000.SH", "status_type": "resumed",
+         "effective_date": date(2026, 1, 2)},
+    ]
+    with pytest.raises(ValueError, match="ambiguous same-day"):
+        is_security_suspended(events, "600000.SH", date(2026, 1, 3))

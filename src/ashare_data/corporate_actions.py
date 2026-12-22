@@ -164,10 +164,15 @@ def adjustment_multiplier(security: str, bar_date: date, factors: Iterable[Mappi
                 "reconcile factors before applying them"
             )
         seen_dates.add(ex_date)
-        factor = _decimal(row.get("adjustment_factor"), "adjustment_factor")
+        try:
+            factor = _decimal(row.get("adjustment_factor"), "adjustment_factor")
+        except ValueError as exc:
+            raise ValueError(
+                f"adjustment factor must be finite and positive for {security} on {ex_date}"
+            ) from exc
         if factor is None or factor <= 0:
             raise ValueError(
-                f"adjustment factor must be positive for {security} on {ex_date}"
+                f"adjustment factor must be finite and positive for {security} on {ex_date}"
             )
         if mode in {"qfq", "dynamic"} and bar_date < ex_date <= anchor_date:
             relevant.append(Decimal("1") / factor)

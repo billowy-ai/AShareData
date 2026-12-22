@@ -60,8 +60,9 @@ sources:
 
   - source_id: chinaclear
     name: China Securities Depository and Clearing Corporation
+    source_type: official_disclosure
     base_url: https://www.chinaclear.cn/
-    status: active
+    status: unverified
     priority: 1
     domains: [shareholders]
     notes: Official weekly stock pledge ratio snapshots; observations start 2018-03-09; publication timestamp is not supplied, so normalized rows are not PIT-usable.
