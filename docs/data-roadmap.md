@@ -1247,3 +1247,15 @@ been executed in this development batch; no GitHub Actions workflow was run.
 - 新增 security_events 质量规则，并扩展事件规范化批次上限为正整数（不再限制 1000 条）。
 - 事件发布要求一个或多个已登记且质量通过的 security_event_announcements Manifest 作为父节点，形成可审计血缘。
 - 本批增加公告绑定与错配拒绝测试；未执行测试或真实公告覆盖验收。
+
+
+D05 公告审核发布命令：
+
+```bash
+python scripts/publish_security_events.py \
+  --input-jsonl approved-security-events.jsonl \
+  --parent-manifest <cninfo-announcement-manifest-id> \
+  --run-id reviewed-risk-events-2026
+```
+
+JSONL 只填写经审核的 event_type、event_subtype、effective_date、end_date、reason、revision_id，以及原公告的 security_code/source_record_id。公告日期、时间和链接由父 Manifest 自动绑定，避免人工录入不一致。标题不会被自动转换成 ST/*ST 状态。

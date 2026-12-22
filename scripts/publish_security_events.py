@@ -10,6 +10,7 @@ from pathlib import Path
 import pyarrow.parquet as pq
 
 from ashare_data.metadata import MetadataCatalog
+from ashare_data.metadata.source_registry import load_source_registry
 from ashare_data.quality.validator import QualityValidator
 from ashare_data.security_events_pipeline import (
     build_security_events_table, publish_security_events_dataset,
@@ -35,6 +36,7 @@ def main():
     registry_path = ROOT / "configs" / "schemas" / "registry.yaml"
     validator = QualityValidator(registry_path, ROOT / "configs" / "quality" / "rules.yaml")
     with MetadataCatalog(args.catalog_path) as catalog:
+        catalog.register_source_registry(load_source_registry(ROOT / "configs" / "sources" / "registry.yaml"))
         registered = {
             item["manifest_id"]: item
             for item in catalog.list_manifests("security_event_announcements")

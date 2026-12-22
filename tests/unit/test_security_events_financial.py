@@ -79,3 +79,34 @@ def test_security_event_approval_rejects_unknown_or_mismatched_announcement():
    "security_code":"000001.SZ","source_record_id":"ann-001",
    "event_type":"risk_warning_applied","revision_id":"r1",
   }],parent)
+
+
+
+def test_security_event_table_passes_schema_and_quality_validation():
+ from pathlib import Path
+ from ashare_data.security_events_pipeline import build_security_events_table
+ from ashare_data.quality.validator import QualityValidator
+
+ root=Path(__file__).resolve().parents[2]
+ announcement=[{
+  "security_code":"600000.SH","source_record_id":"ann-002",
+  "announcement_date":date(2026,12,18),
+  "announced_at":datetime(2026,12,18,8,30,tzinfo=timezone.utc),
+  "source_url":"https://www.cninfo.com.cn/notice/ann-002",
+ }]
+ approved=[{
+  "security_code":"600000.SH","source_record_id":"ann-002",
+  "event_type":"risk_warning_applied","event_subtype":"ST",
+  "effective_date":"2026-12-21","revision_id":"review-v2",
+ }]
+ validator=QualityValidator(
+  root/"configs/schemas/registry.yaml",
+  root/"configs/quality/rules.yaml",
+ )
+ table,report=build_security_events_table(
+  approved,announcement_rows=announcement,
+  registry_path=root/"configs/schemas/registry.yaml",
+  validator=validator,run_id="security-events-quality-test",
+ )
+ assert table.num_rows==1
+ assert report.passed is True
