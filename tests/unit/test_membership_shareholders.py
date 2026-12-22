@@ -343,3 +343,14 @@ def test_shareholder_events_as_of_date_uses_china_local_date_for_explicit_timest
  }],source="fixture",collected_at=datetime(2026,12,20,tzinfo=timezone.utc))
  assert shareholder_events_as_of(rows,date(2026,12,18))==[]
  assert len(shareholder_events_as_of(rows,date(2026,12,19)))==1
+
+
+def test_shareholder_events_reject_available_at_before_china_local_announcement_date():
+ from datetime import datetime,timezone
+ from ashare_data.shareholders import normalize_shareholder_events
+ with pytest.raises(ValueError,match="cannot precede announcement_date"):
+  normalize_shareholder_events([{
+   "event_id":"too-early","security_code":"600000.SH","shareholder_name":"A",
+   "event_stage":"plan","direction":"unknown","announcement_date":"2026-12-19",
+   "available_at":datetime(2026,12,18,15,0,tzinfo=timezone.utc),
+  }],source="fixture",collected_at=datetime(2026,12,20,tzinfo=timezone.utc))
