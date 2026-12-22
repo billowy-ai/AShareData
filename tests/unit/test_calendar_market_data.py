@@ -171,3 +171,20 @@ def test_suspension_interval_ends_without_a_separate_resume_event():
     }], source="fixture", collected_at=NOW)
     assert is_security_suspended(events, "600000.SH", date(2026, 1, 4)) is True
     assert is_security_suspended(events, "600000.SH", date(2026, 1, 5)) is False
+
+
+
+def test_calendar_reconciliation_reports_missing_primary_date_for_any_supplementary_open():
+    sources = {
+        "baostock": [],
+        "tqcenter": [{"calendar_date": "2026-01-05", "is_trading_day": "1"}],
+        "akshare": [],
+    }
+    rows, warnings = reconcile_market_trade_calendar(
+        sources, market="CN", collected_at=NOW,
+        start_date=date(2026, 1, 5), end_date=date(2026, 1, 5),
+        primary_source="baostock",
+    )
+    assert rows[0]["is_open"] is True
+    assert warnings[0]["warning"] == "primary_date_missing"
+    assert warnings[0]["primary_source"] == "baostock"
