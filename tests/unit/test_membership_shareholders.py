@@ -184,3 +184,18 @@ def test_akshare_shareholder_count_table_passes_schema_quality():
  collected_at=datetime(2026,10,31,tzinfo=timezone.utc))
  assert table.num_rows==1
  assert report.passed is True
+
+
+
+def test_akshare_shareholder_count_adapter_rejects_fractional_counts():
+ from ashare_data.collection.shareholder_count import fetch_akshare_shareholder_count
+
+ with pytest.raises(ValueError,match="non-negative integer"):
+  fetch_akshare_shareholder_count(
+   lambda _: [{
+    "股东户数统计截止日":"2026-09-30",
+    "股东户数-本次":"123.5",
+    "股东户数公告日期":"2026-10-30",
+   }],
+   ["600000.SH"],date(2026,1,1),date(2026,12,31),
+  )
