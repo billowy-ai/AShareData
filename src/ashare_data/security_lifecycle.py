@@ -203,6 +203,55 @@ def _ensure_non_overlapping(rows: list[dict[str, Any]], dataset: str) -> None:
                 raise ValueError(f"overlapping {dataset} intervals for {code}")
 
 
+def security_code_as_of(
+    rows: Iterable[Mapping[str, Any]], security_code_value: str, as_of: date,
+) -> str | None:
+    """Resolve a historical code through explicitly evidenced successor intervals.
+
+    The input is the earliest known code in a succession chain. Each
+    security_code_history interval is half-open [valid_from, valid_to). No
+    successor is inferred when the source does not provide one.
+    """
+    if type(as_of) is not date:
+        raise TypeError("as_of must be datetime.date")
+    if not isinstance(security_code_value, str) or "." not in security_code_value:
+        raise ValueError("security_code_value must be canonical CODE.EXCHANGE")
+    base, exchange = security_code_value.rsplit(".", 1)
+    current = security_code(base, exchange)
+    history = list(rows)
+    visited = set()
+    while True:
+        if current in visited:
+            raise ValueError(f"cycle in security code history at {current}")
+        visited.add(current)
+        candidates = [row for row in history if row["security_code"] == current]
+        if not candidates:
+            return current
+        active = [
+            row for row in candidates
+            if row["valid_from"] <= as_of
+            and (row["valid_to"] is None or as_of < row["valid_to"])
+        ]
+        if len(active) > 1:
+            raise ValueError(f"ambiguous security code history at {as_of}: {current}")
+        if active:
+            return current
+        earlier = [row for row in candidates if as_of < row["valid_from"]]
+        if earlier:
+            return None
+        expired = [
+            row for row in candidates
+            if row["valid_to"] is not None and as_of >= row["valid_to"]
+        ]
+        if not expired:
+            return current
+        latest = max(expired, key=lambda row: row["valid_to"])
+        successor = latest.get("successor_security_code")
+        if not isinstance(successor, str) or "." not in successor:
+            return current
+        current = successor
+
+
 def name_as_of(rows: Iterable[Mapping[str, Any]], security_code_value: str,
                as_of: date) -> str | None:
     """Return the unique name valid at as_of; fail on ambiguous overlaps."""

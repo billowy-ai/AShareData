@@ -128,3 +128,38 @@ def test_tqcenter_lifecycle_uses_j_start_but_never_infers_delisting_from_flag():
     assert len(rows) == 1
     assert rows[0]["event_type"] == "listing"
     assert rows[0]["event_date"] == date(1999, 11, 10)
+
+
+
+def test_security_code_as_of_resolves_explicit_successor_chain():
+    from ashare_data.security_lifecycle import normalize_code_history, security_code_as_of
+
+    rows = normalize_code_history([
+        {
+            "security_code": "000001.SZ",
+            "successor_security_code": "000002.SZ",
+            "valid_from": "2000-01-01", "valid_to": "2010-01-01",
+        },
+        {
+            "security_code": "000002.SZ",
+            "successor_security_code": "000003.SZ",
+            "valid_from": "2010-01-01", "valid_to": "2020-01-01",
+        },
+    ], source="fixture")
+    assert security_code_as_of(rows, "000001.SZ", date(2005, 1, 1)) == "000001.SZ"
+    assert security_code_as_of(rows, "000001.SZ", date(2015, 1, 1)) == "000002.SZ"
+    assert security_code_as_of(rows, "000001.SZ", date(2021, 1, 1)) == "000003.SZ"
+
+
+def test_security_code_as_of_rejects_datetime_and_returns_none_before_first_validity():
+    from datetime import datetime, timezone
+    from ashare_data.security_lifecycle import normalize_code_history, security_code_as_of
+
+    rows = normalize_code_history([{
+        "security_code": "000001.SZ",
+        "successor_security_code": "000002.SZ",
+        "valid_from": "2000-01-01", "valid_to": "2010-01-01",
+    }], source="fixture")
+    assert security_code_as_of(rows, "000001.SZ", date(1999, 12, 31)) is None
+    with pytest.raises(TypeError, match="datetime.date"):
+        security_code_as_of(rows, "000001.SZ", datetime(2005, 1, 1, tzinfo=timezone.utc))
