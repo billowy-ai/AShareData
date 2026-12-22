@@ -47,7 +47,7 @@ def validate_gpjy_field_map(field_map: Mapping[str, Any]) -> dict[str, Any]:
                 raise ValueError(f"{code} multiplier must be numeric") from exc
             if not factor.is_finite() or factor == 0:
                 raise ValueError(f"{code} multiplier must be finite and non-zero")
-            identity = (metric.strip(), unit.strip())
+            identity = metric.strip()
             if identity in identities:
                 raise ValueError(f"duplicate GPJY metric mapping: {identity}")
             identities.add(identity)

@@ -14,12 +14,11 @@ import yaml
 from ashare_data.collection.engine import CollectionEngine
 from ashare_data.collection.protocol import CollectionRequest, CollectorRegistry
 from ashare_data.collection.shareholder_activity import TQCenterShareholderActivityCollector
-from ashare_data.dataset_pipeline import build_dataset_table
 from ashare_data.metadata import MetadataCatalog
 from ashare_data.metadata.source_registry import load_source_registry
 from ashare_data.quality.validator import QualityValidator
 from ashare_data.shareholder_mapping import validate_gpjy_field_map
-from ashare_data.shareholder_pipeline import publish_shareholder_activity_dataset
+from ashare_data.shareholder_pipeline import build_shareholder_activity_table, publish_shareholder_activity_dataset
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -92,9 +91,9 @@ def main():
             return 0
         registry_path = ROOT / "configs" / "schemas" / "registry.yaml"
         validator = QualityValidator(registry_path, ROOT / "configs" / "quality" / "rules.yaml")
-        table, report = build_dataset_table(
-            map_rows(raw_rows, field_map), dataset_name="shareholder_activity_facts",
-            registry_path=registry_path, validator=validator, run_id=args.run_id,
+        table, report = build_shareholder_activity_table(
+            raw_rows, field_map=field_map, registry_path=registry_path,
+            validator=validator, run_id=args.run_id,
         )
         manifest, manifest_path = publish_shareholder_activity_dataset(
             table, data_root=args.data_root, manifest_root=args.manifest_root,
@@ -109,12 +108,6 @@ def main():
         "raw_manifest_id":raw_result.manifest_id,"normalized_manifest_id":manifest.manifest_id,
         "manifest_path":str(manifest_path),"quality_passed":report.passed,
     },ensure_ascii=False,indent=2))
-
-
-def map_rows(raw_rows, field_map):
-    from ashare_data.shareholder_mapping import map_tqcenter_gpjy_rows
-    from datetime import datetime, timezone
-    return map_tqcenter_gpjy_rows(raw_rows,field_map=field_map,collected_at=datetime.now(timezone.utc))
 
 
 if __name__ == "__main__":

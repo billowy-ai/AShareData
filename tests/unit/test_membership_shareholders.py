@@ -106,3 +106,34 @@ def test_gpjy_field_map_rejects_missing_component_value():
     {"value_index":1,"metric_code":"decrease_shares","unit":"share","multiplier":"1"},
    ]}},
   },collected_at=datetime(2026,12,19,tzinfo=timezone.utc))
+
+
+
+def test_shareholder_activity_table_schema_and_quality_validation():
+ from pathlib import Path
+ from datetime import datetime,timezone
+ from ashare_data.shareholder_pipeline import build_shareholder_activity_table
+ from ashare_data.quality.validator import QualityValidator
+
+ root=Path(__file__).resolve().parents[2]
+ raw=[{
+  "security_code":"600000.SH","observation_date":"2026-12-18",
+  "source_field":"GP01","raw_values":["123456"],
+ }]
+ field_map={
+  "field_map_version":"test-v1",
+  "fields":{"GP01":{"components":[
+   {"value_index":0,"metric_code":"shareholder_count","unit":"count","multiplier":"1"},
+  ]}},
+ }
+ validator=QualityValidator(
+  root/"configs/schemas/registry.yaml",
+  root/"configs/quality/rules.yaml",
+ )
+ table,report=build_shareholder_activity_table(
+  raw,field_map=field_map,registry_path=root/"configs/schemas/registry.yaml",
+  validator=validator,run_id="shareholder-activity-quality-test",
+  collected_at=datetime(2026,12,19,tzinfo=timezone.utc),
+ )
+ assert table.num_rows==1
+ assert report.passed is True

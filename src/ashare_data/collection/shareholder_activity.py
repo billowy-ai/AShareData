@@ -58,7 +58,12 @@ def fetch_tqcenter_gpjy_value(
     )
     if not isinstance(payload, Mapping):
         raise TypeError("TQCenter get_gpjy_value must return a code-to-field mapping")
-    by_code = {_canonical_code(code): rows for code, rows in payload.items()}
+    by_code = {}
+    for raw_code, rows in payload.items():
+        canonical = _canonical_code(raw_code)
+        if canonical in by_code:
+            raise ValueError(f"TQCenter returned duplicate security code: {canonical}")
+        by_code[canonical] = rows
     if set(by_code) != set(codes):
         raise ValueError(
             f"TQCenter returned unexpected/missing securities: "
