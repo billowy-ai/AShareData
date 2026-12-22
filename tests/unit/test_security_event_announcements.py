@@ -208,3 +208,31 @@ def test_cninfo_normalizer_upgrades_known_static_pdf_http_links_to_https():
         result, collected_at=datetime(2026, 12, 19, tzinfo=timezone.utc),
     )
     assert rows[0]["document_url"].startswith("https://static.cninfo.com.cn/")
+
+
+
+def test_security_event_binding_rejects_conflicting_document_evidence_for_same_record_id():
+    from ashare_data.security_events_pipeline import bind_security_events_to_announcements
+
+    announcements = [
+        {
+            "security_code": "600000.SH", "source_record_id": "cninfo-dup",
+            "announcement_date": date(2026, 12, 18),
+            "announced_at": datetime(2026, 12, 18, 8, 0, tzinfo=timezone.utc),
+            "source_url": "https://example.org/notice",
+            "document_sha256": "a" * 64,
+        },
+        {
+            "security_code": "600000.SH", "source_record_id": "cninfo-dup",
+            "announcement_date": date(2026, 12, 18),
+            "announced_at": datetime(2026, 12, 18, 8, 0, tzinfo=timezone.utc),
+            "source_url": "https://example.org/notice",
+            "document_sha256": "b" * 64,
+        },
+    ]
+    with pytest.raises(ValueError, match="ambiguous"):
+        bind_security_events_to_announcements([{
+            "security_code": "600000.SH", "source_record_id": "cninfo-dup",
+            "event_type": "risk_warning_applied", "event_subtype": "ST",
+            "effective_date": date(2026, 12, 21), "revision_id": "r1",
+        }], announcements)

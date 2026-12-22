@@ -36,10 +36,12 @@ def bind_security_events_to_announcements(
                 raise ValueError(f"announcement {record_id} security_code does not match")
             raise ValueError(f"source_record_id {record_id} was not found in parent announcements")
         canonical = matches[0]
+        evidence_identity_fields = (
+            "announcement_date", "announced_at", "source_url",
+            "evidence_text", "document_path", "document_sha256",
+        )
         if any(
-            item.get("announcement_date") != canonical.get("announcement_date")
-            or item.get("announced_at") != canonical.get("announced_at")
-            or item.get("source_url") != canonical.get("source_url")
+            any(item.get(field) != canonical.get(field) for field in evidence_identity_fields)
             for item in matches[1:]
         ):
             raise ValueError(f"parent announcement identity is ambiguous: {record_id}")
