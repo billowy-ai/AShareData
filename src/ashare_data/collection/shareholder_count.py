@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+from decimal import Decimal, InvalidOperation
 from collections.abc import Callable, Mapping
 from datetime import date, datetime
 from typing import Any
@@ -69,11 +70,13 @@ def fetch_akshare_shareholder_count(
             if not start_date <= stat_day <= end_date:
                 continue
             try:
-                count = int(row["股东户数-本次"])
-            except (TypeError, ValueError, OverflowError) as exc:
+                raw_count = Decimal(str(row["股东户数-本次"]).replace(",", "").strip())
+            except (InvalidOperation, TypeError, ValueError) as exc:
                 raise ValueError(f"invalid shareholder count for {code} on {stat_day}") from exc
-            if count < 0 or str(row["股东户数-本次"]).strip() in {"", "nan", "None"}:
-                raise ValueError(f"invalid shareholder count for {code} on {stat_day}")
+            if (not raw_count.is_finite() or raw_count < 0
+                    or raw_count != raw_count.to_integral_value()):
+                raise ValueError(f"shareholder count must be a non-negative integer for {code} on {stat_day}")
+            count = int(raw_count)
             key = (stat_day, announcement_day)
             if key in seen:
                 raise ValueError(f"duplicate AKShare shareholder-count row for {code}: {key}")
