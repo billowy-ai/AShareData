@@ -81,7 +81,7 @@ def build_baostock_lifecycle_events(
     if not isinstance(provider_code, str) or "." not in provider_code:
         raise ValueError("BaoStock code must use sh.XXXXXX or sz.XXXXXX")
     exchange_prefix, base = provider_code.strip().lower().split(".", 1)
-    exchanges = {"sh": "SH", "sz": "SZ"}
+    exchanges = {"sh": "SH", "sz": "SZ", "bj": "BJ"}
     if exchange_prefix not in exchanges:
         raise ValueError(f"unsupported BaoStock exchange prefix: {exchange_prefix}")
     canonical = security_code(base, exchanges[exchange_prefix])

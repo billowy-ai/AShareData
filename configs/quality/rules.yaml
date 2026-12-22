@@ -76,3 +76,6 @@ datasets:
   concept_membership_observations:
     allow_empty: false
     date_field: observed_from
+  security_lifecycle_events:
+    allow_empty: false
+    date_field: event_date
