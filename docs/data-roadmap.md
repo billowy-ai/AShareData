@@ -1230,3 +1230,11 @@ been executed in this development batch; no GitHub Actions workflow was run.
 - [x] 新增 stock_daily_preferred DERIVED Schema、质量规则和发布 CLI；每个输入必须绑定同来源且质量通过的 stock_daily Manifest。
 - [ ] 全市场全历史采集、TQCenter Windows 原生接口/单位验证、AKShare 历史稳定性和跨源独立样本核验。
 - [ ] 指数和行业/板块行情统一优先层与覆盖审计；当前指数日线已有独立三源采集和对账基础，行业日线尚需按真实接口能力推进。
+
+
+### D04 Loop 衔接：复权因子优先消费统一行情（2026-12-22）
+
+- 公司行为复权因子计算现在优先读取最新且质量通过的 stock_daily_preferred Manifest，而不是把不同来源的原始日线混在一起。
+- 如果首选数据集在除权日前最近一个交易日的 close 存在未解决来源冲突，则拒绝计算该事件的复权因子；不会用优先级选择掩盖收盘价冲突。
+- 若尚无 stock_daily_preferred 数据集，则保留原有严格策略：从各来源 stock_daily Parquet 读取前收盘价，发现不同来源冲突即拒绝。
+- 新增前收盘价读取和冲突保护 fixture 测试；未执行测试或真实公司行为样本验收。

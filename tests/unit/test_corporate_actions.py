@@ -72,3 +72,34 @@ def test_adjustment_factor_uses_aggregate_share_bonus_ratio():
         rows, previous_closes={("600000.SH", date(2026, 6, 1)): "10"}
     )
     assert factors[0]["theoretical_ex_price"] == Decimal("9.4") / Decimal("1.4")
+
+
+
+def test_previous_close_loader_uses_preferred_dataset_and_rejects_close_conflicts(tmp_path):
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+    from ashare_data.corporate_actions_mapping import load_previous_closes_from_parquet
+
+    path = tmp_path / "preferred.parquet"
+    pq.write_table(pa.Table.from_pylist([{
+        "security_code": "600000.SH",
+        "trade_date": date(2026, 5, 29),
+        "close": 10.25,
+        "conflicts_json": "[]",
+    }]), path)
+    actions = [{"security_code": "600000.SH", "ex_date": date(2026, 6, 1)}]
+    closes = load_previous_closes_from_parquet(
+        tmp_path, actions, parquet_paths=[path], preferred_dataset=True,
+    )
+    assert closes[("600000.SH", date(2026, 6, 1))] == Decimal("10.25")
+
+    pq.write_table(pa.Table.from_pylist([{
+        "security_code": "600000.SH",
+        "trade_date": date(2026, 5, 29),
+        "close": 10.25,
+        "conflicts_json": '[{"field":"close","selected_source":"tqcenter"}]',
+    }]), path)
+    with pytest.raises(ValueError, match="unresolved close conflicts"):
+        load_previous_closes_from_parquet(
+            tmp_path, actions, parquet_paths=[path], preferred_dataset=True,
+        )
