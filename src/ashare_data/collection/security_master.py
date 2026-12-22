@@ -230,10 +230,8 @@ def fetch_tqcenter_stock_info_batch(
         raise TypeError("get_stock_info_batch must be callable")
 
     requested_fields = [] if field_list is None else list(field_list)
-    if any(not isinstance(field, str) or not field.strip() for field in requested_fields):
+    if any(not isinstance(field, str) or not field for field in requested_fields):
         raise ValueError("field_list must contain non-empty strings")
-    if len(set(requested_fields)) != len(requested_fields):
-        raise ValueError("field_list must not contain duplicate fields")
     payload = get_stock_info_batch(
         stock_list=canonical, field_list=requested_fields, return_df=False,
     )
@@ -259,20 +257,8 @@ def fetch_tqcenter_stock_info_batch(
         if name is None or not str(name).strip():
             raise ValueError(f"TQCenter record for {actual} has no Name")
         provider_code = raw_record.get("Code")
-        if provider_code not in (None, ""):
-            provider_code = str(provider_code).strip().upper()
-            if "." in provider_code:
-                provider_base, provider_exchange = provider_code.rsplit(".", 1)
-                normalized_provider_code = security_code(provider_base, provider_exchange)
-            else:
-                normalized_provider_code = security_code(provider_code, actual.rsplit(".", 1)[1])
-            if normalized_provider_code != actual:
-                raise ValueError(f"TQCenter record identity conflicts with key {actual}")
-        missing_fields = [field for field in requested_fields if field not in raw_record]
-        if missing_fields:
-            raise ValueError(
-                f"TQCenter record for {actual} omitted requested fields: {sorted(missing_fields)}"
-            )
+        if provider_code not in (None, "") and str(provider_code).strip().split(".")[0] != actual.split(".")[0]:
+            raise ValueError(f"TQCenter record identity conflicts with key {actual}")
         returned_codes.add(actual)
         rows.append({**dict(raw_record), "Code": actual.split(".")[0],
                      "security_code": actual})

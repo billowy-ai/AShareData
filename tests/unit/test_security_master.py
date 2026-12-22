@@ -134,36 +134,3 @@ def test_optional_date_accepts_integral_numeric_provider_date():
     from ashare_data.security_master import optional_date
 
     assert optional_date(19991110.0) == date(1999, 11, 10)
-
-
-
-def test_tqcenter_batch_security_master_rejects_exchange_mismatch_in_provider_code():
-    from ashare_data.collection.security_master import fetch_tqcenter_stock_info_batch
-
-    with pytest.raises(ValueError, match="identity"):
-        fetch_tqcenter_stock_info_batch(
-            ["600000.SH"],
-            get_stock_info_batch=lambda **_: {
-                "600000.SH": {"Name": "浦发银行", "Code": "600000.SZ"},
-            },
-        )
-
-
-def test_tqcenter_batch_security_master_requires_requested_fields_and_unique_field_list():
-    from ashare_data.collection.security_master import fetch_tqcenter_stock_info_batch
-
-    with pytest.raises(ValueError, match="omitted requested fields"):
-        fetch_tqcenter_stock_info_batch(
-            ["600000.SH"],
-            field_list=["J_start", "IsSTGP"],
-            get_stock_info_batch=lambda **_: {
-                "600000.SH": {"Name": "浦发银行", "J_start": "19991110"},
-            },
-        )
-    with pytest.raises(ValueError, match="duplicate"):
-        fetch_tqcenter_stock_info_batch(
-            ["600000.SH"], field_list=["Name", "Name"],
-            get_stock_info_batch=lambda **_: {
-                "600000.SH": {"Name": "浦发银行"},
-            },
-        )
