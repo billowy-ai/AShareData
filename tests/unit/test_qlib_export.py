@@ -139,3 +139,18 @@ def test_qlib_csv_converter_rejects_invalid_ohlc_and_nonpositive_factor(tmp_path
         writer.writerow(["2026-01-05", "10", "9", "8", "10.5", "100", "1000", "1"])
     with pytest.raises(ValueError, match="high is below"):
         validate_qlib_csv_inputs(tmp_path)
+
+
+
+def test_qlib_csv_converter_rejects_invalid_instrument_filename(tmp_path):
+    import csv
+    import pytest
+    from scripts.convert_qlib_csv_to_bin import validate_qlib_csv_inputs
+
+    path = tmp_path / "SHABCDEF.csv"
+    with path.open("w", newline="", encoding="utf-8") as stream:
+        writer = csv.writer(stream)
+        writer.writerow(["date", "open", "high", "low", "close", "volume", "money", "factor"])
+        writer.writerow(["2026-01-05", "10", "11", "9", "10.5", "100", "1000", "1"])
+    with pytest.raises(ValueError, match="invalid Qlib CN instrument filename"):
+        validate_qlib_csv_inputs(tmp_path)

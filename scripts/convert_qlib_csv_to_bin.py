@@ -12,7 +12,6 @@ from pathlib import Path
 def validate_qlib_csv_inputs(csv_dir: Path) -> dict:
     """Validate exported per-instrument CSVs before invoking Qlib's converter."""
     import csv
-    import math
     import re
     from datetime import date
     from decimal import Decimal, InvalidOperation
@@ -29,7 +28,7 @@ def validate_qlib_csv_inputs(csv_dir: Path) -> dict:
     all_dates = set()
     for path in paths:
         symbol = path.stem
-        if not re.fullmatch(r"(?:SH|SZ|BJ)\\d{6}", symbol):
+        if not re.fullmatch(r"(?:SH|SZ|BJ)\d{6}", symbol):
             raise ValueError(f"invalid Qlib CN instrument filename: {path.name}")
         if symbol in instruments:
             raise ValueError(f"duplicate Qlib instrument: {symbol}")
