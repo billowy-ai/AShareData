@@ -33,3 +33,49 @@ def test_financial_fact_requires_available_timestamp_and_period_bound():
   normalize_financial_facts([{"security_code":"600000.SH","report_period":"2025-12-31","statement_type":"income","metric_code":"x","revision_id":"r1"}],source="fixture",collected_at=NOW,start_period=date(2025,1,1),end_period=date(2025,12,31))
  with pytest.raises(ValueError,match="outside"):
   normalize_financial_facts([fact("r1",NOW,"1")],source="fixture",collected_at=NOW,start_period=date(2024,1,1),end_period=date(2024,12,31))
+
+
+
+def test_security_event_approval_binds_to_parent_cninfo_announcement():
+ from ashare_data.security_events_pipeline import bind_security_events_to_announcements
+ from ashare_data.security_events import normalize_security_events
+
+ announced=datetime(2026,12,18,8,30,tzinfo=timezone.utc)
+ parent=[{
+  "security_code":"600000.SH","source_record_id":"ann-001",
+  "announcement_date":date(2026,12,18),"announced_at":announced,
+  "source_url":"https://www.cninfo.com.cn/notice/ann-001",
+ }]
+ approved=bind_security_events_to_announcements([{
+  "security_code":"600000.SH","source_record_id":"ann-001",
+  "event_type":"risk_warning_applied","event_subtype":"ST",
+  "effective_date":"2026-12-21","revision_id":"review-v1",
+ }],parent)
+ rows=normalize_security_events(
+  approved,source="cninfo",collected_at=NOW,
+ )
+ assert rows[0]["announcement_date"]==date(2026,12,18)
+ assert rows[0]["announced_at"]==announced
+ assert rows[0]["effective_date"]==date(2026,12,21)
+ assert rows[0]["source_url"]==parent[0]["source_url"]
+
+
+def test_security_event_approval_rejects_unknown_or_mismatched_announcement():
+ from ashare_data.security_events_pipeline import bind_security_events_to_announcements
+
+ parent=[{
+  "security_code":"600000.SH","source_record_id":"ann-001",
+  "announcement_date":date(2026,12,18),
+  "announced_at":datetime(2026,12,18,8,30,tzinfo=timezone.utc),
+  "source_url":"https://www.cninfo.com.cn/notice/ann-001",
+ }]
+ with pytest.raises(ValueError,match="not found"):
+  bind_security_events_to_announcements([{
+   "security_code":"600000.SH","source_record_id":"missing",
+   "event_type":"risk_warning_applied","revision_id":"r1",
+  }],parent)
+ with pytest.raises(ValueError,match="security_code"):
+  bind_security_events_to_announcements([{
+   "security_code":"000001.SZ","source_record_id":"ann-001",
+   "event_type":"risk_warning_applied","revision_id":"r1",
+  }],parent)

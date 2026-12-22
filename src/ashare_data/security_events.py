@@ -10,7 +10,7 @@ _EVENT_TYPES={"risk_warning_applied","risk_warning_changed","risk_warning_remove
 def normalize_security_events(records: Iterable[Mapping[str,Any]], *, source: str,
     collected_at: datetime, max_rows: int=1000) -> list[dict[str,Any]]:
     if collected_at.tzinfo is None or collected_at.utcoffset() is None: raise ValueError("collected_at must be timezone aware")
-    if not 1<=max_rows<=1000: raise ValueError("max_rows must be between 1 and 1000")
+    if isinstance(max_rows,bool) or not isinstance(max_rows,int) or max_rows < 1: raise ValueError("max_rows must be a positive integer")
     rows=[]; seen=set()
     for raw in records:
         code=raw.get("security_code")

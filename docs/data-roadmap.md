@@ -1238,3 +1238,12 @@ been executed in this development batch; no GitHub Actions workflow was run.
 - 如果首选数据集在除权日前最近一个交易日的 close 存在未解决来源冲突，则拒绝计算该事件的复权因子；不会用优先级选择掩盖收盘价冲突。
 - 若尚无 stock_daily_preferred 数据集，则保留原有严格策略：从各来源 stock_daily Parquet 读取前收盘价，发现不同来源冲突即拒绝。
 - 新增前收盘价读取和冲突保护 fixture 测试；未执行测试或真实公司行为样本验收。
+
+
+### D05 Loop 批次 1：风险事件公告审核发布链路（2026-12-22）
+
+- 新增安全事件的审核发布 pipeline：输入事件必须引用已采集的 CNINFO 公告 source_record_id，并自动绑定公告日期、公告时间和公告链接。
+- 不从公告标题自动推断 ST/*ST 或生效日期；event_type、event_subtype、effective_date、end_date 必须由审核后的 JSONL 明确提供。
+- 新增 security_events 质量规则，并扩展事件规范化批次上限为正整数（不再限制 1000 条）。
+- 事件发布要求一个或多个已登记且质量通过的 security_event_announcements Manifest 作为父节点，形成可审计血缘。
+- 本批增加公告绑定与错配拒绝测试；未执行测试或真实公告覆盖验收。
