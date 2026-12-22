@@ -42,11 +42,23 @@ def normalize_security_events(records: Iterable[Mapping[str,Any]], *, source: st
     return sorted(rows,key=lambda r:(r["announcement_date"] or date.min,r["event_id"]))
 
 def security_events_known_as_of(records: Iterable[Mapping[str,Any]], as_of: date) -> list[Mapping[str,Any]]:
-    """Only return events announced by as_of; effective dates remain separate."""
+    """Only return events announced by the China-market local date; effective dates remain separate."""
+    from zoneinfo import ZoneInfo
+
+    if type(as_of) is not date:
+        raise TypeError("as_of must be datetime.date")
+    market_tz = ZoneInfo("Asia/Shanghai")
     result=[]
     for row in records:
-        known_date=row.get("announcement_date") or (row.get("announced_at").date() if row.get("announced_at") else None)
-        if known_date is not None and known_date<=as_of: result.append(row)
+        announced_at = row.get("announced_at")
+        if announced_at is not None:
+            if not isinstance(announced_at, datetime) or announced_at.tzinfo is None or announced_at.utcoffset() is None:
+                raise ValueError("announced_at must be a timezone-aware datetime")
+            known_date = announced_at.astimezone(market_tz).date()
+        else:
+            known_date = row.get("announcement_date")
+        if known_date is not None and known_date <= as_of:
+            result.append(row)
     return result
 
 def risk_warning_state_as_of(records: Iterable[Mapping[str,Any]], security: str, as_of: date) -> str|None:

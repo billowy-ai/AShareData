@@ -110,3 +110,29 @@ def test_security_event_table_passes_schema_and_quality_validation():
  )
  assert table.num_rows==1
  assert report.passed is True
+
+
+
+def test_security_event_timestamp_visibility_uses_china_market_date():
+    announced_at = datetime(2026, 12, 18, 16, 30, tzinfo=timezone.utc)
+    rows = normalize_security_events([{
+        "security_code": "600000.SH",
+        "event_type": "risk_warning_applied",
+        "event_subtype": "ST",
+        "announced_at": announced_at,
+        "effective_date": "2026-12-20",
+        "revision_id": "late-utc-announcement",
+    }], source="fixture", collected_at=NOW)
+    assert security_events_known_as_of(rows, date(2026, 12, 18)) == []
+    assert len(security_events_known_as_of(rows, date(2026, 12, 19))) == 1
+
+
+def test_security_event_as_of_rejects_datetime_and_invalid_announcement_timestamp():
+    rows = normalize_security_events([{
+        "security_code": "600000.SH",
+        "event_type": "other",
+        "announcement_date": "2026-12-18",
+        "revision_id": "r1",
+    }], source="fixture", collected_at=NOW)
+    with pytest.raises(TypeError, match="datetime.date"):
+        security_events_known_as_of(rows, datetime(2026, 12, 18, tzinfo=timezone.utc))
