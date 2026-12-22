@@ -72,7 +72,7 @@ def test_three_sources_normalize_index_daily_to_same_units(
     )
     row = collector.collect(request)[0]
     assert row["index_code"] == "000001.SH"
-    assert row["trade_date"] == "2026-12-14"
+    assert row["trade_date"] == date(2026, 12, 14)
     assert row["volume"] == 1200
     assert row["turnover"] == 1234500
     assert row["open"] == 10

@@ -267,7 +267,7 @@ def test_tqcenter_financial_facts_cli_publishes_raw_and_pit_normalized_data(tmp_
     assert len(files) == 1
     rows = pq.read_table(files[0]).to_pylist()
     eps = next(row for row in rows if row["metric_code"] == "basic_eps")
-    assert str(eps["metric_value"]) == "0"
+    assert eps["metric_value"] == Decimal("0")
     assert eps["available_at"].isoformat() == "2025-04-03T15:59:59+00:00"
 
 

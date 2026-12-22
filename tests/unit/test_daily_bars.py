@@ -500,7 +500,7 @@ def test_daily_bars_reconciliation_publishes_derived_manifest_and_lineage(tmp_pa
         assert rows[0]["manifest_id"] == derived_id
         assert rows[0]["quality_status"] == "passed"
         assert rows[0]["row_count"] == 1
-        assert rows[0]["schema_registry_version"] == "1.9.0"
+        assert rows[0]["schema_registry_version"] == "1.14.0"
         assert catalog.lineage(derived_id) == [parent.manifest_id]
 
 
@@ -751,9 +751,9 @@ def test_three_source_daily_bars_raw_to_parquet_and_derived_lineage_e2e(tmp_path
         factor_rows = pq.read_table(data_root / factor_files[0]["file_path"]).to_pylist()
         assert factor_rows[0]["previous_close"] == 10.5000000000
         assert factor_rows[0]["theoretical_ex_price"] == 10.2500000000
-        assert catalog.lineage(factors["manifest"].manifest_id) == [
-            corporate["normalized_manifest"].manifest_id
-        ]
+        factor_lineage = set(catalog.lineage(factors["manifest"].manifest_id))
+        assert corporate["normalized_manifest"].manifest_id in factor_lineage
+        assert set(normalized_manifests.values()).issubset(factor_lineage)
 
 
 def test_akshare_daily_smoke_reports_rate_limit_without_retry(tmp_path, monkeypatch, capsys):

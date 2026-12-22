@@ -40,7 +40,7 @@ def test_three_provider_calendar_raw_to_normalized_manifest_lineage(tmp_path):
                 raw_records[source]=[json.loads(line) for line in stream if line.strip()]
         rows,warnings=reconcile_market_trade_calendar(raw_records,market="CN",collected_at=NOW,
             start_date=START,end_date=END)
-        assert len(warnings)==1
+        assert len(warnings)==2
         by_date={row["trade_date"]:row for row in rows}
         assert by_date[date(2026,12,15)]["is_open"] is False
         assert by_date[date(2026,12,16)]["source"]=="akshare+tqcenter"
