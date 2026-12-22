@@ -1209,3 +1209,24 @@ been executed in this development batch; no GitHub Actions workflow was run.
 ### D02 Loop 批次 3（2026-12-22）
 - 新增经审核停复牌证据 JSONL 的正式发布入口，复用统一数据集发布管线，并要求 RAW Manifest 血缘。
 - 未新增未经验证的数据源适配器；真实停复牌数据覆盖仍为待验证项。
+
+
+## D02 / D03 Loop 开发进度（2026-12-22）
+
+### D02 交易日历与交易状态
+
+- [x] 交易日历来源覆盖审计：显式统计每个来源的观察日、开闭市证据和未知日期。
+- [x] 日历健康报告：区分基准源覆盖缺口、未知日期和来源冲突，写入 Manifest 参数。
+- [x] 停复牌事件规范化和 PIT 状态重建（此前已有）。
+- [x] 经审核停复牌事件 JSONL 发布入口：复用 Schema、Quality、Parquet、Manifest、Catalog，并强制 source_record_id 与 RAW Manifest 血缘。
+- [ ] 真实停复牌事件来源适配与历史完整性验收；当前不宣称已覆盖 TQCenter / AKShare / 交易所公告的完整历史。
+
+### D03 历史行情
+
+- [x] 三源个股未复权日线 RAW / NORMALIZED 采集入口（此前已有）。
+- [x] 跨源数值对账和来源覆盖缺口识别（此前已有）。
+- [x] 新增按交易日历和证券有效区间计算个股日线预期覆盖率；未知/不完整日历不能标记为完整。
+- [x] 新增 TQCenter > AKShare > BaoStock 的逐字段优先选择，保留字段来源与冲突明细。
+- [x] 新增 stock_daily_preferred DERIVED Schema、质量规则和发布 CLI；每个输入必须绑定同来源且质量通过的 stock_daily Manifest。
+- [ ] 全市场全历史采集、TQCenter Windows 原生接口/单位验证、AKShare 历史稳定性和跨源独立样本核验。
+- [ ] 指数和行业/板块行情统一优先层与覆盖审计；当前指数日线已有独立三源采集和对账基础，行业日线尚需按真实接口能力推进。

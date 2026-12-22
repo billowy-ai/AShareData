@@ -71,6 +71,8 @@ def main():
     coverage_audit=None
     if bool(args.calendar_parquet) != bool(args.security_ranges_json):
         raise SystemExit("--calendar-parquet and --security-ranges-json must be supplied together")
+    if args.calendar_coverage_json and not args.calendar_parquet:
+        raise SystemExit("--calendar-coverage-json requires --calendar-parquet and --security-ranges-json")
     if args.calendar_parquet:
         calendar_path=Path(args.calendar_parquet)
         ranges_path=Path(args.security_ranges_json)
