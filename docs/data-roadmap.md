@@ -1313,3 +1313,6 @@ python scripts/collect_akshare_shareholder_counts.py \
 - 默认拒绝存在跨源冲突的行情行；只有明确传入 allow-conflicts 才允许导出。
 - 本批只负责 Qlib CSV 输入格式，不调用 Qlib dump_bin，也不生成 .bin；本地 Qlib 转换步骤按官方 dump_bin 文档执行。
 - 本批尚未执行测试或导出；qfq 因子完整性未验证。
+
+
+Qlib 导出前必须先生成完整覆盖报告。对账命令使用 preferred Parquet 作为覆盖输入，并提供交易日历、日历覆盖证据、证券生命周期区间以及完整停复牌事件数据。只有覆盖审计为 complete 才可导出，避免 Qlib 将未解释的数据缺口按 NaN 处理成停牌。
