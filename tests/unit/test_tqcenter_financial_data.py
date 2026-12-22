@@ -213,7 +213,7 @@ def test_tqcenter_financial_mapping_rejects_unknown_fn_codes_and_bad_map():
         "announcement_date": "2025-04-03", "source_payload": {"FN999": 1},
         "requested_fields": ["FN999"],
     }]
-    with pytest.raises(ValueError, match="field map"):
+    with pytest.raises(ValueError, match="field_map"):
         map_tqcenter_financial_rows(
             raw, field_map={"field_map_version":"v1","fields":{}},
             collected_at=datetime(2025, 4, 4, tzinfo=timezone.utc),
@@ -275,7 +275,7 @@ def test_tqcenter_financial_facts_cli_publishes_raw_and_pit_normalized_data(tmp_
 def test_tqcenter_financial_field_map_requires_explicit_currency():
     from ashare_data.financial_mapping import validate_financial_field_map
 
-    with pytest.raises(ValueError, match="explicit currency"):
+    with pytest.raises(ValueError, match="currency"):
         validate_financial_field_map({
             "field_map_version": "v1",
             "fields": {

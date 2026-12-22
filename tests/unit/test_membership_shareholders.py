@@ -87,8 +87,9 @@ def test_gpjy_field_map_expands_components_and_keeps_zero():
   ]}},
  },collected_at=datetime(2026,12,19,tzinfo=timezone.utc))
  assert len(rows)==2
- assert rows[0]["metric_value"]==Decimal("0")
- assert rows[1]["metric_value"]==Decimal("2500")
+ by_metric={row["metric_code"]:row["metric_value"] for row in rows}
+ assert by_metric["increase_shares"]==Decimal("0")
+ assert by_metric["decrease_shares"]==Decimal("2500")
  assert rows[0]["available_at"]==datetime(2026,12,18,15,59,59,tzinfo=timezone.utc)
 
 
