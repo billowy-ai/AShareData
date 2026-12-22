@@ -1494,3 +1494,13 @@ python scripts/publish_shareholder_events.py \
   --parent-manifest <raw-evidence-manifest-id> \
   --run-id shareholder-events-2026
 ```
+
+
+### D03 / D07 Loop 补充：行业日线与指数/行业覆盖审计
+
+- [x] 复用现有 AKShare Eastmoney 行业主数据和行业日线 RAW → NORMALIZED 管道。
+- [x] 增加 TQCenter-first 的 `industry_daily_preferred` DERIVED 层，按字段选择并保留冲突。
+- [x] 增加行业日线基于交易日历与 taxonomy/version/industry 有效区间的 coverage audit。
+- [x] 增加指数日线基于交易日历与 index 有效区间的 coverage audit。
+- [ ] TQCenter 行业历史接口字段和单位仍需 Windows 本地验证；BaoStock 没有被虚构为行业指数日线源。
+- [ ] 行业历史范围必须由真实分类版本/有效期证据提供，不能把当前行业分类回填历史。

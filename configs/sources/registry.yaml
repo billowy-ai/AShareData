@@ -1,4 +1,4 @@
-source_registry_version: "1.3.0"
+source_registry_version: "1.4.0"
 sources:
   - source_id: tqcenter
     name: TongDaXin TQCenter
@@ -19,7 +19,7 @@ sources:
     source_type: python_library
     status: configured
     priority: 3
-    domains: [security, lifecycle, calendar, market, index, corporate_actions, financial]
+    domains: [security, lifecycle, calendar, market, index, corporate_actions, financial, industry]
     notes: Secondary supplementary/fallback source after TQCenter and, where suitable, AKShare. query_stock_basic exposes ipoDate/outDate/type/status for lifecycle enrichment; historical coverage and full-market completeness still require reconciliation. Corporate-action dividend adapter and source mapping are implemented; live dividend endpoint remains unverified. Daily-bars and index-daily live endpoints remain unverified. Quarterly financial statement APIs are implemented as a supplementary PIT source; query completeness and field units remain unverified.
   - source_id: efinance
     name: efinance
