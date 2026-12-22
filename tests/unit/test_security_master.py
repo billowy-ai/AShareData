@@ -40,6 +40,7 @@ def test_tq_offline():
         exchange="SZ", columns={"code": "Code", "name": "Name"}, collected_at=NOW)
     assert row["source"] == "tqcenter"
     assert row["list_status"] == "unknown"
+    assert row["security_type"] == "unknown"
     with pytest.raises(ValueError):
         map_tqcenter_record({"c": "000001"}, exchange="SZ",
             columns={"code": "c"}, collected_at=datetime(2026, 1, 1))
@@ -134,3 +135,51 @@ def test_optional_date_accepts_integral_numeric_provider_date():
     from ashare_data.security_master import optional_date
 
     assert optional_date(19991110.0) == date(1999, 11, 10)
+
+
+
+def test_tqcenter_batch_rejects_provider_code_with_conflicting_exchange():
+    from ashare_data.collection.security_master import fetch_tqcenter_stock_info_batch
+
+    with pytest.raises(ValueError, match="identity"):
+        fetch_tqcenter_stock_info_batch(
+            ["600000.SH"],
+            get_stock_info_batch=lambda **_: {
+                "600000.SH": {"Code": "600000.SZ", "Name": "浦发银行"},
+            },
+        )
+
+
+def test_tqcenter_batch_rejects_duplicate_or_blank_requested_fields():
+    from ashare_data.collection.security_master import fetch_tqcenter_stock_info_batch
+
+    provider = lambda **_: {"600000.SH": {"Name": "浦发银行"}}
+    with pytest.raises(ValueError, match="duplicate"):
+        fetch_tqcenter_stock_info_batch(
+            ["600000.SH"], get_stock_info_batch=provider,
+            field_list=["Name", "Name"],
+        )
+    with pytest.raises(ValueError, match="non-empty"):
+        fetch_tqcenter_stock_info_batch(
+            ["600000.SH"], get_stock_info_batch=provider,
+            field_list=["Name", "  "],
+        )
+
+
+def test_tqcenter_security_type_requires_explicit_classification():
+    row = map_tqcenter_record(
+        {"Code": "510300", "Name": "沪深300ETF"},
+        exchange="SH",
+        columns={"code": "Code", "name": "Name"},
+        collected_at=NOW,
+    )
+    assert row["security_type"] == "unknown"
+
+    classified = map_tqcenter_record(
+        {"Code": "510300", "Name": "沪深300ETF"},
+        exchange="SH",
+        columns={"code": "Code", "name": "Name"},
+        collected_at=NOW,
+        security_type="fund",
+    )
+    assert classified["security_type"] == "fund"

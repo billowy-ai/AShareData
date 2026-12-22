@@ -32,15 +32,17 @@ def optional_date(value):
     return date.fromisoformat(value)
 
 
-def normalize_security(row, *, source, exchange, collected_at, status="unknown"):
+def normalize_security(row, *, source, exchange, collected_at, status="unknown", security_type="stock"):
     if collected_at.tzinfo is None or collected_at.utcoffset() is None:
         raise ValueError("collected_at must be timezone aware")
     if status not in {"listed", "delisted", "suspended", "unknown"}:
         raise ValueError("invalid list status")
+    if security_type not in {"stock", "index", "fund", "bond", "other", "unknown"}:
+        raise ValueError("invalid security type")
     code = security_code(row["code"], exchange)
     return {
         "security_code": code, "security_name": row.get("name"),
-        "exchange": code.rsplit(".", 1)[1], "security_type": "stock",
+        "exchange": code.rsplit(".", 1)[1], "security_type": security_type,
         "security_subtype": None, "currency": "CNY",
         "list_date": optional_date(row.get("list_date")),
         "last_trade_date": optional_date(row.get("last_trade_date")),
@@ -64,10 +66,11 @@ def map_akshare_rows(records, *, exchange, columns, collected_at, status="unknow
     ) for row in rows]
 
 
-def map_tqcenter_record(record, *, exchange, columns, collected_at, status="unknown"):
+def map_tqcenter_record(record, *, exchange, columns, collected_at, status="unknown", security_type="unknown"):
     return normalize_security(
         {target: record.get(origin) for target, origin in columns.items()},
-        source="tqcenter", exchange=exchange, collected_at=collected_at, status=status
+        source="tqcenter", exchange=exchange, collected_at=collected_at, status=status,
+        security_type=security_type,
     )
 
 
