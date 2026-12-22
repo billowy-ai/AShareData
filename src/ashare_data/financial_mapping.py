@@ -12,7 +12,7 @@ from .financial import normalize_financial_facts
 _ALLOWED_STATEMENTS = {"income", "balance", "cashflow"}
 
 
-def validate_financial_field_map(field_map: Mapping[str, Any]) -> dict[str, Any]:
+def validate_financial_field_map(field_map: Mapping[str, Any], *, require_fn: bool = True) -> dict[str, Any]:
     if not isinstance(field_map, Mapping):
         raise TypeError("field_map must be a mapping")
     version = field_map.get("field_map_version")
@@ -24,9 +24,9 @@ def validate_financial_field_map(field_map: Mapping[str, Any]) -> dict[str, Any]
     normalized = {}
     identities = set()
     for raw_code, spec in fields.items():
-        code = str(raw_code).strip().upper()
-        if not code.startswith("FN") or not code[2:].isdigit():
-            raise ValueError(f"invalid TQCenter financial field code: {raw_code!r}")
+        code = str(raw_code).strip().upper() if require_fn else str(raw_code).strip()
+        if not code or (require_fn and (not code.startswith("FN") or not code[2:].isdigit())):
+            raise ValueError(f"invalid financial field code: {raw_code!r}")
         if not isinstance(spec, Mapping):
             raise TypeError(f"field map entry {code} must be a mapping")
         metric = spec.get("metric_code")
@@ -117,6 +117,73 @@ def map_tqcenter_financial_rows(
     periods = [datetime.fromisoformat(str(row["report_period"])).date() for row in facts]
     return normalize_financial_facts(
         facts, source="tqcenter", collected_at=collected_at,
+        start_period=min(periods), end_period=max(periods),
+        max_rows=max(1, len(facts)),
+    )
+
+
+
+def map_baostock_financial_rows(
+    raw_rows: Sequence[Mapping[str, Any]], *,
+    field_map: Mapping[str, Any], collected_at: datetime,
+) -> list[dict[str, Any]]:
+    """Expand BaoStock statement fields into the canonical financial-fact schema."""
+    mapping = validate_financial_field_map(field_map, require_fn=False)
+    if collected_at.tzinfo is None or collected_at.utcoffset() is None:
+        raise ValueError("collected_at must be timezone-aware")
+    local_tz = ZoneInfo("Asia/Shanghai")
+    facts = []
+    for row_index, raw in enumerate(raw_rows):
+        payload = raw.get("source_payload")
+        if not isinstance(payload, Mapping):
+            raise ValueError(f"BaoStock financial RAW row {row_index} is missing source_payload")
+        code = raw.get("security_code")
+        report_period = raw.get("report_period")
+        announcement = raw.get("announcement_date")
+        if not isinstance(code, str) or not report_period or not announcement:
+            raise ValueError(f"BaoStock financial RAW row {row_index} is missing identity/date fields")
+        requested = [str(item) for item in raw.get("requested_fields", [])]
+        if not requested:
+            requested = sorted(key for key in payload if key in mapping["fields"])
+        unknown = sorted(set(requested) - set(mapping["fields"]))
+        if unknown:
+            raise ValueError(f"BaoStock fields are not present in explicit field map: {unknown}")
+        missing = sorted(set(requested) - set(payload))
+        if missing:
+            raise ValueError(f"BaoStock RAW row omitted mapped fields: {missing}")
+        period = str(report_period)
+        announcement_text = str(announcement)
+        available_at = datetime.combine(
+            datetime.fromisoformat(announcement_text).date(), time(23, 59, 59), tzinfo=local_tz,
+        ).astimezone(timezone.utc)
+        if available_at > collected_at.astimezone(timezone.utc):
+            raise ValueError("BaoStock financial announcement date is later than collection time")
+        for field in requested:
+            spec = mapping["fields"][field]
+            value = payload.get(field)
+            identity = {
+                "security_code": code, "report_period": period,
+                "announcement_date": announcement_text, "field_code": field,
+                "value": value, "source_record_id": raw.get("source_record_id"),
+            }
+            digest = hashlib.sha256(json.dumps(
+                identity, sort_keys=True, ensure_ascii=False, default=str,
+                separators=(",", ":"),
+            ).encode("utf-8")).hexdigest()
+            facts.append({
+                "security_code": code, "report_period": period,
+                "statement_type": spec["statement_type"],
+                "metric_code": spec["metric_code"], "metric_value": value,
+                "unit": spec["unit"], "currency": spec["currency"],
+                "announcement_date": announcement_text, "available_at": available_at,
+                "revision_id": digest, "consolidation_scope": spec["consolidation_scope"],
+                "source_record_id": f"baostock-financial:{raw.get('source_record_id')}:{field}",
+            })
+    if not facts:
+        raise ValueError("BaoStock financial batch produced no mapped facts")
+    periods = [datetime.fromisoformat(str(row["report_period"])).date() for row in facts]
+    return normalize_financial_facts(
+        facts, source="baostock", collected_at=collected_at,
         start_period=min(periods), end_period=max(periods),
         max_rows=max(1, len(facts)),
     )
