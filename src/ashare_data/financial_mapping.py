@@ -187,3 +187,70 @@ def map_baostock_financial_rows(
         start_period=min(periods), end_period=max(periods),
         max_rows=max(1, len(facts)),
     )
+
+
+
+def map_akshare_financial_rows(
+    raw_rows: Sequence[Mapping[str, Any]], *,
+    field_map: Mapping[str, Any], collected_at: datetime,
+) -> list[dict[str, Any]]:
+    """Expand AKShare/Sina statement columns into canonical PIT financial facts."""
+    mapping = validate_financial_field_map(field_map, require_fn=False)
+    if collected_at.tzinfo is None or collected_at.utcoffset() is None:
+        raise ValueError("collected_at must be timezone-aware")
+    local_tz = ZoneInfo("Asia/Shanghai")
+    facts = []
+    for row_index, raw in enumerate(raw_rows):
+        payload = raw.get("source_payload")
+        if not isinstance(payload, Mapping):
+            raise ValueError(f"AKShare financial RAW row {row_index} is missing source_payload")
+        code = raw.get("security_code")
+        report_period = raw.get("report_period")
+        announcement = raw.get("announcement_date")
+        if not isinstance(code, str) or not report_period or not announcement:
+            raise ValueError(f"AKShare financial RAW row {row_index} is missing identity/date fields")
+        requested = [str(item) for item in raw.get("requested_fields", [])]
+        if not requested:
+            requested = sorted(key for key in payload if key in mapping["fields"])
+        unknown = sorted(set(requested) - set(mapping["fields"]))
+        if unknown:
+            raise ValueError(f"AKShare fields are not present in explicit field map: {unknown}")
+        missing = sorted(set(requested) - set(payload))
+        if missing:
+            raise ValueError(f"AKShare RAW row omitted mapped fields: {missing}")
+        period = str(report_period)
+        announcement_text = str(announcement)
+        available_at = datetime.combine(
+            datetime.fromisoformat(announcement_text).date(), time(23, 59, 59), tzinfo=local_tz,
+        ).astimezone(timezone.utc)
+        if available_at > collected_at.astimezone(timezone.utc):
+            raise ValueError("AKShare financial announcement date is later than collection time")
+        for field in requested:
+            spec = mapping["fields"][field]
+            value = payload.get(field)
+            identity = {
+                "security_code": code, "report_period": period,
+                "announcement_date": announcement_text, "field_code": field,
+                "value": value, "source_record_id": raw.get("source_record_id"),
+            }
+            digest = hashlib.sha256(json.dumps(
+                identity, sort_keys=True, ensure_ascii=False, default=str,
+                separators=(",", ":"),
+            ).encode("utf-8")).hexdigest()
+            facts.append({
+                "security_code": code, "report_period": period,
+                "statement_type": spec["statement_type"],
+                "metric_code": spec["metric_code"], "metric_value": value,
+                "unit": spec["unit"], "currency": spec["currency"],
+                "announcement_date": announcement_text, "available_at": available_at,
+                "revision_id": digest, "consolidation_scope": spec["consolidation_scope"],
+                "source_record_id": f"akshare-financial:{raw.get('source_record_id')}:{field}",
+            })
+    if not facts:
+        raise ValueError("AKShare financial batch produced no mapped facts")
+    periods = [datetime.fromisoformat(str(row["report_period"])).date() for row in facts]
+    return normalize_financial_facts(
+        facts, source="akshare", collected_at=collected_at,
+        start_period=min(periods), end_period=max(periods),
+        max_rows=max(1, len(facts)),
+    )
