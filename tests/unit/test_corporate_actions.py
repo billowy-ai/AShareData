@@ -145,3 +145,32 @@ def test_hfq_base_date_cannot_be_later_than_bar_date():
     with pytest.raises(ValueError, match="base_date cannot be later"):
         adjust_price("10", "600000.SH", date(2026, 5, 29), [],
                      mode="hfq", base_date=date(2026, 6, 2))
+
+
+
+def test_adjustment_factor_refuses_unknown_corporate_action_terms():
+    rows = normalize_corporate_actions(
+        [action(cash_dividend_per_share=None, bonus_share_ratio=None,
+                transfer_share_ratio=None, share_bonus_ratio=None,
+                rights_issue_ratio=None, rights_issue_price=None)],
+        source="fixture", collected_at=NOW,
+        start_date=date(2026, 1, 1), end_date=date(2026, 12, 31),
+    )
+    with pytest.raises(ValueError, match="terms are unknown"):
+        calculate_adjustment_factors(
+            rows, previous_closes={("600000.SH", date(2026, 6, 1)): "10"}
+        )
+
+
+def test_adjustment_factor_accepts_explicit_zero_cash_dividend():
+    rows = normalize_corporate_actions(
+        [action(cash_dividend_per_share="0", bonus_share_ratio=None,
+                transfer_share_ratio=None, share_bonus_ratio=None,
+                rights_issue_ratio=None, rights_issue_price=None)],
+        source="fixture", collected_at=NOW,
+        start_date=date(2026, 1, 1), end_date=date(2026, 12, 31),
+    )
+    factors = calculate_adjustment_factors(
+        rows, previous_closes={("600000.SH", date(2026, 6, 1)): "10"}
+    )
+    assert factors[0]["adjustment_factor"] == Decimal("1")

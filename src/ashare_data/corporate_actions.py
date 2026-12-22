@@ -103,16 +103,32 @@ def calculate_adjustment_factors(actions: Iterable[Mapping[str, Any]], *,
             )
         previous = _decimal(previous_closes.get((code, ex_date)), "previous_close")
         if previous is None or previous <= 0: raise ValueError(f"positive previous close missing for {code} on {ex_date}")
+        numeric_fields = (
+            "cash_dividend_per_share", "bonus_share_ratio", "transfer_share_ratio",
+            "share_bonus_ratio", "rights_issue_ratio",
+        )
+        if not any(a.get(field) is not None for a in group for field in numeric_fields):
+            raise ValueError(
+                f"corporate-action terms are unknown for {code} on {ex_date}; "
+                "refuse to publish a neutral factor from missing source values"
+            )
         cash = sum((_decimal(a.get("cash_dividend_per_share"),"cash_dividend_per_share",default=Decimal("0")) for a in group), Decimal("0"))
         bonus = sum((_decimal(a.get("bonus_share_ratio"),"bonus_share_ratio",default=Decimal("0")) for a in group), Decimal("0"))
         transfer = sum((_decimal(a.get("transfer_share_ratio"),"transfer_share_ratio",default=Decimal("0")) for a in group), Decimal("0"))
         share_bonus = sum((_decimal(a.get("share_bonus_ratio"),"share_bonus_ratio",default=Decimal("0")) for a in group), Decimal("0"))
         rights = sum((_decimal(a.get("rights_issue_ratio"),"rights_issue_ratio",default=Decimal("0")) for a in group), Decimal("0"))
         rights_value = sum((_decimal(a.get("rights_issue_ratio"),"rights_issue_ratio",default=Decimal("0")) * _decimal(a.get("rights_issue_price"),"rights_issue_price",default=Decimal("0")) for a in group), Decimal("0"))
-        theoretical = (previous - cash + rights_value) / (Decimal("1") + bonus + transfer + share_bonus + rights)
-        if theoretical <= 0: raise ValueError(f"non-positive theoretical ex-right price for {code} on {ex_date}")
+        denominator = Decimal("1") + bonus + transfer + share_bonus + rights
+        if denominator <= 0:
+            raise ValueError(f"non-positive share conversion denominator for {code} on {ex_date}")
+        theoretical = (previous - cash + rights_value) / denominator
+        if not theoretical.is_finite() or theoretical <= 0:
+            raise ValueError(f"non-positive or non-finite theoretical ex-right price for {code} on {ex_date}")
+        factor = previous / theoretical
+        if not factor.is_finite() or factor <= 0:
+            raise ValueError(f"invalid adjustment factor for {code} on {ex_date}")
         results.append({"security_code":code,"ex_date":ex_date,"previous_close":previous,
-            "theoretical_ex_price":theoretical,"adjustment_factor":previous/theoretical,
+            "theoretical_ex_price":theoretical,"adjustment_factor":factor,
             "source_action_ids":",".join(sorted(str(a["action_id"]) for a in group)),
             "calculation_version":calculation_version})
     return results
