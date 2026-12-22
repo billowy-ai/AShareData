@@ -1512,3 +1512,17 @@ python scripts/publish_shareholder_events.py \
 - 保留上游接口、原始字段、报告期、公告日/事件日、证券代码和确定性 source_record_id。
 - 这些数据目前进入 RAW，不在未核验单位/公告时点前直接生成 PIT 事件或因子。
 - 当前未发现可确认的 AKShare 股权质押明细接口，因此不伪造质押采集适配器；质押继续列为待确认来源。
+
+
+AKShare 股东/解禁/大宗 RAW 采集示例：
+
+```bash
+python scripts/collect_akshare_shareholder_activity.py \
+  --event-types free_top10_holders,restricted_release,block_trade \
+  --report-dates 20250930,20251231 \
+  --start-date 2026-01-01 --end-date 2026-12-31 \
+  --max-total-rows 1000000 \
+  --run-id akshare-holder-activity-2026
+```
+
+如需完整十大股东（非仅流通股东），可增加 `top10_holders`；默认按 6 类股东类型 × 4 类持股变动筛选拉取，建议先小范围验证再扩大历史日期，避免高频请求。
