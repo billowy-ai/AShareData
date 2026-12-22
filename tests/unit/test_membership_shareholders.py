@@ -161,3 +161,26 @@ def test_shareholder_events_reject_naive_available_at_and_invalid_batch_limit():
   normalize_shareholder_events([raw],source="fixture",collected_at=NOW)
  with pytest.raises(ValueError,match="positive integer"):
   normalize_shareholder_events([],source="fixture",collected_at=NOW,max_rows=0)
+
+
+
+def test_akshare_shareholder_count_table_passes_schema_quality():
+ from pathlib import Path
+ from datetime import datetime,timezone
+ from ashare_data.shareholder_pipeline import build_akshare_shareholder_count_table
+ from ashare_data.quality.validator import QualityValidator
+
+ root=Path(__file__).resolve().parents[2]
+ validator=QualityValidator(
+  root/"configs/schemas/registry.yaml",
+  root/"configs/quality/rules.yaml",
+ )
+ table,report=build_akshare_shareholder_count_table([{
+  "security_code":"600000.SH","observation_date":"2026-09-30",
+  "announcement_date":"2026-10-30","shareholder_count":"123456",
+  "source_record_id":"akshare-gdhs:fixture",
+ }],registry_path=root/"configs/schemas/registry.yaml",
+ validator=validator,run_id="akshare-shareholder-quality-test",
+ collected_at=datetime(2026,10,31,tzinfo=timezone.utc))
+ assert table.num_rows==1
+ assert report.passed is True

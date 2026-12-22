@@ -1291,3 +1291,15 @@ python scripts/collect_tqcenter_financial_facts.py \
 - 新增 shareholder_activity_facts NORMALIZED Schema 与质量规则，供后续将 GP01 股东人数、GP04 大宗交易、GP05/GP26/GP35 增减持相关序列按字段字典转换为可追溯事实。
 - 单次请求限定最多 10 只证券；日期范围、返回代码、字段和重复日期严格校验。
 - 本批仅完成 RAW 适配与 mock 测试；TQCenter 本地客户端实际返回结构、字段覆盖及历史起始日期待 Windows 验证。
+
+
+D08 AKShare 股东户数补充采集：
+
+```bash
+python scripts/collect_akshare_shareholder_counts.py \
+  --security-codes 600000.SH,000001.SZ \
+  --start-date 2017-03-31 --end-date 2026-12-31 \
+  --run-id akshare-shareholder-counts-2026
+```
+
+该接口按单只证券返回股东户数历史详情；统计截止日作为 observation_date，公告日期作为 available_at 的 PIT 基准。它是东方财富/CNINFO 上游体系的数据，不应被误认为与同源数据完全独立的第三方核验。
