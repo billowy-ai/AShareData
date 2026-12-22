@@ -71,6 +71,11 @@ def risk_warning_state_as_of(records: Iterable[Mapping[str,Any]], security: str,
         if r["security_code"]==security and r["event_type"] in {"risk_warning_applied","risk_warning_changed","risk_warning_removed"}
         and r.get("effective_date") is not None and r["effective_date"]<=as_of]
     if not events: return None
-    latest=max(events,key=lambda r:(r["effective_date"],r.get("announcement_date") or date.min,r["event_id"]))
+    latest_key=max((r["effective_date"],r.get("announcement_date") or date.min) for r in events)
+    latest_rows=[r for r in events if (r["effective_date"],r.get("announcement_date") or date.min)==latest_key]
+    latest_states={(r["event_type"],r.get("event_subtype")) for r in latest_rows}
+    if len(latest_states)>1:
+        raise ValueError(f"ambiguous risk-warning events for {security} at effective date {latest_key[0]}")
+    latest=latest_rows[0]
     if latest["event_type"]=="risk_warning_removed": return "none"
     return latest.get("event_subtype") or ("active" if latest["event_type"]=="risk_warning_applied" else "changed")
