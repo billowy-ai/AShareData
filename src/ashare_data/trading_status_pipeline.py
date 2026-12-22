@@ -45,9 +45,12 @@ def bind_trading_status_events_to_evidence(
                 f"({source}, {code}, {record_id})"
             )
         canonical = matches[0]
+        evidence_identity_fields = (
+            "announcement_date", "source_url", "evidence_text",
+            "document_path", "document_sha256",
+        )
         if any(
-            row.get("announcement_date") != canonical.get("announcement_date")
-            or row.get("source_url") != canonical.get("source_url")
+            any(row.get(field) != canonical.get(field) for field in evidence_identity_fields)
             for row in matches[1:]
         ):
             raise ValueError(f"parent evidence identity is ambiguous for source_record_id={record_id}")

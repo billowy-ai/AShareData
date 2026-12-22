@@ -354,3 +354,33 @@ def test_shareholder_events_reject_available_at_before_china_local_announcement_
    "event_stage":"plan","direction":"unknown","announcement_date":"2026-12-19",
    "available_at":datetime(2026,12,18,15,0,tzinfo=timezone.utc),
   }],source="fixture",collected_at=datetime(2026,12,20,tzinfo=timezone.utc))
+
+
+
+def test_shareholder_event_binding_rejects_conflicting_parent_document_evidence():
+    from ashare_data.shareholder_pipeline import bind_shareholder_events_to_evidence
+
+    evidence = {
+        "akshare": [
+            {
+                "security_code": "600000.SH", "source_record_id": "holder-dup",
+                "announcement_date": date(2026, 12, 18),
+                "source_url": "https://example.org/holder",
+                "document_sha256": "a" * 64,
+            },
+            {
+                "security_code": "600000.SH", "source_record_id": "holder-dup",
+                "announcement_date": date(2026, 12, 18),
+                "source_url": "https://example.org/holder",
+                "document_sha256": "b" * 64,
+            },
+        ]
+    }
+    with pytest.raises(ValueError, match="ambiguous"):
+        bind_shareholder_events_to_evidence([{
+            "source": "akshare", "security_code": "600000.SH",
+            "source_record_id": "holder-dup", "event_id": "event-1",
+            "event_stage": "plan", "direction": "decrease",
+            "shareholder_name": "Example Holder",
+            "announcement_date": date(2026, 12, 18),
+        }], evidence)

@@ -359,3 +359,31 @@ def test_local_trading_status_evidence_import_requires_provenance(tmp_path):
     rows=list(LocalTradingStatusEvidenceCollector().collect(request))
     assert rows[0]["source_record_id"]=="notice-02"
     assert rows[0]["source_endpoint"]=="manual_external_evidence_import"
+
+
+
+def test_trading_status_binding_rejects_same_record_id_with_conflicting_document_evidence():
+    from ashare_data.trading_status_pipeline import bind_trading_status_events_to_evidence
+
+    evidence = {
+        "cninfo": [
+            {
+                "security_code": "600000.SH", "source_record_id": "notice-dup",
+                "announcement_date": date(2026, 12, 18),
+                "source_url": "https://example.org/notice",
+                "document_sha256": "a" * 64,
+            },
+            {
+                "security_code": "600000.SH", "source_record_id": "notice-dup",
+                "announcement_date": date(2026, 12, 18),
+                "source_url": "https://example.org/notice",
+                "document_sha256": "b" * 64,
+            },
+        ]
+    }
+    with pytest.raises(ValueError, match="ambiguous"):
+        bind_trading_status_events_to_evidence([{
+            "source": "cninfo", "security_code": "600000.SH",
+            "source_record_id": "notice-dup", "status_type": "suspended",
+            "effective_date": date(2026, 12, 21),
+        }], evidence)

@@ -95,9 +95,12 @@ def bind_shareholder_events_to_evidence(
         if not matches:
             raise ValueError(f"shareholder event {position} does not match parent evidence")
         canonical = matches[0]
+        evidence_identity_fields = (
+            "announcement_date", "source_url", "evidence_text",
+            "document_path", "document_sha256",
+        )
         if any(
-            row.get("announcement_date") != canonical.get("announcement_date")
-            or row.get("source_url") != canonical.get("source_url")
+            any(row.get(field) != canonical.get(field) for field in evidence_identity_fields)
             for row in matches[1:]
         ):
             raise ValueError(f"ambiguous shareholder evidence for source_record_id={record_id}")
