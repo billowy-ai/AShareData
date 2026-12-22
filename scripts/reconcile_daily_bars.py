@@ -1,7 +1,7 @@
 """Audit normalized daily bars and optionally publish a DERIVED report."""
 from __future__ import annotations
 import argparse, json
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 import pyarrow.parquet as pq
 from ashare_data.market_data_reconciliation import audit_stock_daily_coverage, reconcile_stock_daily_sources
@@ -27,7 +27,7 @@ def _publish_derived_report(*,output,data_root,manifest_root,catalog_path,parent
         raise ValueError("reconciliation report row_count must be a non-negative integer")
     schema_registry=Path(__file__).resolve().parents[1]/"configs/schemas/registry.yaml"
     schema_version=load_registry(schema_registry)["schema_registry_version"]
-    quality_status="failed" if int(counts.get("mismatch",0)) or int(counts.get("coverage_gap",0)) else "passed"
+    quality_status="failed" if int(counts.get("mismatch",0)) or int(counts.get("coverage_gap",0)) or (report.get("coverage_audit") and report["coverage_audit"].get("status") != "complete") else "passed"
     manifest=build_manifest(dataset_name="daily_bars_reconciliation",dataset_version="1.0.0",
         layer="DERIVED",source_id=None,collected_at=datetime.now(timezone.utc),run_id=run_id,
         schema_registry_version=schema_version,code_version=code_version,
