@@ -136,3 +136,15 @@ def test_security_event_as_of_rejects_datetime_and_invalid_announcement_timestam
     }], source="fixture", collected_at=NOW)
     with pytest.raises(TypeError, match="datetime.date"):
         security_events_known_as_of(rows, datetime(2026, 12, 18, tzinfo=timezone.utc))
+
+
+
+def test_security_event_announcement_date_must_match_announced_at_china_date():
+    with pytest.raises(ValueError, match="conflicts with announced_at"):
+        normalize_security_events([{
+            "security_code": "600000.SH",
+            "event_type": "other",
+            "announcement_date": "2026-12-18",
+            "announced_at": datetime(2026, 12, 18, 16, 30, tzinfo=timezone.utc),
+            "revision_id": "mismatch",
+        }], source="fixture", collected_at=NOW)

@@ -24,6 +24,10 @@ def normalize_security_events(records: Iterable[Mapping[str,Any]], *, source: st
         announced_at=raw.get("announced_at")
         if announced_at is not None and (not isinstance(announced_at,datetime) or announced_at.tzinfo is None or announced_at.utcoffset() is None):
             raise ValueError("announced_at must be a timezone-aware datetime")
+        if announcement is not None and announced_at is not None:
+            market_date = announced_at.astimezone(ZoneInfo("Asia/Shanghai")).date()
+            if market_date != announcement:
+                raise ValueError("announcement_date conflicts with announced_at China-local date")
         effective=optional_date(raw.get("effective_date")); end=optional_date(raw.get("end_date"))
         if end is not None and effective is not None and end<=effective: raise ValueError("end_date must be later than effective_date")
         if announcement is None and announced_at is None: raise ValueError("announcement_date or announced_at is required for PIT visibility")
