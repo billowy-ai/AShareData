@@ -54,7 +54,7 @@ def main():
     parser.add_argument("--parent-manifest",action="append",default=[])
     parser.add_argument("--calendar-parquet", help="Optional normalized trade_calendar Parquet")
     parser.add_argument("--security-ranges-json", help="JSON with securities and [valid_from, valid_to) ranges")
-    parser.add_argument("--calendar-baseline-complete", action="store_true", help="Assert supplied calendar completeness based on a separate baseline audit")
+    parser.add_argument("--calendar-coverage-json", help="Coverage audit JSON produced by collect_trade_calendar.py; required to prove calendar completeness")
     parser.add_argument("--run-id",default="daily-bars-reconciliation")
     parser.add_argument("--code-version",default="working-tree")
     args=parser.parse_args()
@@ -89,10 +89,22 @@ def main():
             row["trade_date"] for row in calendar_rows
             if row.get("market")=="CN" and row.get("is_open") is True
         ]
+        calendar_baseline_complete=False
+        if args.calendar_coverage_json:
+            evidence_path=Path(args.calendar_coverage_json)
+            if not evidence_path.is_file():
+                raise SystemExit(f"calendar coverage evidence does not exist: {evidence_path}")
+            with evidence_path.open("r",encoding="utf-8") as stream:
+                evidence=json.load(stream)
+            calendar_baseline_complete=(
+                evidence.get("baseline_unobserved_dates")==0
+                and evidence.get("unknown_dates")==0
+                and evidence.get("market")=="CN"
+            )
         coverage_audit=audit_stock_daily_coverage(
             source_rows, expected_trade_dates=expected_dates,
             security_ranges=ranges,
-            calendar_baseline_complete=args.calendar_baseline_complete,
+            calendar_baseline_complete=calendar_baseline_complete,
         )
 
     counts={status:sum(row["comparison_status"]==status for row in report)
