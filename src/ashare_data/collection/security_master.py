@@ -252,6 +252,11 @@ def fetch_tqcenter_stock_info_batch(
             raise ValueError(f"TQCenter returned duplicate security: {actual}")
         if not isinstance(raw_record, Mapping):
             raise TypeError(f"TQCenter record for {actual} must be a mapping")
+        missing_fields = [field for field in requested_fields if field not in raw_record]
+        if missing_fields:
+            raise ValueError(
+                f"TQCenter record for {actual} omitted requested fields: {missing_fields}"
+            )
         error_id = raw_record.get("ErrorId")
         if error_id not in (None, "", 0, "0"):
             raise RuntimeError(f"TQCenter returned ErrorId={error_id!r} for {actual}")

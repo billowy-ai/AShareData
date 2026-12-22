@@ -183,3 +183,17 @@ def test_tqcenter_security_type_requires_explicit_classification():
         security_type="fund",
     )
     assert classified["security_type"] == "fund"
+
+
+
+def test_tqcenter_batch_requires_all_explicitly_requested_fields():
+    from ashare_data.collection.security_master import fetch_tqcenter_stock_info_batch
+
+    with pytest.raises(ValueError, match="omitted requested fields"):
+        fetch_tqcenter_stock_info_batch(
+            ["600000.SH"],
+            get_stock_info_batch=lambda **_: {
+                "600000.SH": {"Name": "浦发银行", "J_start": "19991110"},
+            },
+            field_list=["Name", "J_start", "IsSTGP"],
+        )
