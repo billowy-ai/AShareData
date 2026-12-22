@@ -132,3 +132,17 @@ def test_arrow_schema_maps_cninfo_event_announcement_candidates():
     assert schema.field("announced_at").type == pa.timestamp("us", tz="UTC")
     assert schema.field("query_category").metadata[b"enum"].startswith("风险提示".encode("utf-8"))
     assert schema.field("document_url").nullable is True
+
+
+
+def test_collection_scripts_do_not_pin_stale_schema_registry_versions():
+    import re
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[2]
+    pattern = re.compile(r"""schema_registry_version\s*=\s*["']\d+\.\d+\.\d+["']""")
+    offenders = []
+    for path in sorted((root / "scripts").glob("*.py")):
+        if pattern.search(path.read_text(encoding="utf-8")):
+            offenders.append(path.relative_to(root).as_posix())
+    assert offenders == [], f"collector scripts must load schema version dynamically: {offenders}"
