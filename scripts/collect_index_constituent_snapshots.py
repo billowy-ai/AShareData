@@ -20,6 +20,7 @@ from ashare_data.dataset_pipeline import build_dataset_table, publish_dataset
 from ashare_data.metadata import MetadataCatalog, file_record, read_manifest
 from ashare_data.metadata.source_registry import load_source_registry
 from ashare_data.quality.validator import QualityValidator
+from ashare_data.schema import load_registry
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -81,7 +82,7 @@ def main():
             registry_path=ROOT / "configs/sources/registry.yaml",
             raw_root=raw_root, manifest_root=manifest_root, catalog=catalog,
             collectors=registry, code_version=args.code_version,
-            schema_registry_version="1.6.0",
+            schema_registry_version=load_registry(ROOT / "configs/schemas/registry.yaml")["schema_registry_version"],
         )
         request = CollectionRequest(
             source_id=args.source, dataset_name="index_constituent_snapshots",
