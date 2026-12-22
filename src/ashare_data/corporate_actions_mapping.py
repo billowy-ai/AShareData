@@ -887,7 +887,9 @@ def publish_reconciled_corporate_action_batch(
 
 
 def load_previous_closes_from_parquet(
-    data_root: str | Path, actions: list[Mapping[str, Any]],
+    data_root: str | Path, actions: list[Mapping[str, Any]], *,
+    parquet_paths: list[str | Path] | None = None,
+    preferred_dataset: bool = False,
 ) -> dict[tuple[str, date], Decimal]:
     """Load each action's immediately preceding trading close from stock_daily Parquet."""
     import duckdb
@@ -895,9 +897,15 @@ def load_previous_closes_from_parquet(
     from pathlib import Path
 
     root = Path(data_root) / "normalized" / "market" / "stock_daily"
-    files = sorted(root.rglob("*.parquet")) if root.exists() else []
+    files = (
+        [Path(item) for item in parquet_paths]
+        if parquet_paths is not None
+        else (sorted(root.rglob("*.parquet")) if root.exists() else [])
+    )
     if not files:
         raise FileNotFoundError(f"no stock_daily Parquet files found under {root}")
+    if any(not path.is_file() for path in files):
+        raise FileNotFoundError("one or more selected daily-bar Parquet files do not exist")
     requested = sorted({
         (str(row["security_code"]), optional_date(row["ex_date"]))
         for row in actions if row.get("ex_date") is not None
@@ -912,8 +920,9 @@ def load_previous_closes_from_parquet(
     try:
         connection.register("requested_actions", requested_table)
         parquet_paths = [str(path) for path in files]
-        rows = connection.execute(
-            """
+        conflict_column = "MAX(bars.conflicts_json) AS conflicts_json" if preferred_dataset else "CAST(NULL AS VARCHAR) AS conflicts_json"
+    rows = connection.execute(
+        f"""
             WITH prior_dates AS (
                 SELECT requested.security_code, requested.ex_date,
                        MAX(bars.trade_date) AS prior_trade_date
@@ -927,7 +936,8 @@ def load_previous_closes_from_parquet(
                    prior_dates.prior_trade_date,
                    COUNT(DISTINCT bars.close) AS distinct_close_count,
                    MIN(bars.close) AS min_close,
-                   MAX(bars.close) AS max_close
+                   MAX(bars.close) AS max_close,
+                   {conflict_column}
             FROM prior_dates
             LEFT JOIN read_parquet(?, union_by_name = true) AS bars
               ON bars.security_code = prior_dates.security_code
@@ -935,19 +945,19 @@ def load_previous_closes_from_parquet(
             GROUP BY prior_dates.security_code, prior_dates.ex_date,
                      prior_dates.prior_trade_date
             """,
-            [parquet_paths, parquet_paths],
-        ).fetchall()
+        [parquet_paths, parquet_paths],
+    ).fetchall()
     finally:
         connection.close()
     missing = [
-        (code, ex_date) for code, ex_date, prior_date, close_count, min_close, max_close in rows
+        (code, ex_date) for code, ex_date, prior_date, close_count, min_close, max_close, conflicts_json in rows
         if prior_date is None or min_close is None
     ]
     if missing:
         raise ValueError(f"previous trading close missing for corporate actions: {missing[:10]}")
     conflicts = [
         (code, ex_date, prior_date, str(min_close), str(max_close))
-        for code, ex_date, prior_date, close_count, min_close, max_close in rows
+        for code, ex_date, prior_date, close_count, min_close, max_close, conflicts_json in rows
         if close_count > 1
     ]
     if conflicts:
@@ -955,9 +965,20 @@ def load_previous_closes_from_parquet(
             "conflicting previous trading closes across stock_daily Parquet sources: "
             f"{conflicts[:10]}"
         )
+    if preferred_dataset:
+        close_conflicts = []
+        for code, ex_date, prior_date, close_count, min_close, max_close, conflicts_json in rows:
+            items = json.loads(conflicts_json or "[]")
+            if any(item.get("field") == "close" for item in items):
+                close_conflicts.append((code, ex_date, prior_date))
+        if close_conflicts:
+            raise ValueError(
+                "preferred stock_daily has unresolved close conflicts for corporate actions: "
+                f"{close_conflicts[:10]}"
+            )
     return {
         (code, ex_date): Decimal(str(min_close))
-        for code, ex_date, prior_date, close_count, min_close, max_close in rows
+        for code, ex_date, prior_date, close_count, min_close, max_close, conflicts_json in rows
     }
 
 def publish_corporate_action_adjustment_factors(
@@ -991,7 +1012,25 @@ def publish_corporate_action_adjustment_factors(
         return {"status": "no_effective_actions", "factor_count": 0,
                 "parent_manifest_id": parent_manifest_id, "manifest": None}
     if previous_closes is None:
-        previous_closes = load_previous_closes_from_parquet(root, effective_rows)
+        preferred_manifests = [
+            item for item in catalog.list_manifests("stock_daily_preferred")
+            if item["quality_status"] == "passed"
+        ]
+        if preferred_manifests:
+            preferred_manifest = preferred_manifests[0]
+            parquet_files = [
+                root / item["file_path"]
+                for item in catalog.list_files(preferred_manifest["manifest_id"])
+                if item["file_path"].endswith(".parquet")
+            ]
+            if len(parquet_files) != 1:
+                raise ValueError("latest stock_daily_preferred manifest must contain exactly one Parquet file")
+            previous_closes = load_previous_closes_from_parquet(
+                root, effective_rows, parquet_paths=parquet_files,
+                preferred_dataset=True,
+            )
+        else:
+            previous_closes = load_previous_closes_from_parquet(root, effective_rows)
     factors = calculate_adjustment_factors(
         effective_rows, previous_closes=previous_closes,
         calculation_version=calculation_version,
