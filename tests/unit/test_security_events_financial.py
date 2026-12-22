@@ -30,7 +30,7 @@ def test_financial_facts_keep_revisions_and_select_as_of():
  assert financial_facts_as_of(rows,datetime(2026,4,2,tzinfo=timezone.utc))[0]["metric_value"]==Decimal("120")
 def test_financial_fact_requires_available_timestamp_and_period_bound():
  with pytest.raises(ValueError,match="available_at"):
-  normalize_financial_facts([{"security_code":"600000.SH","report_period":"2025-12-31","statement_type":"income","metric_code":"x","revision_id":"r1"}],source="fixture",collected_at=NOW,start_period=date(2025,1,1),end_period=date(2025,12,31))
+  normalize_financial_facts([{"security_code":"600000.SH","report_period":"2025-12-31","statement_type":"income","metric_code":"x","announcement_date":"2025-12-31","revision_id":"r1"}],source="fixture",collected_at=NOW,start_period=date(2025,1,1),end_period=date(2025,12,31))
  with pytest.raises(ValueError,match="outside"):
   normalize_financial_facts([fact("r1",NOW,"1")],source="fixture",collected_at=NOW,start_period=date(2024,1,1),end_period=date(2024,12,31))
 

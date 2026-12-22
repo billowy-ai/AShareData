@@ -255,7 +255,7 @@ def test_tqcenter_a_share_universe_collector_rejects_other_market_categories():
         "tqcenter", "security_universe", "tq-universe",
         parameters={"market": "31"},
     )
-    with pytest.raises(ValueError, match="market='50+53'"):
+    with pytest.raises(ValueError, match=r"market='50\+53'"):
         list(collector.collect(request))
 
 

@@ -114,7 +114,7 @@ def test_baostock_lifecycle_rejects_non_stock_and_unknown_exchange():
         build_baostock_lifecycle_events({"code": "sh.000001", "type": "2"})
     with pytest.raises(ValueError, match="exchange"):
         build_baostock_lifecycle_events({
-            "code": "bj.430047", "type": "1", "ipoDate": "2014-01-01",
+            "code": "xx.430047", "type": "1", "ipoDate": "2014-01-01",
         })
 
 

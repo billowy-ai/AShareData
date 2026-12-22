@@ -120,7 +120,7 @@ def test_adjustment_multiplier_rejects_duplicate_factors_for_same_ex_date():
 def test_adjustment_multiplier_rejects_invalid_factor_values(value):
     factors = [{"security_code": "600000.SH", "ex_date": date(2026, 6, 1),
                 "adjustment_factor": value}]
-    with pytest.raises(ValueError, match="adjustment factor must be positive"):
+    with pytest.raises(ValueError, match="adjustment factor must be finite and positive"):
         adjust_price("10", "600000.SH", date(2026, 5, 29), factors,
                      mode="qfq", anchor_date=date(2026, 6, 2))
 
