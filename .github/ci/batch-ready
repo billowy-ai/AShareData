@@ -1,7 +1,11 @@
-batch_id: 2026-12-19-tqcenter-windows-evidence-collector-v1-fix1
+batch_id: 2026-12-23-pit-corporate-actions-marketdata-qlib-hardening
 branch: future
 scope:
-  - fix evidence collector excessive-date-range test boundary
-  - fix DataFrame-like serialization fixture to model pandas Index columns
-  - rerun complete offline test suite for Windows TQCenter evidence collector
-summary: "Evidence collector fixture corrections; no live provider calls."
+  - enforce announcement-date and China-local PIT visibility for financial facts
+  - preserve corporate-action revision identity only with provable source-record overlap
+  - reject same-timestamp financial semantic conflicts and ambiguous evidence identities
+  - require complete suspension baseline before excluding missing daily bars
+  - validate Qlib CSV schema, instrument identity, dates, numeric fields and OHLC consistency before BIN conversion
+  - verify Qlib feature directories and expected daily feature files after conversion
+  - correct regression-test imports and add boundary coverage
+summary: "Consolidated offline correctness batch; no live TQCenter calls."
