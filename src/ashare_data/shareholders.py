@@ -1,6 +1,8 @@
 """PIT-safe normalization for shareholder plan/progress/execution events."""
 from __future__ import annotations
-from datetime import datetime,timezone,date
+from datetime import datetime,timezone,date,time
+from zoneinfo import ZoneInfo
+import hashlib,json
 from decimal import Decimal,InvalidOperation
 from typing import Any,Iterable,Mapping
 from .security_master import optional_date,security_code
@@ -17,7 +19,7 @@ def _decimal(value:Any,field:str)->Decimal|None:
 def normalize_shareholder_events(records:Iterable[Mapping[str,Any]],*,source:str,
     collected_at:datetime,max_rows:int=2000)->list[dict[str,Any]]:
     if collected_at.tzinfo is None or collected_at.utcoffset() is None: raise ValueError("collected_at must be timezone aware")
-    if not 1<=max_rows<=2000: raise ValueError("max_rows must be between 1 and 2000")
+    if isinstance(max_rows,bool) or not isinstance(max_rows,int) or max_rows<1: raise ValueError("max_rows must be a positive integer")
     rows=[]; seen=set()
     for raw in records:
         code=raw.get("security_code")
@@ -41,15 +43,34 @@ def normalize_shareholder_events(records:Iterable[Mapping[str,Any]],*,source:str
         after=_decimal(raw.get("holding_ratio_after"),"holding_ratio_after")
         if any(x is not None and x<0 for x in (qty,price,amount)): raise ValueError("shares, price and amount cannot be negative")
         if any(x is not None and not Decimal("0")<=x<=Decimal("1") for x in (before,after)): raise ValueError("holding ratios must be between 0 and 1")
+        available_at=raw.get("available_at")
+        if available_at is None:
+            available_at=datetime.combine(
+                announcement,time(23,59,59),tzinfo=ZoneInfo("Asia/Shanghai")
+            )
+        if not isinstance(available_at,datetime) or available_at.tzinfo is None or available_at.utcoffset() is None:
+            raise ValueError("available_at must be timezone-aware")
+        revision=str(raw.get("revision_id","")).strip()
+        if not revision:
+            encoded=json.dumps(dict(raw),sort_keys=True,ensure_ascii=False,default=str,separators=(",",":"))
+            revision=hashlib.sha256(encoded.encode("utf-8")).hexdigest()
         rows.append({"event_id":event_id,"security_code":code,"shareholder_name":shareholder,
             "shareholder_role":raw.get("shareholder_role"),"event_stage":stage,"direction":direction,
             "plan_start_date":plan_start,"plan_end_date":plan_end,"announcement_date":announcement,
             "effective_date":optional_date(raw.get("effective_date")),"shares_qty":qty,
             "price_amount":price,"amount":amount,"holding_ratio_before":before,"holding_ratio_after":after,
             "source":source,"source_record_id":raw.get("source_record_id"),
+            "available_at":available_at.astimezone(timezone.utc),"revision_id":revision,
             "collected_at":collected_at.astimezone(timezone.utc)})
         if len(rows)>max_rows: raise ValueError(f"shareholder sample exceeds max_rows={max_rows}")
     return sorted(rows,key=lambda r:(r["announcement_date"],r["event_id"]))
 
-def shareholder_events_as_of(records:Iterable[Mapping[str,Any]],as_of:date)->list[Mapping[str,Any]]:
-    return [row for row in records if row["announcement_date"]<=as_of]
+def shareholder_events_as_of(records:Iterable[Mapping[str,Any]],as_of:date|datetime)->list[Mapping[str,Any]]:
+    if isinstance(as_of,datetime):
+        if as_of.tzinfo is None or as_of.utcoffset() is None:
+            raise ValueError("as_of datetime must be timezone-aware")
+        cutoff=as_of.astimezone(timezone.utc)
+        return [row for row in records if row["available_at"]<=cutoff]
+    if type(as_of) is not date:
+        raise TypeError("as_of must be date or timezone-aware datetime")
+    return [row for row in records if row["available_at"].date()<=as_of]
