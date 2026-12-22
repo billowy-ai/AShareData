@@ -1387,3 +1387,11 @@ python scripts/export_qlib_csv.py \
 - [x] 增加官方 Qlib dump_bin.py 包装器，不复制 Qlib 二进制格式实现。
 - [x] 导出强制依赖完整日历、停复牌和证券生命周期覆盖审计；默认拒绝有跨源冲突的行情行。
 - [ ] Windows 本地跑通 CSV → .bin，检查日历、instruments、features 和抽样数据；QFQ 仅在公司行为全历史验收后启用。
+
+
+字段映射模板位于：
+
+- `configs/tqcenter/financial-field-map.example.yaml`
+- `configs/shareholders/gpjy-field-map.example.yaml`
+
+两个文件都只是结构模板，不能未经核实直接作为生产字段字典。金融 FN 编号和 GPJY 多值数组的每个 component、单位、币种/倍率，都需要对照本地通达信专业数据说明确认。
