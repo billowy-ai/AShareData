@@ -75,6 +75,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--stock-daily-manifest", required=True)
     parser.add_argument("--adjustment-manifest")
+    parser.add_argument("--coverage-audit-json", required=True,
+                        help="Complete preferred-bar coverage audit for the exact export range")
     parser.add_argument("--price-mode", choices=("raw", "qfq"), default="raw")
     parser.add_argument("--factor-coverage-verified", action="store_true",
                         help="Explicitly assert adjustment-factor history is complete for the export range")
@@ -98,6 +100,15 @@ def main():
     end = date.fromisoformat(args.end_date) if args.end_date else None
     if start and end and start > end:
         raise SystemExit("--start-date cannot be later than --end-date")
+    coverage_path = Path(args.coverage_audit_json)
+    if not coverage_path.is_file():
+        raise SystemExit(f"coverage audit JSON does not exist: {coverage_path}")
+    coverage_audit = json.loads(coverage_path.read_text(encoding="utf-8"))
+    preferred_coverage = coverage_audit.get("sources", {}).get("preferred")
+    if (coverage_audit.get("status") != "complete" or not preferred_coverage
+            or preferred_coverage.get("missing_rows") != 0
+            or preferred_coverage.get("out_of_scope_rows") != 0):
+        raise SystemExit("Qlib export requires complete preferred-bar coverage with no missing/out-of-scope rows")
     output_dir = args.output_dir
     if output_dir.exists() and any(output_dir.iterdir()):
         raise SystemExit("output directory must be empty; use a new versioned directory")
@@ -128,6 +139,12 @@ def main():
     ]
     if not stock_rows:
         raise ValueError("no preferred stock bars in requested export range")
+    if preferred_coverage.get("observed_rows") != len(stock_rows):
+        raise ValueError("coverage audit row count does not match the exact preferred-bar export range")
+    if coverage_audit.get("expected_start_date") != min(row["trade_date"] for row in stock_rows).isoformat():
+        raise ValueError("coverage audit start date does not match the preferred-bar export range")
+    if coverage_audit.get("expected_end_date") != max(row["trade_date"] for row in stock_rows).isoformat():
+        raise ValueError("coverage audit end date does not match the preferred-bar export range")
     factors = _factor_map(adjustment_rows, export_start, export_end) if adjustment_rows else {}
 
     grouped = {}
@@ -172,6 +189,8 @@ def main():
         "stock_daily_manifest_id": args.stock_daily_manifest,
         "adjustment_manifest_id": args.adjustment_manifest,
         "factor_coverage_verified": bool(args.factor_coverage_verified),
+        "coverage_audit_status": coverage_audit.get("status"),
+        "coverage_audit_expected_rows": preferred_coverage.get("expected_rows"),
         "allow_conflict_rows": bool(args.allow_conflicts),
         "start_date": export_start.isoformat(),
         "end_date": export_end.isoformat(),
