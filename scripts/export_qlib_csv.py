@@ -67,7 +67,7 @@ def _qfq_factor(code: str, trade_date: date, events) -> Decimal:
     result = Decimal("1")
     for ex_date, value in events.get(code, []):
         if ex_date > trade_date:
-            result *= value
+            result *= Decimal("1") / value
     return result
 
 

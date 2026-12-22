@@ -6,8 +6,8 @@ from scripts.export_qlib_csv import _factor_map, _qfq_factor, _symbol
 
 def test_qlib_qfq_factor_multiplies_future_ex_date_factors():
     rows = [
-        {"security_code":"600000.SH","ex_date":date(2026,2,1),"adjustment_factor":Decimal("0.5")},
-        {"security_code":"600000.SH","ex_date":date(2026,3,1),"adjustment_factor":Decimal("0.8")},
+        {"security_code":"600000.SH","ex_date":date(2026,2,1),"adjustment_factor":Decimal("2")},
+        {"security_code":"600000.SH","ex_date":date(2026,3,1),"adjustment_factor":Decimal("1.25")},
     ]
     factors = _factor_map(rows,date(2026,1,1),date(2026,3,31))
     assert _qfq_factor("600000.SH",date(2026,1,1),factors)==Decimal("0.40")
