@@ -1,12 +1,10 @@
-batch_id: 2026-12-23-pit-corporate-actions-marketdata-qlib-hardening-fix1
+batch_id: 2026-12-23-regression-root-cause-fix1
 branch: future
 scope:
-  - enforce announcement-date and China-local PIT visibility for financial facts
-  - preserve corporate-action revision identity only with provable source-record overlap
-  - reject same-timestamp financial semantic conflicts and ambiguous evidence identities
-  - require complete suspension baseline before excluding missing daily bars
-  - validate Qlib CSV schema, instrument identity, dates, numeric fields and OHLC consistency before BIN conversion
-  - verify Qlib feature directories and expected daily feature files after conversion
-  - correct regression-test imports and add boundary coverage
-  - repair malformed literal newline in trade-calendar collector discovered by compileall
-summary: "Consolidated offline correctness batch; no live TQCenter calls."
+  - repair ChinaClear source registry type/status metadata
+  - make suspension-state reconstruction deterministic and reject same-day ambiguity
+  - align outdated tests with current schema, quality and date-type contracts
+  - repair factor validation error consistency
+  - fix GPJY component-order assertions
+  - retain Qlib input/output validation and PIT evidence fixes
+summary: "Consolidated regression-fix batch; offline suite only, no live provider calls."
