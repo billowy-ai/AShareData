@@ -104,6 +104,8 @@ def main():
                 raise SystemExit(f"calendar coverage evidence does not exist: {evidence_path}")
             with evidence_path.open("r",encoding="utf-8") as stream:
                 evidence=json.load(stream)
+            if "coverage_report" in evidence:
+                evidence=evidence["coverage_report"]
             calendar_baseline_complete=(
                 evidence.get("baseline_unobserved_dates")==0
                 and evidence.get("unknown_dates")==0
