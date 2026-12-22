@@ -21,3 +21,17 @@ explicit metric codes because an empty field list may return null. A missing
 sector response raises an error. A successful API invocation alone does not
 establish data completeness. The adapter does not publish normalized datasets or
 infer metric units.
+
+
+## Statistics call signatures
+
+The local Phase 3 capability profile records these positional call shapes, which
+the collector follows:
+
+- `get_gpjy_value(stock_list, field_list, start_time, end_time)`
+- `get_bkjy_value(stock_list, field_list, start_time, end_time)`
+- `get_scjy_value(field_list, start_time, end_time)`
+
+The GP/BK/SC field arrays are retained as provider-native values. These signatures
+are based on the local probe plan and still require confirmation against the
+installed Windows client before live acceptance.
