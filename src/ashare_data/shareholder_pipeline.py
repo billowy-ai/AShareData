@@ -125,6 +125,9 @@ def build_shareholder_events_table(
         raise ValueError("max_rows must be a positive integer")
     if len(approved_events) > max_rows:
         raise ValueError("approved shareholder event batch exceeds max_rows")
+    event_ids = [str(row.get("event_id", "")).strip() for row in approved_events]
+    if any(not item for item in event_ids) or len(set(event_ids)) != len(event_ids):
+        raise ValueError("shareholder event ids must be present and globally unique")
     bound = bind_shareholder_events_to_evidence(approved_events, evidence_rows_by_source)
     collected = collected_at or datetime.now(timezone.utc)
     normalized = []
