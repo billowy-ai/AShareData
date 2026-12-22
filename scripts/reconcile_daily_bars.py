@@ -51,31 +51,86 @@ def main():
     parser.add_argument("--data-root")
     parser.add_argument("--manifest-root")
     parser.add_argument("--catalog-path")
-    parser.add_argument("--parent-manifest",action="append",default=[])\n    parser.add_argument("--calendar-parquet", help="Optional normalized trade_calendar Parquet")\n    parser.add_argument("--security-ranges-json", help="JSON with securities and [valid_from, valid_to) ranges")\n    parser.add_argument("--calendar-baseline-complete", action="store_true", help="Assert supplied calendar completeness based on a separate baseline audit")
+    parser.add_argument("--parent-manifest",action="append",default=[])
+    parser.add_argument("--calendar-parquet", help="Optional normalized trade_calendar Parquet")
+    parser.add_argument("--security-ranges-json", help="JSON with securities and [valid_from, valid_to) ranges")
+    parser.add_argument("--calendar-baseline-complete", action="store_true", help="Assert supplied calendar completeness based on a separate baseline audit")
     parser.add_argument("--run-id",default="daily-bars-reconciliation")
     parser.add_argument("--code-version",default="working-tree")
     args=parser.parse_args()
     inputs=[_parse_input(v) for v in args.input]
-    if len({s for s,_ in inputs})!=len(inputs): raise SystemExit("each source may be supplied only once")
+    if len({source for source,_ in inputs})!=len(inputs):
+        raise SystemExit("each source may be supplied only once")
     source_rows={}
     for source,path in inputs:
-        if not path.is_file(): raise SystemExit(f"input Parquet does not exist: {path}")
+        if not path.is_file():
+            raise SystemExit(f"input Parquet does not exist: {path}")
         source_rows[source]=pq.read_table(path).to_pylist()
-    report=reconcile_stock_daily_sources(source_rows)\n    coverage_audit=None\n    if bool(args.calendar_parquet) != bool(args.security_ranges_json):\n        raise SystemExit("--calendar-parquet and --security-ranges-json must be supplied together")\n    if args.calendar_parquet:\n        calendar_path=Path(args.calendar_parquet)\n        ranges_path=Path(args.security_ranges_json)\n        if not calendar_path.is_file() or not ranges_path.is_file():\n            raise SystemExit("calendar Parquet and security-ranges JSON must exist")\n        calendar_rows=pq.read_table(calendar_path).to_pylist()\n        with ranges_path.open("r",encoding="utf-8") as stream: ranges_payload=json.load(stream)\n        ranges={}\n        for item in ranges_payload.get("securities",[]):\n            ranges[item["security_code"]]=(date.fromisoformat(item["valid_from"]),date.fromisoformat(item["valid_to"]) if item.get("valid_to") else None)\n        expected_dates=[row["trade_date"] for row in calendar_rows if row.get("market")=="CN" and row.get("is_open") is True]\n        coverage_audit=audit_stock_daily_coverage(source_rows,expected_trade_dates=expected_dates,security_ranges=ranges,calendar_baseline_complete=args.calendar_baseline_complete)
-    counts={status:sum(r["comparison_status"]==status for r in report) for status in ("matched","mismatch","coverage_gap","single_source")}
-    output=Path(args.output); output.parent.mkdir(parents=True,exist_ok=True)
-    output.write_text(json.dumps({"counts":counts,"row_count":len(report),"rows":report},ensure_ascii=False,indent=2,default=str)+"\n",encoding="utf-8")
+
+    report=reconcile_stock_daily_sources(source_rows)
+    coverage_audit=None
+    if bool(args.calendar_parquet) != bool(args.security_ranges_json):
+        raise SystemExit("--calendar-parquet and --security-ranges-json must be supplied together")
+    if args.calendar_parquet:
+        calendar_path=Path(args.calendar_parquet)
+        ranges_path=Path(args.security_ranges_json)
+        if not calendar_path.is_file() or not ranges_path.is_file():
+            raise SystemExit("calendar Parquet and security-ranges JSON must exist")
+        calendar_rows=pq.read_table(calendar_path).to_pylist()
+        with ranges_path.open("r",encoding="utf-8") as stream:
+            ranges_payload=json.load(stream)
+        ranges={}
+        for item in ranges_payload.get("securities",[]):
+            ranges[item["security_code"]]=(
+                date.fromisoformat(item["valid_from"]),
+                date.fromisoformat(item["valid_to"]) if item.get("valid_to") else None,
+            )
+        expected_dates=[
+            row["trade_date"] for row in calendar_rows
+            if row.get("market")=="CN" and row.get("is_open") is True
+        ]
+        coverage_audit=audit_stock_daily_coverage(
+            source_rows, expected_trade_dates=expected_dates,
+            security_ranges=ranges,
+            calendar_baseline_complete=args.calendar_baseline_complete,
+        )
+
+    counts={status:sum(row["comparison_status"]==status for row in report)
+            for status in ("matched","mismatch","coverage_gap","single_source")}
+    output=Path(args.output)
+    output.parent.mkdir(parents=True,exist_ok=True)
+    output.write_text(json.dumps({
+        "counts":counts,"row_count":len(report),"rows":report,
+        "coverage_audit":coverage_audit,
+    },ensure_ascii=False,indent=2,default=str)+"\\n",encoding="utf-8")
+
     manifest_id=None
     publication=(args.data_root,args.manifest_root,args.catalog_path)
     if any(publication):
-        if not all(publication): raise SystemExit("--data-root, --manifest-root and --catalog-path must be supplied together")
-        if not args.parent_manifest: raise SystemExit("DERIVED publication requires at least one --parent-manifest")
-        manifest_id=_publish_derived_report(output=output,data_root=Path(args.data_root),
+        if not all(publication):
+            raise SystemExit("--data-root, --manifest-root and --catalog-path must be supplied together")
+        if not args.parent_manifest:
+            raise SystemExit("DERIVED publication requires at least one --parent-manifest")
+        manifest_id=_publish_derived_report(
+            output=output,data_root=Path(args.data_root),
             manifest_root=Path(args.manifest_root),catalog_path=Path(args.catalog_path),
-            parent_manifest_ids=args.parent_manifest,run_id=args.run_id,code_version=args.code_version)
-    print(json.dumps({"input_sources":[s for s,_ in inputs],"row_count":len(report),"counts":counts,
-        "output":str(output.resolve()),"coverage_audit":coverage_audit,"derived_manifest_id":manifest_id},ensure_ascii=False,indent=2))
-    if counts["mismatch"] or counts["coverage_gap"]:
-        raise SystemExit("daily-bars source reconciliation found conflicts or coverage gaps; inspect the report")
+            parent_manifest_ids=args.parent_manifest,run_id=args.run_id,
+            code_version=args.code_version,
+        )
+    print(json.dumps({
+        "input_sources":[source for source,_ in inputs],
+        "row_count":len(report),"counts":counts,
+        "output":str(output.resolve()),
+        "coverage_audit":coverage_audit,
+        "derived_manifest_id":manifest_id,
+    },ensure_ascii=False,indent=2))
+    if counts["mismatch"] or counts["coverage_gap"] or (
+        coverage_audit and coverage_audit["status"] != "complete"
+    ):
+        raise SystemExit(
+            "daily-bars reconciliation/coverage audit found conflicts, gaps, "
+            "or an unverified calendar baseline; inspect the report"
+        )
+
 
 if __name__=="__main__": main()
