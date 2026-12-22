@@ -103,3 +103,38 @@ def test_previous_close_loader_uses_preferred_dataset_and_rejects_close_conflict
         load_previous_closes_from_parquet(
             tmp_path, actions, parquet_paths=[path], preferred_dataset=True,
         )
+
+
+
+def test_adjustment_multiplier_rejects_duplicate_factors_for_same_ex_date():
+    factors = [
+        {"security_code": "600000.SH", "ex_date": date(2026, 6, 1), "adjustment_factor": "1.1"},
+        {"security_code": "600000.SH", "ex_date": date(2026, 6, 1), "adjustment_factor": "1.1"},
+    ]
+    with pytest.raises(ValueError, match="duplicate adjustment factor"):
+        adjust_price("10", "600000.SH", date(2026, 5, 29), factors,
+                     mode="qfq", anchor_date=date(2026, 6, 2))
+
+
+@pytest.mark.parametrize("value", ["0", "-1", "NaN", None])
+def test_adjustment_multiplier_rejects_invalid_factor_values(value):
+    factors = [{"security_code": "600000.SH", "ex_date": date(2026, 6, 1),
+                "adjustment_factor": value}]
+    with pytest.raises(ValueError, match="adjustment factor must be positive"):
+        adjust_price("10", "600000.SH", date(2026, 5, 29), factors,
+                     mode="qfq", anchor_date=date(2026, 6, 2))
+
+
+def test_adjustment_multiplier_rejects_future_anchor_before_bar_date():
+    with pytest.raises(ValueError, match="anchor_date cannot be earlier"):
+        adjust_price("10", "600000.SH", date(2026, 6, 2), [],
+                     mode="dynamic", anchor_date=date(2026, 6, 1))
+
+
+def test_adjustment_multiplier_ignores_other_security_duplicate_dates():
+    factors = [
+        {"security_code": "600000.SH", "ex_date": date(2026, 6, 1), "adjustment_factor": "1.1"},
+        {"security_code": "000001.SZ", "ex_date": date(2026, 6, 1), "adjustment_factor": "1.2"},
+    ]
+    assert adjust_price("10", "600000.SH", date(2026, 5, 29), factors,
+                        mode="qfq", anchor_date=date(2026, 6, 2)) == Decimal("9.0909090909")

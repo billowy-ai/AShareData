@@ -123,14 +123,38 @@ def adjustment_multiplier(security: str, bar_date: date, factors: Iterable[Mappi
     if mode not in {"qfq","hfq","dynamic"}: raise ValueError("mode must be qfq, hfq or dynamic")
     if mode in {"qfq","dynamic"} and anchor_date is None: raise ValueError("anchor_date is required for qfq/dynamic adjustment")
     if mode == "hfq" and base_date is None: raise ValueError("base_date is required for hfq adjustment")
+    if type(bar_date) is not date:
+        raise TypeError("bar_date must be datetime.date")
+    if anchor_date is not None and type(anchor_date) is not date:
+        raise TypeError("anchor_date must be datetime.date")
+    if base_date is not None and type(base_date) is not date:
+        raise TypeError("base_date must be datetime.date")
+    if mode in {"qfq", "dynamic"} and anchor_date < bar_date:
+        raise ValueError("anchor_date cannot be earlier than bar_date")
+
     relevant = []
+    seen_dates = set()
     for row in factors:
-        if row["security_code"] != security: continue
-        ex_date = row["ex_date"]
-        if mode in {"qfq","dynamic"} and bar_date < ex_date <= anchor_date:
-            relevant.append(Decimal("1") / Decimal(str(row["adjustment_factor"])))
+        if row.get("security_code") != security:
+            continue
+        ex_date = row.get("ex_date")
+        if type(ex_date) is not date:
+            raise ValueError("adjustment factor ex_date must be datetime.date")
+        if ex_date in seen_dates:
+            raise ValueError(
+                f"duplicate adjustment factor for {security} on {ex_date}; "
+                "reconcile factors before applying them"
+            )
+        seen_dates.add(ex_date)
+        factor = _decimal(row.get("adjustment_factor"), "adjustment_factor")
+        if factor is None or factor <= 0:
+            raise ValueError(
+                f"adjustment factor must be positive for {security} on {ex_date}"
+            )
+        if mode in {"qfq", "dynamic"} and bar_date < ex_date <= anchor_date:
+            relevant.append(Decimal("1") / factor)
         elif mode == "hfq" and base_date < ex_date <= bar_date:
-            relevant.append(Decimal(str(row["adjustment_factor"])))
+            relevant.append(factor)
     return reduce(mul, relevant, Decimal("1"))
 
 def adjust_price(raw_price: Any, security: str, bar_date: date,
