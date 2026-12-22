@@ -402,3 +402,25 @@ def test_d2_health_report_is_reproducible_and_never_promotes_rt_status():
     assert first["real_data_validation"]["status_counts"]["partial"] == 1
     assert first["real_data_validation"]["passed_count"] == 0
     assert first["status"] == "not_assessed"
+
+
+
+def test_file_registration_alone_does_not_claim_data_completeness():
+    class Catalog:
+        def health_inventory(self, **kwargs):
+            return {
+                "sources": [],
+                "datasets": [{
+                    "dataset_name": "stock_daily", "layer": "NORMALIZED",
+                    "latest_manifest_id": "manifest-1", "latest_version": "1",
+                    "source_id": None, "row_count": 100, "file_count": 1,
+                    "registered_file_count": 1, "quality_status": "passed",
+                    "max_date": None, "parent_count": 1,
+                }],
+            }
+
+    report = analyze_data_health(Catalog())
+    completeness = report["datasets"][0]["dimensions"]["completeness"]
+    assert completeness["status"] == "unknown"
+    assert completeness["score"] is None
+    assert completeness["evidence"][0]["file_registration_complete"] is True
