@@ -27,13 +27,19 @@ def _publish_derived_report(*,output,data_root,manifest_root,catalog_path,parent
         raise ValueError("reconciliation report row_count must be a non-negative integer")
     schema_registry=Path(__file__).resolve().parents[1]/"configs/schemas/registry.yaml"
     schema_version=load_registry(schema_registry)["schema_registry_version"]
-    quality_status="failed" if int(counts.get("mismatch",0)) or int(counts.get("coverage_gap",0)) or (report.get("coverage_audit") and report["coverage_audit"].get("status") != "complete") else "passed"
+    quality_status="failed" if (
+        int(counts.get("mismatch",0)) or int(counts.get("coverage_gap",0))
+        or (report.get("coverage_audit") and report["coverage_audit"].get("status") != "complete")
+        or int(report.get("preferred_conflict_rows", 0))
+    ) else "passed"
     manifest=build_manifest(dataset_name="daily_bars_reconciliation",dataset_version="1.0.0",
         layer="DERIVED",source_id=None,collected_at=datetime.now(timezone.utc),run_id=run_id,
         schema_registry_version=schema_version,code_version=code_version,
         files=[file_record(target,root=root,row_count=row_count)],row_count=row_count,
         parent_manifest_ids=parent_manifest_ids,
-        parameters={"report_type":"cross_source_daily_bars_reconciliation","counts":counts},
+        parameters={"report_type":"cross_source_daily_bars_reconciliation","counts":counts,
+                    "preferred_conflict_rows":report.get("preferred_conflict_rows",0),
+                    "coverage_audit_status":report.get("coverage_audit",{}).get("status") if report.get("coverage_audit") else None},
         quality_status=quality_status)
     manifest_path=write_manifest(manifest,manifest_root)
     with MetadataCatalog(catalog_path) as catalog:
