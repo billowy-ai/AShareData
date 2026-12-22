@@ -921,32 +921,32 @@ def load_previous_closes_from_parquet(
         connection.register("requested_actions", requested_table)
         parquet_paths = [str(path) for path in files]
         conflict_column = "MAX(bars.conflicts_json) AS conflicts_json" if preferred_dataset else "CAST(NULL AS VARCHAR) AS conflicts_json"
-    rows = connection.execute(
-        f"""
-            WITH prior_dates AS (
-                SELECT requested.security_code, requested.ex_date,
-                       MAX(bars.trade_date) AS prior_trade_date
-                FROM requested_actions AS requested
+        rows = connection.execute(
+            f"""
+                WITH prior_dates AS (
+                    SELECT requested.security_code, requested.ex_date,
+                           MAX(bars.trade_date) AS prior_trade_date
+                    FROM requested_actions AS requested
+                    LEFT JOIN read_parquet(?, union_by_name = true) AS bars
+                      ON bars.security_code = requested.security_code
+                     AND bars.trade_date < requested.ex_date
+                    GROUP BY requested.security_code, requested.ex_date
+                )
+                SELECT prior_dates.security_code, prior_dates.ex_date,
+                       prior_dates.prior_trade_date,
+                       COUNT(DISTINCT bars.close) AS distinct_close_count,
+                       MIN(bars.close) AS min_close,
+                       MAX(bars.close) AS max_close,
+                       {conflict_column}
+                FROM prior_dates
                 LEFT JOIN read_parquet(?, union_by_name = true) AS bars
-                  ON bars.security_code = requested.security_code
-                 AND bars.trade_date < requested.ex_date
-                GROUP BY requested.security_code, requested.ex_date
-            )
-            SELECT prior_dates.security_code, prior_dates.ex_date,
-                   prior_dates.prior_trade_date,
-                   COUNT(DISTINCT bars.close) AS distinct_close_count,
-                   MIN(bars.close) AS min_close,
-                   MAX(bars.close) AS max_close,
-                   {conflict_column}
-            FROM prior_dates
-            LEFT JOIN read_parquet(?, union_by_name = true) AS bars
-              ON bars.security_code = prior_dates.security_code
-             AND bars.trade_date = prior_dates.prior_trade_date
-            GROUP BY prior_dates.security_code, prior_dates.ex_date,
-                     prior_dates.prior_trade_date
-            """,
-        [parquet_paths, parquet_paths],
-    ).fetchall()
+                  ON bars.security_code = prior_dates.security_code
+                 AND bars.trade_date = prior_dates.prior_trade_date
+                GROUP BY prior_dates.security_code, prior_dates.ex_date,
+                         prior_dates.prior_trade_date
+                """,
+            [parquet_paths, parquet_paths],
+        ).fetchall()
     finally:
         connection.close()
     missing = [
