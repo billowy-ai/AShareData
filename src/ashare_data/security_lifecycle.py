@@ -236,15 +236,13 @@ def security_code_as_of(
             raise ValueError(f"ambiguous security code history at {as_of}: {current}")
         if active:
             return current
-        earlier = [row for row in candidates if as_of < row["valid_from"]]
-        if earlier:
-            return None
         expired = [
             row for row in candidates
             if row["valid_to"] is not None and as_of >= row["valid_to"]
         ]
         if not expired:
-            return current
+            earlier = [row for row in candidates if as_of < row["valid_from"]]
+            return None if earlier else current
         latest = max(expired, key=lambda row: row["valid_to"])
         successor = latest.get("successor_security_code")
         if not isinstance(successor, str) or "." not in successor:
