@@ -1373,7 +1373,7 @@ python scripts/export_qlib_csv.py \
 ### D06 财务 PIT
 - [x] TQCenter 专业财务 RAW → FN 显式映射 → financial_facts NORMALIZED 发布 CLI。
 - [x] available_at 按公告日上海时区日终保守设置，避免公告日期内未知时刻造成前视。
-- [ ] 增加 AKShare/BaoStock 的财务适配与 metric_code 统一映射；TQCenter 字段字典需要用户提供并本地验证。
+- [x] 增加 BaoStock 六类季度报表接口和 AKShare/Sina 三大报表接口，统一进入 financial_facts；各来源独立 Manifest 和 field map。\n- [ ] TQCenter/BaoStock/AKShare 字段字典、单位、合并口径、公告日期和历史覆盖仍需真实数据验收；未完成验收前不自动跨源拼接或覆盖。
 
 ### D08 股东与股本行为
 - [x] TQCenter GPJY RAW 适配器，原样保存 GP 字段值数组。
@@ -1428,3 +1428,11 @@ python scripts/collect_akshare_financial_facts.py \
 ```
 
 AKShare 的三大报表接口每只证券/报表一次获取历史报表；报表日期作为 report_period，公告日期作为 PIT 可用日期。来源为新浪财经接口，经 AKShare 封装；不能将其与 AKShare 自身东方财富财务指标接口视为同一口径，也不能与 BaoStock/TQCenter 的字段直接拼接。
+
+
+D06 三源 financial_facts 采集入口：
+
+- TQCenter 主源：`scripts/collect_tqcenter_financial_facts.py`，使用 FN 字段显式映射。
+- BaoStock 补源：`scripts/collect_baostock_financial_facts.py`，支持利润、资产负债、现金流、营运、成长和杜邦季度接口。
+- AKShare/Sina 补源：`scripts/collect_akshare_financial_facts.py`，支持资产负债表、利润表和现金流量表。
+- 三源分别发布 `financial_facts` Manifest，source_id、父 RAW Manifest、公告可用时间和 field_map_version 都保留；暂不在采集时做无损失合并。
