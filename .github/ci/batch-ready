@@ -1,6 +1,6 @@
-batch_id: 2026-12-23-d07-index-membership-test-correction
+batch_id: 2026-12-23-d07-pit-availability-hardening
 branch: future
 scope:
-  - correct index-member test assertions to address sorted output by member code
-  - use a timestamp before the China-local announcement date for the negative PIT case
-summary: "D07 membership PIT test fixture correction."
+  - validate available_at timezone and China-local announcement ordering in PIT membership queries
+  - update D01/D07 roadmap and real-data validation notes
+summary: "D07 availability-evidence hardening and documentation batch."
