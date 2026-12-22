@@ -68,3 +68,41 @@ def test_tqcenter_gpjy_adapter_rejects_missing_fields_and_out_of_range_dates():
             lambda **_: {"600000.SH":{"GP01":[{"Date":"20270102","Value":["1"]}]}},
             ["600000.SH"],["GP01"],date(2026,12,1),date(2026,12,31),
         )
+
+
+
+def test_gpjy_field_map_expands_components_and_keeps_zero():
+ from datetime import datetime,timezone
+ from decimal import Decimal
+ from ashare_data.shareholder_mapping import map_tqcenter_gpjy_rows
+
+ rows=map_tqcenter_gpjy_rows([{
+  "security_code":"600000.SH","observation_date":"2026-12-18",
+  "source_field":"GP35","raw_values":["0","2500"],
+ }],field_map={
+  "field_map_version":"test-v1",
+  "fields":{"GP35":{"components":[
+   {"value_index":0,"metric_code":"increase_shares","unit":"share","multiplier":"1"},
+   {"value_index":1,"metric_code":"decrease_shares","unit":"share","multiplier":"1"},
+  ]}},
+ },collected_at=datetime(2026,12,19,tzinfo=timezone.utc))
+ assert len(rows)==2
+ assert rows[0]["metric_value"]==Decimal("0")
+ assert rows[1]["metric_value"]==Decimal("2500")
+ assert rows[0]["available_at"]==datetime(2026,12,18,15,59,59,tzinfo=timezone.utc)
+
+
+def test_gpjy_field_map_rejects_missing_component_value():
+ from datetime import datetime,timezone
+ from ashare_data.shareholder_mapping import map_tqcenter_gpjy_rows
+
+ with pytest.raises(ValueError,match="missing component index"):
+  map_tqcenter_gpjy_rows([{
+   "security_code":"600000.SH","observation_date":"2026-12-18",
+   "source_field":"GP35","raw_values":["1"],
+  }],field_map={
+   "field_map_version":"test-v1",
+   "fields":{"GP35":{"components":[
+    {"value_index":1,"metric_code":"decrease_shares","unit":"share","multiplier":"1"},
+   ]}},
+  },collected_at=datetime(2026,12,19,tzinfo=timezone.utc))
