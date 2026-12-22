@@ -148,3 +148,14 @@ def test_security_event_announcement_date_must_match_announced_at_china_date():
             "announced_at": datetime(2026, 12, 18, 16, 30, tzinfo=timezone.utc),
             "revision_id": "mismatch",
         }], source="fixture", collected_at=NOW)
+
+
+def test_risk_warning_state_rejects_conflicting_events_with_same_effective_and_announcement_date():
+    rows = normalize_security_events([
+        {"security_code":"600000.SH","event_type":"risk_warning_applied","event_subtype":"ST",
+         "announcement_date":"2026-12-18","effective_date":"2026-12-21","revision_id":"st"},
+        {"security_code":"600000.SH","event_type":"risk_warning_applied","event_subtype":"*ST",
+         "announcement_date":"2026-12-18","effective_date":"2026-12-21","revision_id":"star-st"},
+    ], source="fixture", collected_at=NOW)
+    with pytest.raises(ValueError, match="ambiguous risk-warning events"):
+        risk_warning_state_as_of(rows, "600000.SH", date(2026,12,22))
