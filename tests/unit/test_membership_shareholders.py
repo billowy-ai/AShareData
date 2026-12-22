@@ -329,3 +329,17 @@ def test_chinaclear_pledge_normalizer_converts_units_and_blocks_pit_use():
     assert rows[0]["pledge_ratio"]==Decimal("0.125")
     assert rows[0]["available_at"] is None
     assert rows[0]["pit_usable"] is False
+
+
+def test_shareholder_events_as_of_date_uses_china_local_date_for_explicit_timestamp():
+ from datetime import date,datetime,timezone
+ from ashare_data.shareholders import normalize_shareholder_events,shareholder_events_as_of
+
+ rows=normalize_shareholder_events([{
+  "event_id":"late-cn-day","security_code":"600000.SH","shareholder_name":"A",
+  "event_stage":"progress","direction":"decrease",
+  "announcement_date":"2026-12-19",
+  "available_at":datetime(2026,12,18,16,30,tzinfo=timezone.utc),
+ }],source="fixture",collected_at=datetime(2026,12,20,tzinfo=timezone.utc))
+ assert shareholder_events_as_of(rows,date(2026,12,18))==[]
+ assert len(shareholder_events_as_of(rows,date(2026,12,19)))==1
