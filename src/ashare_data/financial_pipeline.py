@@ -7,7 +7,7 @@ from typing import Any, Mapping, Sequence
 
 import pyarrow as pa
 
-from .financial_mapping import map_tqcenter_financial_rows
+from .financial_mapping import map_tqcenter_financial_rows, map_baostock_financial_rows
 from .schema import arrow_schema_for, load_registry
 
 
@@ -33,6 +33,7 @@ def publish_financial_facts_dataset(
     schema_registry_path, code_version: str, quality_report,
     raw_manifest_id: str, field_map_version: str,
     requested_fields: Sequence[str], report_type: str,
+    source_id: str = "tqcenter",
 ):
     from .dataset_pipeline import publish_dataset
 
@@ -50,7 +51,25 @@ def publish_financial_facts_dataset(
             "field_map_version": field_map_version,
             "requested_fields": list(requested_fields),
             "report_type": report_type,
+            "source_id": source_id,
             "available_at_policy": "announcement_date_end_of_day_asia_shanghai",
             "zero_semantics": "preserve_provider_zero_no_null_inference",
         },
     )
+
+
+
+def build_baostock_financial_facts_table(
+    raw_rows, *, field_map, registry_path, validator, run_id: str,
+    collected_at: datetime | None = None,
+):
+    normalized = map_baostock_financial_rows(
+        raw_rows, field_map=field_map,
+        collected_at=collected_at or datetime.now(timezone.utc),
+    )
+    schema = arrow_schema_for(load_registry(registry_path), "financial_facts")
+    table = pa.Table.from_pylist(normalized, schema=schema)
+    report = validator.validate_table("financial_facts", table, run_id=run_id)
+    if not report.passed:
+        raise ValueError("BaoStock financial-facts quality validation failed")
+    return table, report
