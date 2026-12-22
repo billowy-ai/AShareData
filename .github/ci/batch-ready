@@ -1,9 +1,7 @@
-batch_id: 2026-12-23-shareholder-lifecycle-and-last-test-fixes
+batch_id: 2026-12-23-shareholder-lifecycle-direction-and-docs
 branch: future
 scope:
-  - add explicit parent_event_id to shareholder events without inferring relationships
-  - add PIT shareholder lifecycle reconstruction for explicitly linked plan/progress/completion/cancellation records
-  - version shareholder schema to 1.15.0
-  - assert factor manifests retain both corporate-action and stock-daily provenance
-  - correct Decimal imports in TQCenter financial CLI tests
-summary: "Shareholder lifecycle and final regression correction batch; offline tests only."
+  - permit unknown plan direction to be resolved by later explicitly linked shareholder stages
+  - document current implementation and remaining real-data acceptance by data domain
+  - distinguish offline CI success from live-provider and Windows TQCenter acceptance
+summary: "Shareholder lifecycle refinement and status-documentation batch."
