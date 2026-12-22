@@ -169,21 +169,21 @@ def main():
         if key in seen:
             raise ValueError(f"duplicate preferred stock bar: {key}")
         seen.add(key)
-        factor = _qfq_factor(code, day, factors) if args.price_mode == "qfq" else Decimal("1")
         symbol = _symbol(code)
         grouped.setdefault(symbol, []).append({
+            "_security_code": code,
             "date": day.isoformat(),
             "open": row.get("open"), "high": row.get("high"),
             "low": row.get("low"), "close": row.get("close"),
             "volume": row.get("volume"), "money": row.get("turnover"),
-            "factor": factor,
+            "factor": Decimal("1"),
         })
 
     files = []
     for symbol, rows in sorted(grouped.items()):
         rows.sort(key=lambda row: row["date"])
         first_date = date.fromisoformat(rows[0]["date"])
-        code = rows[0]["security_code"]
+        code = rows[0]["_security_code"]
         for row in rows:
             day = date.fromisoformat(row["date"])
             factor = (
@@ -195,6 +195,7 @@ def main():
                     row[field] = _adjusted_value(row[field], factor)
                 row["volume"] = _adjusted_value(row["volume"], factor, divide=True)
             row["factor"] = factor
+            row.pop("_security_code", None)
         path = output_dir / f"{symbol}.csv"
         with path.open("w", newline="", encoding="utf-8-sig") as stream:
             writer = csv.DictWriter(stream, fieldnames=("date", *FIELDS))
