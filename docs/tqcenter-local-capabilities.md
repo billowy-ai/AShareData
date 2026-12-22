@@ -3,8 +3,10 @@
 The local Windows client can be probed with the phase 3 profile after initializing
 the configured TQCenter environment. The profile contains explicit requests for
 security lists, sector catalogs and selected membership snapshots, stock and market
-statistics, share capital, ex-day data, limit status, and ETF and convertible-bond
-examples. It does not collect private watchlists or positions.
+statistics, share capital, ex-day data and limit status. Earlier probe profiles may
+contain ETF/convertible-bond examples for interface reconnaissance; those are not
+part of the current product collection scope. It does not collect private watchlists
+or positions.
 
 ```powershell
 python scripts/tqcenter_evidence_collector.py --plan configs/tqcenter/evidence-phase-3-local.json --output .\evidence --zip
