@@ -1155,3 +1155,37 @@ Batch CI Run #50 成功：462 passed、0 failed、3 warnings。行业/概念 nat
 ### Windows TQCenter Evidence Collector
 
 已新增 Windows 真实数据证据包生成器和三份有界采集配置：基础证券/日历/未复权日线、复权截止日期实验、公司行为/股本/财务。脚本本身离线测试待本批 CI 完成；当前没有任何 TQCenter 真实调用证据。
+
+
+## D01 lifecycle implementation status
+
+The lifecycle event pipeline is implemented as a source-evidence layer, separate
+from daily security-master snapshots:
+
+- TQCenter RAW security-master batches are reused by snapshot ID; J_start creates
+  listing facts without another TQCenter request. IsQuitGP is not interpreted
+  as a delisting date.
+- BaoStock query_stock_basic RAW results are filtered to A-share stock rows
+  (type=1 and supported SH/SZ A-share code ranges); ipoDate and outDate create
+  listing and delisting facts. Status alone never creates a dated event.
+- AKShare SSE/SZSE delisting-list responses are retained RAW. Explicit listing
+  dates are normalized; the SZ termination date creates a delisting fact.
+  The current SSE field 暂停上市日期 is not treated as termination date.
+  B-share rows are excluded from normalized A-share events. BSE delisting
+  history remains an identified coverage gap.
+- NORMALIZED security_lifecycle_events is published as Parquet with a quality
+  report, immutable manifest and lineage to every input RAW manifest.
+- Source observations are retained independently. Conflicting dates are
+  summarized in manifest parameters and are not silently reconciled.
+- No daily security-master snapshot history is created.
+
+Run the integrated pipeline after collecting the TQCenter A-share security
+master:
+
+    python scripts/collect_security_lifecycle.py --tqcenter-snapshot-id <existing-security-master-run-id> --run-id lifecycle-YYYYMMDD
+
+The TQCenter input is reused from the existing local catalog and RAW files.
+BaoStock and AKShare are collected into new RAW manifests. Live source coverage,
+especially historical completeness and BSE delisting coverage, remains pending
+local execution and reconciliation. Offline unit tests were added but have not
+been executed in this development batch; no GitHub Actions workflow was run.
