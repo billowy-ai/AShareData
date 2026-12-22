@@ -5,6 +5,7 @@ import json
 from datetime import date
 from pathlib import Path
 
+from ..security_master import security_code
 from .protocol import BaseCollector, CollectionRequest
 
 
@@ -35,12 +36,18 @@ class LocalTradingStatusEvidenceCollector(BaseCollector):
             missing = [key for key in required if not row.get(key)]
             if missing:
                 raise ValueError(f"evidence line {line_number} missing fields: {missing}")
-            code = str(row["security_code"]).upper()
+            raw_code = str(row["security_code"]).upper()
+            if "." not in raw_code:
+                raise ValueError(f"evidence line {line_number} security_code must include exchange suffix")
+            base, exchange = raw_code.rsplit(".", 1)
+            code = security_code(base, exchange)
             if allowed_codes and code not in allowed_codes:
                 raise ValueError(f"evidence line {line_number} security is outside request scope: {code}")
             announcement = date.fromisoformat(str(row["announcement_date"])[:10])
             if not request.start_date <= announcement <= request.end_date:
                 raise ValueError(f"evidence line {line_number} announcement_date outside request range")
+            if not isinstance(row.get("source_url"), str) or not row["source_url"].strip():
+                raise ValueError(f"evidence line {line_number} source_url must be non-empty")
             if not (row.get("evidence_text") or row.get("document_path") or row.get("document_sha256")):
                 raise ValueError(f"evidence line {line_number} requires text, document_path or document_sha256")
             key = (code, str(row["source_record_id"]))
