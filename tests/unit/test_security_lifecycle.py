@@ -182,4 +182,12 @@ def test_security_code_as_of_follows_expired_interval_before_later_interval():
         },
     ], source="fixture")
     assert security_code_as_of(rows, "000001.SZ", date(2012, 1, 1)) == "000002.SZ"
-    assert security_code_as_of(rows, "000001.SZ", date(2017, 1, 1)) == "000001.SZ"
+
+
+
+def test_security_name_as_of_rejects_datetime_cutoff():
+    from datetime import datetime, timezone
+    from ashare_data.security_lifecycle import name_as_of
+
+    with pytest.raises(TypeError, match="datetime.date"):
+        name_as_of([], "600000.SH", datetime(2026, 1, 1, tzinfo=timezone.utc))

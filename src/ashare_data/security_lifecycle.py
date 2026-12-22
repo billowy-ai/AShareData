@@ -253,6 +253,8 @@ def security_code_as_of(
 def name_as_of(rows: Iterable[Mapping[str, Any]], security_code_value: str,
                as_of: date) -> str | None:
     """Return the unique name valid at as_of; fail on ambiguous overlaps."""
+    if type(as_of) is not date:
+        raise TypeError("as_of must be datetime.date")
     matches = [
         row["security_name"] for row in rows
         if row["security_code"] == security_code_value
