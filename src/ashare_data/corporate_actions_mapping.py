@@ -651,6 +651,37 @@ def normalize_reconciled_corporate_action_sources(
     }
 
 
+def _find_revision_predecessors(
+    incoming: Mapping[str, Any],
+    snapshot: Mapping[str, Mapping[str, Any]],
+) -> list[Mapping[str, Any]]:
+    """Find prior facts only through exact provider-record identity overlap.
+
+    Ex-date corrections can change the canonical business key. Reuse an older
+    action identity only when the same provider and exact source record ID
+    connect the incoming observation to exactly one prior event.
+    """
+    try:
+        incoming_sources = set(json.loads(incoming.get("source_ids_json") or "[]"))
+        incoming_ids = set(json.loads(incoming.get("source_record_ids_json") or "[]"))
+    except (TypeError, ValueError, json.JSONDecodeError):
+        return []
+    if not incoming_sources or not incoming_ids:
+        return []
+    matches = []
+    for prior in snapshot.values():
+        if prior.get("security_code") != incoming.get("security_code"):
+            continue
+        try:
+            prior_sources = set(json.loads(prior.get("source_ids_json") or "[]"))
+            prior_ids = set(json.loads(prior.get("source_record_ids_json") or "[]"))
+        except (TypeError, ValueError, json.JSONDecodeError):
+            continue
+        if incoming_sources.intersection(prior_sources) and incoming_ids.intersection(prior_ids):
+            matches.append(prior)
+    return matches
+
+
 def _load_latest_normalized_snapshot(catalog: Any, data_root: Any) -> tuple[list[dict[str, Any]], str | None]:
     """Read the latest canonical snapshot only; prior manifests are history."""
     from pathlib import Path
@@ -735,6 +766,24 @@ def publish_reconciled_corporate_action_batch(
     snapshot_conflicts = []
     for incoming in reconciled["canonical_records"]:
         prior = snapshot.get(incoming["action_id"])
+        if prior is None:
+            predecessors = _find_revision_predecessors(incoming, snapshot)
+            if len(predecessors) == 1:
+                prior = predecessors[0]
+                incoming = {**incoming, "action_id": prior["action_id"]}
+            elif len(predecessors) > 1:
+                snapshot_conflicts.append({
+                    "action_id": incoming["action_id"],
+                    "status": "ambiguous_revision_identity",
+                    "candidate_action_ids": sorted(
+                        str(row.get("action_id") or "") for row in predecessors
+                    ),
+                    "incoming_sources": json.loads(incoming.get("source_ids_json") or "[]"),
+                    "incoming_source_record_ids": json.loads(
+                        incoming.get("source_record_ids_json") or "[]"
+                    ),
+                })
+                continue
         if prior is not None:
             try:
                 old_sources = set(json.loads(prior.get("source_ids_json") or "[]"))

@@ -1184,3 +1184,40 @@ def test_load_previous_closes_rejects_conflicting_source_prices(tmp_path):
             "security_code": "600000.SH",
             "ex_date": date(2026, 12, 15),
         }])
+
+
+
+def test_corporate_action_revision_identity_follows_exact_source_record_across_ex_date_change():
+    from ashare_data.corporate_actions_mapping import _find_revision_predecessors
+
+    prior = {
+        "action_id": "ca:original",
+        "security_code": "600000.SH",
+        "source_ids_json": '["baostock"]',
+        "source_record_ids_json": '["baostock-dividend:stable-record"]',
+    }
+    incoming = {
+        "action_id": "ca:corrected-ex-date",
+        "security_code": "600000.SH",
+        "source_ids_json": '["baostock"]',
+        "source_record_ids_json": '["baostock-dividend:stable-record"]',
+    }
+    assert _find_revision_predecessors(incoming, {prior["action_id"]: prior}) == [prior]
+
+
+def test_corporate_action_revision_identity_does_not_guess_without_exact_source_record_overlap():
+    from ashare_data.corporate_actions_mapping import _find_revision_predecessors
+
+    prior = {
+        "action_id": "ca:original",
+        "security_code": "600000.SH",
+        "source_ids_json": '["baostock"]',
+        "source_record_ids_json": '["baostock-dividend:old-record"]',
+    }
+    incoming = {
+        "action_id": "ca:new",
+        "security_code": "600000.SH",
+        "source_ids_json": '["baostock"]',
+        "source_record_ids_json": '["baostock-dividend:new-record"]',
+    }
+    assert _find_revision_predecessors(incoming, {prior["action_id"]: prior}) == []
