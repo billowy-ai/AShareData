@@ -41,7 +41,7 @@ class SecurityMasterCollector(BaseCollector):
             yield {**record, "security_code": canonical}
 
 
-def normalize_record(record, *, source, columns, collected_at=None, status="unknown"):
+def normalize_record(record, *, source, columns, collected_at=None, status="unknown", security_type="unknown"):
     code = record["security_code"]
     exchange = code.rsplit(".", 1)[1]
     now = collected_at or datetime.now(timezone.utc)
@@ -56,7 +56,7 @@ def normalize_record(record, *, source, columns, collected_at=None, status="unkn
                                    collected_at=now)
     if source == "tqcenter":
         return map_tqcenter_record(record, exchange=exchange, columns=columns,
-                                   collected_at=now, status=status)
+                                   collected_at=now, status=status, security_type=security_type)
     raise ValueError("unsupported source")
 
 

@@ -126,6 +126,7 @@ def main() -> int:
                 raw_rows, source="tqcenter", columns=TQCENTER_SECURITY_COLUMNS,
                 registry_path=registry_path, validator=validator,
                 run_id=batch_run_id, status="unknown",
+                security_type="stock" if args.all_a_shares else "unknown",
             )
 
             existing = next((
