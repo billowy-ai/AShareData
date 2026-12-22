@@ -269,3 +269,20 @@ def test_tqcenter_financial_facts_cli_publishes_raw_and_pit_normalized_data(tmp_
     eps = next(row for row in rows if row["metric_code"] == "basic_eps")
     assert str(eps["metric_value"]) == "0"
     assert eps["available_at"].isoformat() == "2025-04-03T15:59:59+00:00"
+
+
+
+def test_tqcenter_financial_field_map_requires_explicit_currency():
+    from ashare_data.financial_mapping import validate_financial_field_map
+
+    with pytest.raises(ValueError, match="explicit currency"):
+        validate_financial_field_map({
+            "field_map_version": "v1",
+            "fields": {
+                "FN1": {
+                    "metric_code": "basic_eps",
+                    "statement_type": "income",
+                    "unit": "CNY/share",
+                }
+            },
+        })

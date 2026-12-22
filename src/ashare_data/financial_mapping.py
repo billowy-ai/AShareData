@@ -32,7 +32,7 @@ def validate_financial_field_map(field_map: Mapping[str, Any]) -> dict[str, Any]
         metric = spec.get("metric_code")
         statement = spec.get("statement_type")
         unit = spec.get("unit")
-        currency = spec.get("currency", "CNY")
+        currency = spec.get("currency")
         scope = spec.get("consolidation_scope")
         if not isinstance(metric, str) or not metric.strip():
             raise ValueError(f"field map entry {code} requires metric_code")
@@ -41,7 +41,7 @@ def validate_financial_field_map(field_map: Mapping[str, Any]) -> dict[str, Any]
         if not isinstance(unit, str) or not unit.strip():
             raise ValueError(f"field map entry {code} requires explicit unit")
         if not isinstance(currency, str) or not currency.strip():
-            raise ValueError(f"field map entry {code} requires currency")
+            raise ValueError(f"field map entry {code} requires explicit currency or NONE")
         identity = (statement, metric, scope)
         if identity in identities:
             raise ValueError(f"duplicate financial metric mapping: {identity}")
