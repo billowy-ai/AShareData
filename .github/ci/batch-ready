@@ -1,7 +1,9 @@
-batch_id: 2026-12-23-security-code-history-pit
+batch_id: 2026-12-23-d01-d07-point-in-time-history
 branch: future
 scope:
-  - add security_code_as_of for explicitly evidenced successor-code chains
-  - validate exact date cutoffs for historical code and name resolution
-  - add chain, interval and datetime-boundary tests
-summary: "D01 point-in-time code-history resolver batch."
+  - add historical security code successor-chain resolution and exact date validation
+  - add index constituent availability timestamps and PIT-known membership query
+  - derive conservative Shanghai end-of-day availability from announcement date
+  - mark snapshots without announcement/availability evidence as not PIT-usable
+  - version schema registry to 1.16.0
+summary: "D01 and D07 historical point-in-time membership batch."
