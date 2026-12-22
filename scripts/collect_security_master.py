@@ -1,4 +1,4 @@
-"""Collect explicit TQCenter security codes in bounded batches into RAW and NORMALIZED layers."""
+"""Discover mainland A-share stocks and collect their TQCenter security details."""
 from __future__ import annotations
 
 import argparse
@@ -47,7 +47,7 @@ def parse_args():
     group.add_argument("--security-codes", help="Explicit comma-separated security codes")
     group.add_argument("--codes-file", help="UTF-8 file with one or more comma-separated codes per line")
     group.add_argument("--all-a-shares", action="store_true",
-                       help="Discover the TQCenter market='5' all-A-share stock universe")
+                       help="Discover SH/SZ A-shares (market 50) plus BSE A-shares (market 53)")
     parser.add_argument("--run-id", default=datetime.now(timezone.utc).strftime("tq-security-%Y%m%dT%H%M%SZ"))
     parser.add_argument("--tqcenter-initialize-path", default=str(Path(__file__).resolve()))
     parser.add_argument("--data-root", type=Path, default=ROOT / "data")
@@ -180,7 +180,7 @@ def main() -> int:
         "source": "tqcenter",
         "snapshot_id": args.run_id,
         "requested_security_count": len(codes),
-        "universe_discovery": "tqcenter_market_5" if args.all_a_shares else "explicit_codes",
+        "universe_discovery": "tqcenter_market_50_plus_53" if args.all_a_shares else "explicit_codes",
         "universe_raw_manifest_id": universe_raw_manifest_id,
         "batch_size": _BATCH_SIZE,
         "batch_count": len(chunks),

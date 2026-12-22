@@ -199,7 +199,7 @@ def test_tqcenter_batch_requires_all_explicitly_requested_fields():
         )
 
 
-def test_tqcenter_a_share_universe_uses_only_market_five_and_preserves_identity():
+def test_tqcenter_a_share_universe_combines_sh_sz_and_bse_stock_categories():
     from ashare_data.collection.security_master import fetch_tqcenter_a_share_universe
 
     calls = []
@@ -228,11 +228,16 @@ def test_tqcenter_a_share_universe_rejects_invalid_or_duplicate_records():
 
     with pytest.raises(ValueError, match="empty"):
         fetch_tqcenter_a_share_universe(get_stock_list=lambda **_: [])
+    def duplicate_provider(**kwargs):
+        if kwargs["market"] == "50":
+            return [
+                {"Code": "600000.SH", "Name": "浦发银行"},
+                {"Code": "600000.SH", "Name": "浦发银行"},
+            ]
+        return [{"Code": "430047.BJ", "Name": "诺思兰德"}]
+
     with pytest.raises(ValueError, match="duplicate"):
-        fetch_tqcenter_a_share_universe(get_stock_list=lambda **_: [
-            {"Code": "600000.SH", "Name": "浦发银行"},
-            {"Code": "600000.SH", "Name": "浦发银行"},
-        ])
+        fetch_tqcenter_a_share_universe(get_stock_list=duplicate_provider)
     with pytest.raises(ValueError, match="suffix"):
         fetch_tqcenter_a_share_universe(get_stock_list=lambda **_: [
             {"Code": "600000", "Name": "浦发银行"},

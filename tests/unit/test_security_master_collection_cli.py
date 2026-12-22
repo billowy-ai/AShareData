@@ -134,6 +134,6 @@ def test_tqcenter_security_master_cli_discovers_all_a_shares_before_batch_detail
         ("600000.SH", "000001.SZ", "430047.BJ"),
     ]
     assert result["requested_security_count"] == 3
-    assert result["universe_discovery"] == "tqcenter_market_5"
+    assert result["universe_discovery"] == "tqcenter_market_50_plus_53"
     assert result["universe_raw_manifest_id"]
-    assert result["live_scope"] == "TQCenter market='5' all-A-share stock universe only"
+    assert result["live_scope"] == "TQCenter market='50' SH/SZ plus market='53' BSE A-share stock universe only"
