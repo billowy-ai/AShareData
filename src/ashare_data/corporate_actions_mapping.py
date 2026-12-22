@@ -1011,6 +1011,8 @@ def publish_corporate_action_adjustment_factors(
     if not effective_rows:
         return {"status": "no_effective_actions", "factor_count": 0,
                 "parent_manifest_id": parent_manifest_id, "manifest": None}
+    previous_close_manifest_ids: list[str] = []
+    previous_close_source = "caller_supplied" if previous_closes is not None else "catalog"
     if previous_closes is None:
         preferred_manifests = [
             item for item in catalog.list_manifests("stock_daily_preferred")
@@ -1029,8 +1031,27 @@ def publish_corporate_action_adjustment_factors(
                 root, effective_rows, parquet_paths=parquet_files,
                 preferred_dataset=True,
             )
+            previous_close_manifest_ids = [preferred_manifest["manifest_id"]]
+            previous_close_source = "stock_daily_preferred"
         else:
-            previous_closes = load_previous_closes_from_parquet(root, effective_rows)
+            stock_manifests = [
+                item for item in catalog.list_manifests("stock_daily")
+                if item["quality_status"] == "passed"
+            ]
+            parquet_files = []
+            for stock_manifest in stock_manifests:
+                parquet_files.extend([
+                    root / item["file_path"]
+                    for item in catalog.list_files(stock_manifest["manifest_id"])
+                    if item["file_path"].endswith(".parquet")
+                ])
+            if not parquet_files:
+                raise FileNotFoundError("no registered quality-passed stock_daily Parquet manifests found")
+            previous_closes = load_previous_closes_from_parquet(
+                root, effective_rows, parquet_paths=parquet_files,
+            )
+            previous_close_manifest_ids = [item["manifest_id"] for item in stock_manifests]
+            previous_close_source = "stock_daily"
     factors = calculate_adjustment_factors(
         effective_rows, previous_closes=previous_closes,
         calculation_version=calculation_version,
@@ -1095,11 +1116,13 @@ def publish_corporate_action_adjustment_factors(
         source_id=None, run_id=f"{run_id}-adjustment-factors",
         dataset_version=dataset_version, schema_registry_path=registry,
         code_version=code_version, quality_report=report,
-        parent_manifest_ids=(parent_manifest_id,),
+        parent_manifest_ids=tuple([parent_manifest_id, *previous_close_manifest_ids]),
         min_date=min(dates), max_date=max(dates),
         parameters={
             "input_dataset": "corporate_actions",
             "input_manifest_id": parent_manifest_id,
+            "previous_close_source": previous_close_source,
+            "previous_close_manifest_ids": previous_close_manifest_ids,
             "calculation_version": calculation_version,
             "factor_count": len(factors),
         },
