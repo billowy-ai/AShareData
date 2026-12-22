@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pyarrow.parquet as pq
 
-from ashare_data.metadata import MetadataCatalog
+from ashare_data.metadata import MetadataCatalog, read_manifest
 from ashare_data.metadata.source_registry import load_source_registry
 from ashare_data.quality.validator import QualityValidator
 from ashare_data.security_pipeline import (
@@ -51,7 +51,8 @@ def _load_parent_rows(catalog, data_root: Path, raw_root: Path, dataset: str, ma
         if not isinstance(source, str) or not source:
             raise ValueError(f"parent manifest has no source_id: {manifest_id}")
         rows = evidence.setdefault(source, [])
-        manifest_root = raw_root if manifest.get("layer") == "RAW" else data_root
+        parent_manifest = read_manifest(Path(manifest["manifest_path"]))
+        manifest_root = raw_root if parent_manifest.layer == "RAW" else data_root
         for item in catalog.list_files(manifest_id):
             path = manifest_root / item["file_path"]
             if not path.is_file():
