@@ -150,6 +150,7 @@ def main():
         "input_sources":[source for source, _ in inputs],
         "row_count":len(report), "counts":counts, "rows":report,
         "coverage_audit":coverage_audit,
+        "preferred_conflict_rows":preferred_conflicts,
     }, ensure_ascii=False, indent=2, default=str) + "\n", encoding="utf-8")
 
     manifest_id = None

@@ -143,6 +143,7 @@ def main():
     output.write_text(json.dumps({
         "counts":counts,"row_count":len(report),"rows":report,
         "coverage_audit":coverage_audit,
+        "preferred_conflict_rows":preferred_conflicts,
     },ensure_ascii=False,indent=2,default=str),encoding="utf-8")
 
     manifest_id=None
@@ -163,6 +164,7 @@ def main():
         "row_count":len(report),"counts":counts,
         "output":str(output.resolve()),
         "coverage_audit":coverage_audit,
+        "preferred_conflict_rows":preferred_conflicts,
         "derived_manifest_id":manifest_id,
     },ensure_ascii=False,indent=2))
     if counts["mismatch"] or counts["coverage_gap"] or (
