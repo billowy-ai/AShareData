@@ -250,3 +250,48 @@ def test_trading_status_normalizer_rejects_invalid_batch_limit():
     with pytest.raises(ValueError, match="positive integer"):
         normalize_trading_status_events([], source="fixture",
                                         collected_at=NOW, max_rows=0)
+
+
+
+def test_trading_status_event_table_requires_source_record_identity():
+    from pathlib import Path
+    from ashare_data.security_pipeline import build_trading_status_event_table
+    from ashare_data.quality.validator import QualityValidator
+
+    root = Path(__file__).resolve().parents[2]
+    validator = QualityValidator(
+        root / "configs/schemas/registry.yaml",
+        root / "configs/quality/rules.yaml",
+    )
+    rows = [{
+        "source": "exchange_notice",
+        "source_record_id": "notice-001",
+        "security_code": "600000.SH",
+        "status_type": "suspended",
+        "effective_date": "2026-01-02",
+    }]
+    table, report = build_trading_status_event_table(
+        rows, registry_path=root / "configs/schemas/registry.yaml",
+        validator=validator, run_id="status-event-table-test",
+    )
+    assert table.num_rows == 1
+    assert report.passed is True
+    assert table["source_record_id"].to_pylist() == ["notice-001"]
+
+
+def test_trading_status_event_table_rejects_missing_source_record_identity():
+    from pathlib import Path
+    from ashare_data.security_pipeline import build_trading_status_event_table
+    from ashare_data.quality.validator import QualityValidator
+
+    root = Path(__file__).resolve().parents[2]
+    validator = QualityValidator(
+        root / "configs/schemas/registry.yaml",
+        root / "configs/quality/rules.yaml",
+    )
+    with pytest.raises(ValueError, match="source_record_id"):
+        build_trading_status_event_table([{
+            "source": "exchange_notice", "security_code": "600000.SH",
+            "status_type": "suspended", "effective_date": "2026-01-02",
+        }], registry_path=root / "configs/schemas/registry.yaml",
+           validator=validator, run_id="status-event-missing-id-test")

@@ -217,6 +217,9 @@ def build_trading_status_event_table(
         source = record.get("source")
         if not isinstance(source, str) or not source.strip():
             raise ValueError(f"trading-status record {index} is missing source")
+        source_record_id = record.get("source_record_id")
+        if not isinstance(source_record_id, str) or not source_record_id.strip():
+            raise ValueError(f"trading-status record {index} is missing source_record_id")
         grouped[source].append(record)
     timestamp = collected_at or datetime.now(timezone.utc)
     normalized = []

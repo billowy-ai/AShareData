@@ -162,6 +162,7 @@ def audit_stock_daily_coverage(
             raise ValueError(f"unsupported daily-bars source: {source}")
         observed = set()
         out_of_scope = []
+        out_of_scope_count = 0
         for row in rows:
             if not isinstance(row, Mapping):
                 raise TypeError("normalized daily-bar rows must be mappings")
@@ -169,6 +170,7 @@ def audit_stock_daily_coverage(
             if not isinstance(code, str) or type(day) is not date:
                 raise ValueError("daily-bar coverage requires security_code and date trade_date")
             if code not in canonical_ranges or (code, day) not in expected:
+                out_of_scope_count += 1
                 if len(out_of_scope) < sample_limit:
                     out_of_scope.append({"security_code": code, "trade_date": day.isoformat()})
                 continue
