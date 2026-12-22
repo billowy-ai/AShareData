@@ -1,4 +1,4 @@
-source_registry_version: "1.4.0"
+source_registry_version: "1.5.0"
 sources:
   - source_id: tqcenter
     name: TongDaXin TQCenter
@@ -57,3 +57,11 @@ sources:
     domains: [security, calendar, market, corporate_actions, events]
     notes: Official exchange source for cross-checking.
 
+
+  - source_id: chinaclear
+    name: China Securities Depository and Clearing Corporation
+    base_url: https://www.chinaclear.cn/
+    status: active
+    priority: 1
+    domains: [shareholders]
+    notes: Official weekly stock pledge ratio snapshots; observations start 2018-03-09; publication timestamp is not supplied, so normalized rows are not PIT-usable.

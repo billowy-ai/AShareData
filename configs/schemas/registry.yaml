@@ -1,4 +1,4 @@
-schema_registry_version: "1.13.0"
+schema_registry_version: "1.14.0"
 default_timezone: "UTC"
 date_semantics: "market_local_date"
 interval_convention: "[valid_from, valid_to)"
@@ -439,6 +439,23 @@ datasets:
       available_at: {type: timestamp_us_utc, nullable: true}
       collected_at: {type: timestamp_us_utc, nullable: true}
       source_record_ids_json: {type: string, nullable: true}
+  shareholder_pledge:
+    layer: NORMALIZED
+    primary_key: [security_code, observation_date, source]
+    units: {free_pledged_shares: share, restricted_pledged_shares: share, total_share_capital: share, pledge_ratio: fraction}
+    fields:
+      security_code: {type: string, nullable: false}
+      observation_date: {type: date, nullable: false}
+      pledge_count: {type: int64, nullable: true}
+      free_pledged_shares: {type: decimal_or_float64, nullable: true}
+      restricted_pledged_shares: {type: decimal_or_float64, nullable: true}
+      total_share_capital: {type: decimal_or_float64, nullable: true}
+      pledge_ratio: {type: decimal_or_float64, nullable: true}
+      source: {type: string, nullable: false}
+      source_record_id: {type: string, nullable: false}
+      available_at: {type: timestamp_us_utc, nullable: true}
+      pit_usable: {type: bool, nullable: false}
+      collected_at: {type: timestamp_us_utc, nullable: false}
   shareholder_activity_facts:
     layer: NORMALIZED
     primary_key: [security_code, observation_date, metric_code, source, source_field]

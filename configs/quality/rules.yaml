@@ -1,4 +1,4 @@
-quality_rules_version: "2.0.0"
+quality_rules_version: "2.1.0"
 datasets:
   stock_daily:
     allow_empty: false
@@ -125,3 +125,13 @@ datasets:
       volume: {min: 0}
       turnover: {min: 0}
     ohlc_consistency: true
+
+  shareholder_pledge:
+    allow_empty: false
+    date_field: observation_date
+    numeric_ranges:
+      pledge_count: {min: 0}
+      free_pledged_shares: {min: 0}
+      restricted_pledged_shares: {min: 0}
+      total_share_capital: {min: 0}
+      pledge_ratio: {min: 0, max: 1}
