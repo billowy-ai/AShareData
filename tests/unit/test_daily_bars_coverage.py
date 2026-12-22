@@ -1,5 +1,7 @@
 from datetime import date
 
+import pytest
+
 from ashare_data.market_data_reconciliation import reconcile_stock_daily_sources
 
 
