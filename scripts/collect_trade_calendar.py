@@ -50,7 +50,8 @@ def main():
             with result.raw_file.open(encoding="utf-8") as stream: source_records[source]=[json.loads(line) for line in stream if line.strip()]
         primary_source="tqcenter" if "tqcenter" in sources else "baostock"
         rows,warnings=reconcile_market_trade_calendar(source_records,market=a.market,collected_at=collected_at,start_date=start,end_date=end,primary_source=primary_source)
-        coverage=audit_trade_calendar_coverage(source_records,rows,market=a.market,start_date=start,end_date=end,baseline_source="baostock")\n        health=build_trade_calendar_health_report(coverage,warnings)
+        coverage=audit_trade_calendar_coverage(source_records,rows,market=a.market,start_date=start,end_date=end,baseline_source="baostock")
+        health=build_trade_calendar_health_report(coverage,warnings)
         if not rows: raise ValueError("no market-calendar observations collected")
         validator=QualityValidator(ROOT/"configs/schemas/registry.yaml",ROOT/"configs/quality/rules.yaml")
         table,report=build_dataset_table(rows,dataset_name="trade_calendar",registry_path=ROOT/"configs/schemas/registry.yaml",validator=validator,run_id=a.run_id,expected_start_date=start,expected_end_date=end)
