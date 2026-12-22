@@ -29,3 +29,42 @@ def test_shareholder_events_validate_stage_direction_and_announcement():
  with pytest.raises(ValueError,match="event_stage"): normalize_shareholder_events([raw],source="fixture",collected_at=NOW)
  raw["event_stage"]="plan";raw["announcement_date"]=None
  with pytest.raises(ValueError,match="announcement_date"): normalize_shareholder_events([raw],source="fixture",collected_at=NOW)
+
+
+
+def test_tqcenter_gpjy_adapter_preserves_raw_value_components():
+    from ashare_data.collection.shareholder_activity import fetch_tqcenter_gpjy_value
+
+    calls=[]
+    def fetch(**kwargs):
+        calls.append(kwargs)
+        return {
+            "600000.SH": {
+                "GP01": [{"Date":"20261218","Value":["123456"]}],
+                "GP35": [{"Date":"20261218","Value":["1000","2000"]}],
+            }
+        }
+    rows=fetch_tqcenter_gpjy_value(
+        fetch,["600000.SH"],["GP01","GP35"],
+        date(2026,12,1),date(2026,12,18),
+    )
+    assert len(rows)==2
+    assert rows[0]["source_field"]=="GP01"
+    assert rows[0]["raw_values"]==["123456"]
+    assert rows[1]["raw_values"]==["1000","2000"]
+    assert calls[0]["field_list"]==["GP01","GP35"]
+
+
+def test_tqcenter_gpjy_adapter_rejects_missing_fields_and_out_of_range_dates():
+    from ashare_data.collection.shareholder_activity import fetch_tqcenter_gpjy_value
+
+    with pytest.raises(ValueError,match="omitted requested"):
+        fetch_tqcenter_gpjy_value(
+            lambda **_: {"600000.SH":{"GP01":[]}},
+            ["600000.SH"],["GP01","GP35"],date(2026,12,1),date(2026,12,31),
+        )
+    with pytest.raises(ValueError,match="outside requested"):
+        fetch_tqcenter_gpjy_value(
+            lambda **_: {"600000.SH":{"GP01":[{"Date":"20270102","Value":["1"]}]}},
+            ["600000.SH"],["GP01"],date(2026,12,1),date(2026,12,31),
+        )

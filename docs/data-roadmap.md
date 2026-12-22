@@ -1282,3 +1282,12 @@ python scripts/collect_tqcenter_financial_facts.py \
 ```
 
 字段映射文件必须显式给出 FN 编号对应的 metric_code、statement_type、unit 和 currency。官方接口按证券返回 DataFrame，要求先在本地通达信客户端准备专业财务数据包；公告日期仅有 YYYYMMDD，当前按公告日收盘后可用处理。见通达信官方接口说明：<Link url="https://help.tdx.com.cn/quant/docs/markdown/TdxQuant.md/mindoc-1h10m001ic888.html" title="get_financial_data 官方文档"/>。
+
+
+### D08 Loop 批次 1：TQCenter 股票交易类行为数据 RAW 适配（2026-12-22）
+
+- 新增 TQCenter get_gpjy_value RAW 适配器，按证券和 GP 字段读取历史股票交易类数据，保留每个日期、原始 Value 数组和原始返回结构。
+- 适配器不把 GP 字段直接解释成股东计划、实际成交或股东身份；GP 编号到 metric_code / unit / 数值分量的解释必须由版本化 field map 显式提供。
+- 新增 shareholder_activity_facts NORMALIZED Schema 与质量规则，供后续将 GP01 股东人数、GP04 大宗交易、GP05/GP26/GP35 增减持相关序列按字段字典转换为可追溯事实。
+- 单次请求限定最多 10 只证券；日期范围、返回代码、字段和重复日期严格校验。
+- 本批仅完成 RAW 适配与 mock 测试；TQCenter 本地客户端实际返回结构、字段覆盖及历史起始日期待 Windows 验证。

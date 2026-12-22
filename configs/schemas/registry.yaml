@@ -418,6 +418,21 @@ datasets:
       available_at: {type: timestamp_us_utc, nullable: true}
       collected_at: {type: timestamp_us_utc, nullable: true}
       source_record_ids_json: {type: string, nullable: true}
+  shareholder_activity_facts:
+    layer: NORMALIZED
+    primary_key: [security_code, observation_date, metric_code, source, source_field]
+    fields:
+      security_code: {type: string, nullable: false}
+      observation_date: {type: date, nullable: false}
+      metric_code: {type: string, nullable: false}
+      metric_value: {type: decimal, nullable: true}
+      unit: {type: string, nullable: false}
+      source: {type: string, nullable: false}
+      source_field: {type: string, nullable: false}
+      source_record_id: {type: string, nullable: false}
+      revision_id: {type: string, nullable: false}
+      available_at: {type: timestamp_us_utc, nullable: false}
+      collected_at: {type: timestamp_us_utc, nullable: false}
   shareholder_events:
     layer: NORMALIZED
     primary_key: [event_id]
