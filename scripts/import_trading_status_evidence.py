@@ -41,7 +41,7 @@ def main():
     codes = tuple(sorted({str(row["security_code"]).upper() for row in raw_rows if row.get("security_code")}))
     if not codes:
         raise SystemExit("input JSONL has no security_code values")
-    collector = LocalTradingStatusEvidenceCollector()
+    collector = LocalTradingStatusEvidenceCollector(args.source_id)
     collectors = CollectorRegistry()
     collectors.register(collector)
     request = CollectionRequest(

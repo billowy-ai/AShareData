@@ -11,8 +11,13 @@ from .protocol import BaseCollector, CollectionRequest
 class LocalTradingStatusEvidenceCollector(BaseCollector):
     dataset_name = "trading_status_evidence_raw"
 
+    def __init__(self, source_id: str = "cninfo"):
+        if source_id not in {"cninfo", "sse", "szse"}:
+            raise ValueError("source_id must be cninfo, sse, or szse")
+        self.source_id = source_id
+
     def collect(self, request: CollectionRequest):
-        if request.dataset_name != self.dataset_name:
+        if request.source_id != self.source_id or request.dataset_name != self.dataset_name:
             raise ValueError("request does not match local trading-status evidence collector")
         input_path = Path(request.parameters.get("input_path", ""))
         if not input_path.is_file():
