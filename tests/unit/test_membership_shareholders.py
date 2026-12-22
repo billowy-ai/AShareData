@@ -395,7 +395,7 @@ def test_shareholder_event_lifecycle_reconstructs_only_explicitly_linked_stages(
   {
    "event_id":"plan-1","parent_event_id":"plan-group-1",
    "security_code":"600000.SH","shareholder_name":"A",
-   "event_stage":"plan","direction":"decrease",
+   "event_stage":"plan","direction":"unknown",
    "announcement_date":"2026-12-18","plan_start_date":"2026-12-20",
   },
   {

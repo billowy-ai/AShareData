@@ -108,10 +108,14 @@ def shareholder_event_lifecycle_as_of(
     output = []
     for lifecycle_id, events in sorted(grouped.items()):
         identities = {
-            (row["security_code"], row["shareholder_name"], row["direction"])
+            (row["security_code"], row["shareholder_name"])
             for row in events
         }
-        if len(identities) != 1:
+        directions = {
+            row["direction"] for row in events
+            if row["direction"] not in {None, "", "unknown"}
+        }
+        if len(identities) != 1 or len(directions) > 1:
             raise ValueError(
                 f"shareholder lifecycle {lifecycle_id} mixes security/shareholder/direction identities"
             )
@@ -136,7 +140,7 @@ def shareholder_event_lifecycle_as_of(
             "lifecycle_id": lifecycle_id,
             "security_code": latest["security_code"],
             "shareholder_name": latest["shareholder_name"],
-            "direction": latest["direction"],
+            "direction": next(iter(directions)) if directions else latest["direction"],
             "current_stage": latest["event_stage"],
             "latest_event_id": latest["event_id"],
             "available_at": latest["available_at"],
