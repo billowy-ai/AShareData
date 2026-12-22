@@ -2,7 +2,7 @@ from datetime import date,datetime,timezone
 import pytest
 from ashare_data.membership import normalize_index_constituents,normalize_industry_members,members_as_of
 from ashare_data.shareholders import normalize_shareholder_events,shareholder_events_as_of
-NOW=datetime(2026,12,18,tzinfo=timezone.utc)
+NOW=datetime(2026,12,19,tzinfo=timezone.utc)
 def test_index_constituent_membership_is_pit():
  rows=normalize_index_constituents([
  {"index_code":"000300.SH","member_code":"600000.SH","valid_from":"2020-01-01","valid_to":"2022-01-01"},
