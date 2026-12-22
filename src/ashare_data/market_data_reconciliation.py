@@ -100,3 +100,107 @@ def reconcile_stock_daily_sources(
             observation["missing_source_ids"] = missing_source_ids
         report.append(observation)
     return report
+
+
+
+def audit_stock_daily_coverage(
+    source_rows: Mapping[str, Iterable[Mapping[str, Any]]],
+    *,
+    expected_trade_dates: Iterable[date],
+    security_ranges: Mapping[str, tuple[date, date | None]],
+    calendar_baseline_complete: bool,
+    sample_limit: int = 20,
+) -> dict[str, Any]:
+    """Audit missing bars against an explicit calendar and PIT security ranges.
+
+    Security validity uses [valid_from, valid_to), where valid_to is exclusive.
+    Missing bars are never interpreted as suspension.
+    """
+    if not isinstance(calendar_baseline_complete, bool):
+        raise TypeError("calendar_baseline_complete must be boolean")
+    if isinstance(sample_limit, bool) or not isinstance(sample_limit, int) or sample_limit < 1:
+        raise ValueError("sample_limit must be a positive integer")
+    days = list(expected_trade_dates)
+    if any(type(day) is not date for day in days):
+        raise TypeError("expected_trade_dates must contain date values")
+    if len(days) != len(set(days)):
+        raise ValueError("expected_trade_dates contains duplicates")
+    days = sorted(days)
+    if not days:
+        raise ValueError("at least one expected trading date is required")
+    if not security_ranges:
+        raise ValueError("security_ranges cannot be empty")
+
+    canonical_ranges = {}
+    for code, interval in security_ranges.items():
+        if not isinstance(code, str) or "." not in code:
+            raise ValueError("security range keys must be canonical security codes")
+        base, exchange = code.rsplit(".", 1)
+        if security_code(base, exchange) != code:
+            raise ValueError(f"non-canonical security code in ranges: {code}")
+        if not isinstance(interval, (tuple, list)) or len(interval) != 2:
+            raise ValueError(f"security range for {code} must be (valid_from, valid_to)")
+        start, end = interval
+        if type(start) is not date or (end is not None and type(end) is not date):
+            raise TypeError(f"security range dates for {code} must be date values")
+        if end is not None and end <= start:
+            raise ValueError(f"security range valid_to must be later than valid_from: {code}")
+        canonical_ranges[code] = (start, end)
+
+    expected = {
+        (code, day)
+        for code, (start, end) in canonical_ranges.items()
+        for day in days
+        if start <= day and (end is None or day < end)
+    }
+    if not expected:
+        raise ValueError("calendar and security ranges produce no expected daily bars")
+
+    source_reports = {}
+    for source, rows in sorted(source_rows.items()):
+        if source not in {"baostock", "akshare", "tqcenter"}:
+            raise ValueError(f"unsupported daily-bars source: {source}")
+        observed = set()
+        out_of_scope = []
+        for row in rows:
+            if not isinstance(row, Mapping):
+                raise TypeError("normalized daily-bar rows must be mappings")
+            code, day = row.get("security_code"), row.get("trade_date")
+            if not isinstance(code, str) or type(day) is not date:
+                raise ValueError("daily-bar coverage requires security_code and date trade_date")
+            if code not in canonical_ranges or (code, day) not in expected:
+                if len(out_of_scope) < sample_limit:
+                    out_of_scope.append({"security_code": code, "trade_date": day.isoformat()})
+                continue
+            key = (code, day)
+            if key in observed:
+                raise ValueError(f"duplicate daily bar for {source}: {code} {day}")
+            observed.add(key)
+        missing = expected - observed
+        source_reports[source] = {
+            "expected_rows": len(expected),
+            "observed_rows": len(observed),
+            "missing_rows": len(missing),
+            "coverage_ratio": round(len(observed) / len(expected), 6),
+            "out_of_scope_rows": len(out_of_scope),
+            "missing_samples": [
+                {"security_code": code, "trade_date": day.isoformat()}
+                for code, day in sorted(missing)[:sample_limit]
+            ],
+            "out_of_scope_samples": out_of_scope,
+        }
+    has_gaps = any(item["missing_rows"] or item["out_of_scope_rows"] for item in source_reports.values())
+    status = (
+        "calendar_baseline_unverified" if not calendar_baseline_complete
+        else ("coverage_gap" if has_gaps else "complete")
+    )
+    return {
+        "report_version": "1.0.0",
+        "status": status,
+        "expected_trade_dates": len(days),
+        "expected_securities": len(canonical_ranges),
+        "expected_security_date_pairs": len(expected),
+        "calendar_baseline_complete": calendar_baseline_complete,
+        "absence_means_suspended": False,
+        "sources": source_reports,
+    }

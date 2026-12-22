@@ -118,3 +118,12 @@ python scripts/reconcile_daily_bars.py \
 - TQCenter 成交量单位（share/lot）与成交额单位（CNY/10k_CNY）取消默认值，必须显式指定，防止未实测单位导致静默错误。
 - 新增 fixture 测试覆盖 native 股票入口对公共市场数据解析器的调用及单位换算。
 - Windows 客户端原生字段/单位验证仍未执行；本次 fixture 不代表真实行情验收。
+
+
+## D03 Loop 批次 1：按证券生命周期和交易日历审计行情覆盖（2026-12-22）
+
+- 新增按证券有效区间 [valid_from, valid_to) 与明确开市日历构造预期证券-交易日组合的覆盖审计。
+- 逐来源统计预期行数、实际行数、缺失行、覆盖率和越界样例；不把缺失行情解释为停牌。
+- 对账 CLI 增加可选 --calendar-parquet 与 --security-ranges-json；必须显式声明日历基准完整，才允许覆盖报告为 complete。
+- security ranges JSON 格式为 {"securities":[{"security_code":"600000.SH","valid_from":"2010-01-01","valid_to":null}]}，valid_to 为排他边界。
+- 本批添加 fixture 测试，尚未执行；未触发 GitHub Actions。真实 TQCenter / AKShare 行情数据未验证。
