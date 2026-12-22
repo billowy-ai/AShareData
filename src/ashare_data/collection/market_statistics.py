@@ -48,11 +48,14 @@ def fetch_tqcenter_statistics(fetch, *, scope, fields, start_date, end_date, cod
         raise ValueError("1..10 unique explicit codes required")
     if max_rows is not None and (isinstance(max_rows, bool) or not isinstance(max_rows, int) or max_rows < 1):
         raise ValueError("max_rows must be a positive integer")
-    kwargs = {"field_list": fields, "start_time": start_date.strftime("%Y%m%d"),
-              "end_time": end_date.strftime("%Y%m%d")}
-    if scope != "market":
-        kwargs["stock_list"] = codes
-    payload = fetch(**kwargs)
+    start_text, end_text = start_date.strftime("%Y%m%d"), end_date.strftime("%Y%m%d")
+    # The local capability profile records positional signatures:
+    # GP/BK(stock_list, field_list, start_time, end_time);
+    # SC(field_list, start_time, end_time).
+    if scope == "market":
+        payload = fetch(fields, start_text, end_text)
+    else:
+        payload = fetch(codes, fields, start_text, end_text)
     if payload is None:
         raise ValueError("TQCenter statistics response is missing")
     if not isinstance(payload, Mapping):
