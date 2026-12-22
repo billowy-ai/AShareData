@@ -166,3 +166,30 @@ def test_preferred_index_daily_rejects_duplicate_source_rows():
     row = {"index_code": "000001.SH", "trade_date": date(2026, 1, 5), "close": 3000}
     with pytest.raises(ValueError, match="duplicate"):
         select_preferred_index_daily({"tqcenter": [row, row]})
+
+
+
+def test_preferred_index_daily_schema_and_quality_contract():
+    from ashare_data.index_data_reconciliation import select_preferred_index_daily
+    from ashare_data.dataset_pipeline import build_dataset_table
+    from ashare_data.quality.validator import QualityValidator
+
+    root = Path(__file__).resolve().parents[2]
+    rows = select_preferred_index_daily({
+        "tqcenter": [{
+            "index_code": "000001.SH", "trade_date": date(2026, 1, 5),
+            "open": 3000, "high": 3100, "low": 2990, "close": 3050,
+            "volume": 100, "turnover": 5000, "source": "tqcenter",
+        }]
+    })
+    validator = QualityValidator(
+        root / "configs/schemas/registry.yaml",
+        root / "configs/quality/rules.yaml",
+    )
+    table, report = build_dataset_table(
+        rows, dataset_name="index_daily_preferred",
+        registry_path=root / "configs/schemas/registry.yaml",
+        validator=validator, run_id="preferred-index-quality-test",
+    )
+    assert table.num_rows == 1
+    assert report.passed is True

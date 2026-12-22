@@ -1238,3 +1238,19 @@ been executed in this development batch; no GitHub Actions workflow was run.
 - 新增指数日线 TQCenter > AKShare > BaoStock 逐字段优先选择，复用个股选择器，保留字段来源和数值冲突。
 - 原始 index_daily 来源数据不被覆盖；本批先完成选择器与 schema/fixture，正式 Manifest 发布 CLI 放入下一批。
 - 真实 TQCenter 指数/行业接口和单位仍需 Windows 现场核验。
+
+
+## 指数优先行情数据集使用方式
+
+各来源先分别发布 NORMALIZED index_daily，再执行：
+
+```bash
+python scripts/build_preferred_index_daily.py \
+  --input tqcenter=data/normalized/market/index_daily/tqcenter/tq-run.parquet \
+  --input akshare=data/normalized/market/index_daily/akshare/ak-run.parquet \
+  --parent-manifest tqcenter=<tqcenter-index-manifest-id> \
+  --parent-manifest akshare=<akshare-index-manifest-id> \
+  --run-id preferred-index-daily-2026
+```
+
+输出 index_daily_preferred 为 DERIVED 数据集，按字段优先级补全并保留冲突，不修改来源原始数据。
