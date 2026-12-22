@@ -295,3 +295,44 @@ def test_trading_status_event_table_rejects_missing_source_record_identity():
             "status_type": "suspended", "effective_date": "2026-01-02",
         }], registry_path=root / "configs/schemas/registry.yaml",
            validator=validator, run_id="status-event-missing-id-test")
+
+
+
+def test_trading_status_approval_must_bind_to_exact_parent_evidence():
+    from ashare_data.trading_status_pipeline import bind_trading_status_events_to_evidence
+
+    evidence = {
+        "cninfo": [{
+            "security_code":"600000.SH","source_record_id":"notice-01",
+            "announcement_date":date(2026,12,18),
+            "source_url":"https://static.cninfo.com.cn/example.pdf",
+        }]
+    }
+    approved = bind_trading_status_events_to_evidence([{
+        "source":"cninfo","security_code":"600000.SH",
+        "source_record_id":"notice-01","event_type":"trading_suspended",
+        "effective_date":"2026-12-21","reason":"reviewed notice",
+    }],evidence)
+    assert approved[0]["status_type"]=="suspended"
+    assert approved[0]["announcement_date"]==date(2026,12,18)
+
+
+def test_trading_status_approval_rejects_wrong_security_and_unreviewed_event_type():
+    from ashare_data.trading_status_pipeline import bind_trading_status_events_to_evidence
+
+    evidence={"cninfo":[{
+        "security_code":"600000.SH","source_record_id":"notice-01",
+        "announcement_date":date(2026,12,18),
+    }]}
+    with pytest.raises(ValueError,match="does not match parent evidence"):
+        bind_trading_status_events_to_evidence([{
+            "source":"cninfo","security_code":"000001.SZ",
+            "source_record_id":"notice-01","status_type":"suspended",
+            "effective_date":"2026-12-21",
+        }],evidence)
+    with pytest.raises(ValueError,match="unsupported"):
+        bind_trading_status_events_to_evidence([{
+            "source":"cninfo","security_code":"600000.SH",
+            "source_record_id":"notice-01","status_type":"maybe",
+            "effective_date":"2026-12-21",
+        }],evidence)
