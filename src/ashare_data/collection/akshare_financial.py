@@ -22,6 +22,17 @@ def _provider_symbol(code: str) -> str:
     return f"{exchange.lower()}{base}"
 
 
+def _day(value: Any) -> date:
+    if isinstance(value, datetime):
+        return value.date()
+    if type(value) is date:
+        return value
+    text = str(value).strip()
+    if len(text) == 8 and text.isdigit():
+        return date.fromisoformat(f"{text[:4]}-{text[4:6]}-{text[6:]}")
+    return date.fromisoformat(text[:10])
+
+
 def _rows(value: Any):
     if value is None or getattr(value, "empty", False):
         return []
@@ -61,13 +72,13 @@ def fetch_akshare_financial_data(
         for row in rows:
             if "报告日" not in row or "公告日期" not in row:
                 raise ValueError("AKShare Sina financial response requires 报告日 and 公告日期")
-            report_period = date.fromisoformat(str(row["报告日"])[:10])
+            report_period = _day(row["报告日"])
             if not start_period <= report_period <= end_period:
                 continue
             announcement = str(row["公告日期"]).strip()
             if not announcement or announcement in {"None", "nan", "NaT"}:
                 continue
-            announcement_date = date.fromisoformat(announcement[:10])
+            announcement_date = _day(announcement)
             key = (report_period, announcement_date)
             if key in seen:
                 raise ValueError(f"duplicate AKShare financial revision for {code}: {key}")
