@@ -8,7 +8,7 @@ from typing import Any, Mapping, Sequence
 import pyarrow as pa
 
 from .schema import arrow_schema_for, load_registry
-from .shareholder_mapping import map_tqcenter_gpjy_rows
+from .shareholder_mapping import map_tqcenter_gpjy_rows, normalize_akshare_shareholder_count_rows
 
 
 def build_shareholder_activity_table(
@@ -54,3 +54,20 @@ def publish_shareholder_activity_dataset(
             "source_id": source_id,
         },
     )
+
+
+
+def build_akshare_shareholder_count_table(
+    raw_rows, *, registry_path, validator, run_id: str,
+    collected_at: datetime | None = None,
+):
+    normalized = normalize_akshare_shareholder_count_rows(
+        raw_rows, collected_at=collected_at or datetime.now(timezone.utc),
+    )
+    table = pa.Table.from_pylist(
+        normalized, schema=arrow_schema_for(load_registry(registry_path), "shareholder_activity_facts"),
+    )
+    report = validator.validate_table("shareholder_activity_facts", table, run_id=run_id)
+    if not report.passed:
+        raise ValueError("AKShare shareholder-count quality validation failed")
+    return table, report
