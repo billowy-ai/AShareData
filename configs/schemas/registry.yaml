@@ -424,6 +424,7 @@ datasets:
     fields:
       security_code: {type: string, nullable: false}
       observation_date: {type: date, nullable: false}
+      announcement_date: {type: date, nullable: true}
       metric_code: {type: string, nullable: false}
       metric_value: {type: decimal, nullable: true}
       unit: {type: string, nullable: false}

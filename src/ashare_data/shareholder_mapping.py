@@ -107,7 +107,7 @@ def map_tqcenter_gpjy_rows(
                 raise ValueError(f"duplicate GPJY normalized metric: {key}")
             seen.add(key)
             facts.append({
-                "security_code": code, "observation_date": day,
+                "security_code": code, "observation_date": day, "announcement_date": None,
                 "metric_code": component["metric_code"], "metric_value": value,
                 "unit": component["unit"], "source": "tqcenter",
                 "source_field": field,
@@ -120,3 +120,59 @@ def map_tqcenter_gpjy_rows(
     return sorted(facts, key=lambda row: (
         row["security_code"], row["observation_date"], row["metric_code"],
     ))
+
+
+
+def normalize_akshare_shareholder_count_rows(
+    raw_rows: Sequence[Mapping[str, Any]], *, collected_at: datetime,
+) -> list[dict[str, Any]]:
+    """Normalize AKShare shareholder-count history with announcement-time PIT."""
+    from decimal import Decimal, InvalidOperation
+
+    if collected_at.tzinfo is None or collected_at.utcoffset() is None:
+        raise ValueError("collected_at must be timezone-aware")
+    local_tz = ZoneInfo("Asia/Shanghai")
+    output = []
+    seen = set()
+    for index, raw in enumerate(raw_rows):
+        code = raw.get("security_code")
+        observation = optional_date(raw.get("observation_date"))
+        announcement = optional_date(raw.get("announcement_date"))
+        if not isinstance(code, str) or observation is None or announcement is None:
+            raise ValueError(f"AKShare shareholder-count row {index} is missing identity/date")
+        try:
+            value = Decimal(str(raw.get("shareholder_count")))
+        except (InvalidOperation, TypeError, ValueError) as exc:
+            raise ValueError("shareholder_count must be numeric") from exc
+        if not value.is_finite() or value < 0 or value != value.to_integral_value():
+            raise ValueError("shareholder_count must be a finite non-negative integer")
+        source_record_id = str(raw.get("source_record_id", "")).strip()
+        if not source_record_id:
+            raise ValueError("AKShare shareholder-count source_record_id is required")
+        key = (code, observation, source_record_id)
+        if key in seen:
+            raise ValueError(f"duplicate AKShare shareholder-count record: {key}")
+        seen.add(key)
+        available_at = datetime.combine(
+            announcement, time(23, 59, 59), tzinfo=local_tz,
+        ).astimezone(timezone.utc)
+        identity = {
+            "security_code": code, "observation_date": observation.isoformat(),
+            "announcement_date": announcement.isoformat(), "shareholder_count": str(value),
+            "source_record_id": source_record_id,
+        }
+        digest = hashlib.sha256(json.dumps(
+            identity, sort_keys=True, ensure_ascii=False, separators=(",", ":"),
+        ).encode("utf-8")).hexdigest()
+        output.append({
+            "security_code": code, "observation_date": observation,
+            "announcement_date": announcement, "metric_code": "shareholder_count",
+            "metric_value": value, "unit": "count", "source": "akshare",
+            "source_field": "stock_zh_a_gdhs_detail_em:股东户数-本次",
+            "source_record_id": source_record_id, "revision_id": digest,
+            "available_at": available_at,
+            "collected_at": collected_at.astimezone(timezone.utc),
+        })
+    if not output:
+        raise ValueError("AKShare shareholder-count response is empty")
+    return sorted(output, key=lambda row: (row["security_code"], row["observation_date"]))
