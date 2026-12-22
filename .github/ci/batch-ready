@@ -1,6 +1,6 @@
-batch_id: 2026-12-23-d07-pit-availability-hardening
+batch_id: 2026-12-23-schema-version-dynamic-collectors
 branch: future
 scope:
-  - validate available_at timezone and China-local announcement ordering in PIT membership queries
-  - update D01/D07 roadmap and real-data validation notes
-summary: "D07 availability-evidence hardening and documentation batch."
+  - remove stale hardcoded schema registry versions from concept, index constituent, industry membership and CNINFO announcement collectors
+  - load schema_registry_version from the active schema registry at runtime
+summary: "Collector schema-version consistency batch."
