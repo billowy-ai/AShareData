@@ -1230,3 +1230,11 @@ been executed in this development batch; no GitHub Actions workflow was run.
 - [x] 新增 stock_daily_preferred DERIVED Schema、质量规则和发布 CLI；每个输入必须绑定同来源且质量通过的 stock_daily Manifest。
 - [ ] 全市场全历史采集、TQCenter Windows 原生接口/单位验证、AKShare 历史稳定性和跨源独立样本核验。
 - [ ] 指数和行业/板块行情统一优先层与覆盖审计；当前指数日线已有独立三源采集和对账基础，行业日线尚需按真实接口能力推进。
+
+
+## D03 Loop 批次 4：指数行情优先选择基础（2026-12-22）
+
+- 新增 index_daily_preferred DERIVED Schema 与质量规则。
+- 新增指数日线 TQCenter > AKShare > BaoStock 逐字段优先选择，复用个股选择器，保留字段来源和数值冲突。
+- 原始 index_daily 来源数据不被覆盖；本批先完成选择器与 schema/fixture，正式 Manifest 发布 CLI 放入下一批。
+- 真实 TQCenter 指数/行业接口和单位仍需 Windows 现场核验。

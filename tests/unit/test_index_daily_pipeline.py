@@ -137,3 +137,32 @@ def test_tqcenter_native_source_is_default_when_no_custom_callable():
     assert volume_unit == "share"
     assert turnover_unit == "10k_CNY"
     assert api == "tq.get_market_data"
+
+
+
+def test_preferred_index_daily_uses_tqcenter_priority_and_tracks_conflicts():
+    import json
+    from ashare_data.index_data_reconciliation import select_preferred_index_daily
+
+    key = {"index_code": "000001.SH", "trade_date": date(2026, 1, 5)}
+    rows = select_preferred_index_daily({
+        "tqcenter": [{**key, "open": 3000, "high": 3100, "low": 2990,
+                      "close": None, "volume": 100, "turnover": None,
+                      "source": "tqcenter"}],
+        "akshare": [{**key, "open": 3001, "high": 3101, "low": 2991,
+                     "close": 3050, "volume": 110, "turnover": 5000,
+                     "source": "akshare"}],
+    })
+    assert rows[0]["open"] == 3000
+    assert rows[0]["close"] == 3050
+    assert rows[0]["reconciliation_status"] == "conflict"
+    assert json.loads(rows[0]["field_sources_json"])["close"] == "akshare"
+
+
+def test_preferred_index_daily_rejects_duplicate_source_rows():
+    import pytest
+    from ashare_data.index_data_reconciliation import select_preferred_index_daily
+
+    row = {"index_code": "000001.SH", "trade_date": date(2026, 1, 5), "close": 3000}
+    with pytest.raises(ValueError, match="duplicate"):
+        select_preferred_index_daily({"tqcenter": [row, row]})

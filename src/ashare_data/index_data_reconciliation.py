@@ -84,3 +84,25 @@ def reconcile_index_daily_sources(
             item["missing_source_ids"] = missing
         report.append(item)
     return report
+
+
+
+def select_preferred_index_daily(source_rows, *, priority=("tqcenter", "akshare", "baostock"), collected_at=None):
+    """Select TQCenter-first index fields and retain per-field source conflicts."""
+    from .market_data_reconciliation import select_preferred_stock_daily
+
+    stock_shape = {}
+    for source, rows in source_rows.items():
+        stock_shape[source] = [
+            {**dict(row), "security_code": row.get("index_code")}
+            for row in rows
+        ]
+    selected = select_preferred_stock_daily(
+        stock_shape, priority=priority, collected_at=collected_at,
+    )
+    return [
+        {"index_code": row["security_code"], **{
+            key: value for key, value in row.items() if key != "security_code"
+        }}
+        for row in selected
+    ]
