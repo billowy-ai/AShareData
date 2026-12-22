@@ -262,7 +262,7 @@ def select_preferred_stock_daily(
             chosen[field] = candidates[0][1] if candidates else None
             if candidates:
                 field_sources[field] = candidates[0][0]
-            distinct = {str(value) for _, value in candidates}
+            distinct = {_comparable(value, field=field) for _, value in candidates}
             if len(distinct) > 1:
                 conflicts.append({
                     "field": field,
