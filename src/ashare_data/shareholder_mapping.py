@@ -15,8 +15,8 @@ def validate_gpjy_field_map(field_map: Mapping[str, Any]) -> dict[str, Any]:
     if not isinstance(field_map, Mapping):
         raise TypeError("field_map must be a mapping")
     version, fields = field_map.get("field_map_version"), field_map.get("fields")
-    if not isinstance(version, str) or not version.strip():
-        raise ValueError("field_map_version is required")
+    if not isinstance(version, str) or not version.strip() or "replace-" in version.lower():
+        raise ValueError("field_map_version must be a reviewed non-placeholder version")
     if not isinstance(fields, Mapping) or not fields:
         raise ValueError("field_map.fields must be a non-empty mapping")
     result = {}

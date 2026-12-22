@@ -17,8 +17,8 @@ def validate_financial_field_map(field_map: Mapping[str, Any], *, require_fn: bo
         raise TypeError("field_map must be a mapping")
     version = field_map.get("field_map_version")
     fields = field_map.get("fields")
-    if not isinstance(version, str) or not version.strip():
-        raise ValueError("field_map_version is required")
+    if not isinstance(version, str) or not version.strip() or "replace-" in version.lower():
+        raise ValueError("field_map_version must be a reviewed non-placeholder version")
     if not isinstance(fields, Mapping) or not fields:
         raise ValueError("field_map.fields must be a non-empty mapping")
     normalized = {}
@@ -34,14 +34,14 @@ def validate_financial_field_map(field_map: Mapping[str, Any], *, require_fn: bo
         unit = spec.get("unit")
         currency = spec.get("currency")
         scope = spec.get("consolidation_scope")
-        if not isinstance(metric, str) or not metric.strip():
-            raise ValueError(f"field map entry {code} requires metric_code")
+        if not isinstance(metric, str) or not metric.strip() or "replace_" in metric.lower():
+            raise ValueError(f"field map entry {code} requires a reviewed metric_code")
         if statement not in _ALLOWED_STATEMENTS:
             raise ValueError(f"field map entry {code} has invalid statement_type")
-        if not isinstance(unit, str) or not unit.strip():
-            raise ValueError(f"field map entry {code} requires explicit unit")
-        if not isinstance(currency, str) or not currency.strip():
-            raise ValueError(f"field map entry {code} requires explicit currency or NONE")
+        if not isinstance(unit, str) or not unit.strip() or "replace_" in unit.lower():
+            raise ValueError(f"field map entry {code} requires a reviewed explicit unit")
+        if not isinstance(currency, str) or not currency.strip() or "replace_" in currency.lower():
+            raise ValueError(f"field map entry {code} requires reviewed currency or NONE")
         identity = (statement, metric, scope)
         if identity in identities:
             raise ValueError(f"duplicate financial metric mapping: {identity}")

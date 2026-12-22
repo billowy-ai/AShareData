@@ -199,3 +199,16 @@ def test_akshare_shareholder_count_adapter_rejects_fractional_counts():
    }],
    ["600000.SH"],date(2026,1,1),date(2026,12,31),
   )
+
+
+
+def test_gpjy_field_map_rejects_placeholder_template_version():
+ from ashare_data.shareholder_mapping import validate_gpjy_field_map
+
+ with pytest.raises(ValueError,match="non-placeholder"):
+  validate_gpjy_field_map({
+   "field_map_version":"replace-with-reviewed-version",
+   "fields":{"GP01":{"components":[
+    {"value_index":0,"metric_code":"gp01_component_0","unit":"provider_native","multiplier":"1"},
+   ]}},
+  })

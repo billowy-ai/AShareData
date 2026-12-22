@@ -373,3 +373,19 @@ def test_akshare_financial_collector_and_mapper_keep_report_and_pub_dates():
     assert mapped[0]["report_period"]==date(2024,12,31)
     assert mapped[0]["available_at"]==datetime(2025,3,31,15,59,59,tzinfo=timezone.utc)
     assert mapped[0]["metric_value"]==Decimal("123456")
+
+
+
+def test_financial_field_map_rejects_placeholder_templates():
+    from ashare_data.financial_mapping import validate_financial_field_map
+
+    with pytest.raises(ValueError, match="non-placeholder"):
+        validate_financial_field_map({
+            "field_map_version":"replace-with-reviewed-version",
+            "fields":{
+                "FN1":{
+                    "metric_code":"replace_with_metric","statement_type":"income",
+                    "unit":"replace_with_unit","currency":"replace_with_currency",
+                },
+            },
+        })
