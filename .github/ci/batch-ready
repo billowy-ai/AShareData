@@ -1,8 +1,7 @@
-batch_id: 2026-12-23-catalog-fixtures-lineage-regression-fix1
+batch_id: 2026-12-23-final-regression-fix2
 branch: future
 scope:
-  - register corporate-action adjustment-factor test closes through quality-passed stock_daily manifests
-  - align factor lineage assertions with preferred-bar provenance ancestry
-  - correct remaining canonical date, Decimal and provider-status assertions
-  - preserve source registry and suspension baseline fixes
-summary: "Catalog-backed regression test batch; offline unit suite, no live provider calls."
+  - use identical run IDs for fixture quality reports and registered stock_daily manifests
+  - import Decimal in TQCenter financial CLI regression assertions
+  - retain all prior catalog-backed corporate-action and PIT fixes
+summary: "Final unit-suite regression correction; offline validation only."
