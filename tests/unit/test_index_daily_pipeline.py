@@ -193,3 +193,32 @@ def test_preferred_index_daily_schema_and_quality_contract():
     )
     assert table.num_rows == 1
     assert report.passed is True
+
+
+
+def test_index_daily_coverage_audit_reports_missing_index_days():
+    from ashare_data.index_data_reconciliation import audit_index_daily_coverage
+
+    rows={"preferred":[
+        {"index_code":"000300.SH","trade_date":date(2026,1,2)},
+    ]}
+    report=audit_index_daily_coverage(
+        rows,expected_trade_dates=[date(2026,1,2),date(2026,1,5)],
+        index_ranges={"000300.SH":(date(2026,1,1),None)},
+        calendar_baseline_complete=True,
+    )
+    assert report["status"]=="coverage_gap"
+    assert report["sources"]["preferred"]["missing_rows"]==1
+
+
+def test_index_daily_coverage_requires_complete_calendar_baseline():
+    from ashare_data.index_data_reconciliation import audit_index_daily_coverage
+
+    report=audit_index_daily_coverage(
+        {"preferred":[
+            {"index_code":"000300.SH","trade_date":date(2026,1,2)},
+        ]},expected_trade_dates=[date(2026,1,2)],
+        index_ranges={"000300.SH":(date(2026,1,1),None)},
+        calendar_baseline_complete=False,
+    )
+    assert report["status"]=="calendar_baseline_unverified"
