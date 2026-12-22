@@ -232,3 +232,27 @@ def test_daily_bar_coverage_requires_suspension_baseline_completeness():
         calendar_baseline_complete=True,
     )
     assert report["status"] == "suspension_baseline_unverified"
+
+
+
+def test_daily_bar_coverage_does_not_exclude_known_suspension_without_complete_baseline():
+    from ashare_data.market_data_reconciliation import audit_stock_daily_coverage
+
+    days = [date(2026, 1, 2), date(2026, 1, 5)]
+    report = audit_stock_daily_coverage(
+        {"preferred": [
+            {"security_code": "600000.SH", "trade_date": days[0]},
+        ]},
+        expected_trade_dates=days,
+        security_ranges={"600000.SH": (date(2026, 1, 2), None)},
+        calendar_baseline_complete=True,
+        suspension_events=[{
+            "security_code": "600000.SH", "status_type": "suspended",
+            "effective_date": date(2026, 1, 5), "end_date": date(2026, 1, 6),
+        }],
+        suspension_events_complete=False,
+    )
+    assert report["status"] == "suspension_baseline_unverified"
+    assert report["suspended_security_date_pairs"] == 0
+    assert report["expected_security_date_pairs"] == 2
+    assert report["sources"]["preferred"]["missing_rows"] == 1

@@ -161,10 +161,17 @@ def audit_stock_daily_coverage(
     }
     from .calendar import is_security_suspended
     suspension_rows = list(suspension_events)
-    suspended = {
-        (code, day) for code, day in expected
-        if is_security_suspended(suspension_rows, code, day)
-    }
+    # Only use suspension intervals to reduce the expected-bar denominator
+    # when the caller has verified that the suspension baseline is complete.
+    # Partial evidence may explain an individual gap, but cannot safely prove
+    # that all other missing bars are suspensions.
+    suspended = (
+        {
+            (code, day) for code, day in expected
+            if is_security_suspended(suspension_rows, code, day)
+        }
+        if suspension_events_complete else set()
+    )
     expected.difference_update(suspended)
     if not expected:
         raise ValueError("calendar, security ranges and suspensions produce no expected daily bars")
