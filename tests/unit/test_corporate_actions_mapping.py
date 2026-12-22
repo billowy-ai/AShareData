@@ -27,6 +27,43 @@ from ashare_data.corporate_actions_mapping import (
 NOW = datetime(2026, 12, 18, tzinfo=timezone.utc)
 
 
+def _publish_stock_daily_fixture(catalog, tmp_path, rows, run_id):
+    """Register fixture closes through the same manifest path as production."""
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[2]
+    normalized = []
+    for index, row in enumerate(rows):
+        close = float(row["close"])
+        normalized.append({
+            "security_code": row["security_code"],
+            "trade_date": row["trade_date"],
+            "open": close, "high": close, "low": close, "close": close,
+            "volume": 1000, "turnover": 10000.0,
+            "source": "tqcenter",
+            "source_record_id": f"{run_id}:{index}",
+            "collected_at": NOW,
+        })
+    validator = QualityValidator(
+        root / "configs/schemas/registry.yaml",
+        root / "configs/quality/rules.yaml",
+    )
+    table, report = build_dataset_table(
+        normalized, dataset_name="stock_daily",
+        registry_path=root / "configs/schemas/registry.yaml",
+        validator=validator, run_id=f"{run_id}-quality",
+    )
+    return publish_dataset(
+        table, dataset_name="stock_daily",
+        path=tmp_path / "data" / "normalized" / "market" / "stock_daily" / f"{run_id}.parquet",
+        data_root=tmp_path / "data", manifest_root=tmp_path / "manifests",
+        catalog=catalog, source_id="tqcenter", run_id=run_id,
+        dataset_version="1.0.0",
+        schema_registry_path=root / "configs/schemas/registry.yaml",
+        code_version="test", quality_report=report,
+    )
+
+
 def test_akshare_cninfo_per_ten_values_are_scaled_to_per_share():
     row = map_akshare_cninfo_dividend_row("600000.SH", {
         "实施方案公告日期": "2025-06-01",
@@ -901,13 +938,11 @@ def test_adjustment_factor_publisher_consumes_only_latest_canonical_snapshot(tmp
         )
         import pyarrow as pa
         import pyarrow.parquet as pq
-        daily_dir = tmp_path / "data" / "normalized" / "market" / "stock_daily" / "year=2025"
-        daily_dir.mkdir(parents=True)
-        pq.write_table(pa.Table.from_pylist([
+        _publish_stock_daily_fixture(catalog, tmp_path, [
             {"security_code": "600000.SH", "trade_date": date(2025, 6, 6), "close": 9.8},
             {"security_code": "600000.SH", "trade_date": date(2025, 6, 9), "close": 10.2},
             {"security_code": "600000.SH", "trade_date": date(2025, 6, 10), "close": 9.95},
-        ]), daily_dir / "part.parquet")
+        ], "factor-canonical-daily")
         result = publish_corporate_action_adjustment_factors(
             None,
             collected_at=NOW, run_id="factor-derived",
@@ -1061,11 +1096,9 @@ def test_adjustment_factor_publication_is_content_idempotent_across_run_ids(tmp_
             schema_registry_path=str(root / "configs/schemas/registry.yaml"),
             quality_rules_path=str(root / "configs/quality/rules.yaml"), code_version="test",
         )
-        daily = tmp_path / "data/normalized/market/stock_daily/year=2025"
-        daily.mkdir(parents=True)
-        pq.write_table(pa.Table.from_pylist([
+        _publish_stock_daily_fixture(catalog, tmp_path, [
             {"security_code": "600000.SH", "trade_date": date(2025, 6, 9), "close": 10.2},
-        ]), daily / "part.parquet")
+        ], "factor-idempotent-daily")
         kwargs = dict(
             previous_closes=None, collected_at=NOW, data_root=str(tmp_path / "data"),
             manifest_root=str(tmp_path / "manifests"), catalog=catalog,
@@ -1100,11 +1133,9 @@ def test_adjustment_factor_publisher_rejects_missing_previous_close_without_publ
         )
         import pyarrow as pa
         import pyarrow.parquet as pq
-        unrelated_daily = tmp_path / "data/normalized/market/stock_daily/year=2025"
-        unrelated_daily.mkdir(parents=True)
-        pq.write_table(pa.Table.from_pylist([
+        _publish_stock_daily_fixture(catalog, tmp_path, [
             {"security_code": "000001.SZ", "trade_date": date(2025, 6, 9), "close": 12.3},
-        ]), unrelated_daily / "part.parquet")
+        ], "factor-missing-close-daily")
         with pytest.raises(ValueError, match="previous trading close missing"):
             publish_corporate_action_adjustment_factors(
                 None, collected_at=NOW, run_id="factor-no-close",
@@ -1143,11 +1174,9 @@ def test_conflicting_quarantined_action_does_not_change_published_adjustment_fac
         )
         assert conflict["normalized_manifest"] is None
         assert conflict["quarantined_conflict_count"] == 1
-        daily = tmp_path / "data/normalized/market/stock_daily/year=2025"
-        daily.mkdir(parents=True)
-        pq.write_table(pa.Table.from_pylist([
+        _publish_stock_daily_fixture(catalog, tmp_path, [
             {"security_code": "600000.SH", "trade_date": date(2025, 6, 9), "close": 10.2},
-        ]), daily / "part.parquet")
+        ], "factor-after-conflict-daily")
         result = publish_corporate_action_adjustment_factors(
             None, collected_at=NOW, run_id="factor-after-conflict",
             data_root=str(tmp_path / "data"), manifest_root=str(tmp_path / "manifests"),
