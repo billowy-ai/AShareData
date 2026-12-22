@@ -286,3 +286,57 @@ def test_tqcenter_financial_field_map_requires_explicit_currency():
                 }
             },
         })
+
+
+
+def test_baostock_financial_collector_and_mapper_keep_pubdate_pit():
+    from datetime import datetime, timezone
+    from types import SimpleNamespace
+    from decimal import Decimal
+    from ashare_data.collection.baostock_financial import fetch_baostock_financial_data
+    from ashare_data.financial_mapping import map_baostock_financial_rows
+
+    class Result:
+        error_code = "0"
+        error_msg = ""
+        fields = ["code", "pubDate", "statDate", "netProfit", "epsTTM"]
+        def __init__(self):
+            self.rows = iter([
+                ["sh.600000", "2025-04-03", "2024-12-31", "123456", "0.75"],
+            ])
+        def next(self):
+            try:
+                self.current = next(self.rows)
+                return True
+            except StopIteration:
+                return False
+        def get_row_data(self):
+            return self.current
+
+    raw = fetch_baostock_financial_data(
+        lambda **kwargs: Result(), ["600000.SH"], ["netProfit", "epsTTM"],
+        date(2024,1,1), date(2024,12,31), query_method="query_profit_data",
+    )
+    mapped = map_baostock_financial_rows(
+        raw, field_map={
+            "field_map_version":"baostock-fixture-v1",
+            "fields":{
+                "netProfit":{"metric_code":"net_profit","statement_type":"income","unit":"provider_native","currency":"CNY"},
+                "epsTTM":{"metric_code":"eps_ttm","statement_type":"income","unit":"CNY/share","currency":"CNY"},
+            },
+        }, collected_at=datetime(2025,4,4,tzinfo=timezone.utc),
+    )
+    assert len(mapped)==2
+    assert mapped[0]["source"]=="baostock"
+    assert mapped[0]["available_at"]==datetime(2025,4,3,15,59,59,tzinfo=timezone.utc)
+    assert mapped[0]["metric_value"] in {Decimal("123456"),Decimal("0.75")}
+
+
+def test_baostock_financial_collector_rejects_unsupported_bse():
+    from ashare_data.collection.baostock_financial import fetch_baostock_financial_data
+
+    with pytest.raises(ValueError,match="does not support exchange"):
+        fetch_baostock_financial_data(
+            lambda **kwargs: None, ["430047.BJ"], ["netProfit"],
+            date(2024,1,1), date(2024,12,31), query_method="query_profit_data",
+        )

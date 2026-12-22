@@ -1395,3 +1395,18 @@ python scripts/export_qlib_csv.py \
 - `configs/shareholders/gpjy-field-map.example.yaml`
 
 两个文件都只是结构模板，不能未经核实直接作为生产字段字典。金融 FN 编号和 GPJY 多值数组的每个 component、单位、币种/倍率，都需要对照本地通达信专业数据说明确认。
+
+
+BaoStock 财务补充采集命令示例：
+
+```bash
+python scripts/collect_baostock_financial_facts.py \
+  --security-codes 600000.SH \
+  --statement-method query_profit_data \
+  --fields netProfit,epsTTM \
+  --field-map configs/baostock/financial-field-map.example.yaml \
+  --start-date 2010-01-01 --end-date 2026-12-31 \
+  --run-id baostock-profit-600000
+```
+
+BaoStock 的 pubDate 作为公告可用日期，statDate 作为报告期；无 pubDate 的记录不进入 PIT 事实。BaoStock 字段名和单位仍通过独立 field map 明确配置，不与 TQCenter FN 编号混用。BSE 当前不支持此适配器，不能因此推断北交所历史财务覆盖。
