@@ -208,3 +208,33 @@ def name_as_of(rows: Iterable[Mapping[str, Any]], security_code_value: str,
     if len(matches) > 1:
         raise ValueError(f"ambiguous security name at {as_of}: {security_code_value}")
     return matches[0] if matches else None
+
+
+def build_akshare_delisting_events(
+    record: Mapping[str, Any], *, source_record_id: str | None = None,
+) -> list[dict[str, Any]]:
+    """Normalize official SSE/SZSE delisting-list rows, excluding B shares."""
+    endpoint = record.get("_source_endpoint")
+    exchange = record.get("_exchange")
+    if endpoint not in {"stock_info_sh_delist", "stock_info_sz_delist"}:
+        raise ValueError("unsupported AKShare delisting endpoint")
+    expected_exchange = "SH" if endpoint == "stock_info_sh_delist" else "SZ"
+    if exchange != expected_exchange:
+        raise ValueError("AKShare endpoint/exchange mismatch")
+    raw_code = record.get("原公司代码") if exchange == "SH" else record.get("证券代码")
+    code = str(raw_code or "").strip()
+    if not code.isdigit() or len(code) != 6:
+        return []
+    is_a_share = code.startswith("6") if exchange == "SH" else code.startswith(("0", "3"))
+    if not is_a_share:
+        return []
+    canonical = security_code(code, exchange)
+    delist_date = record.get("终止上市日期")
+    if delist_date is None or not str(delist_date).strip():
+        return []
+    native = {"security_code": canonical, "listed": record.get("上市日期"), "delisted": delist_date}
+    return build_lifecycle_events(
+        native, source=f"akshare.{endpoint}",
+        source_record_id=source_record_id or canonical,
+        date_columns={"list_date": "listed", "delisting_date": "delisted"},
+    )

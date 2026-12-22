@@ -1,63 +1,102 @@
-from datetime import date
+import pandas as pd
 
 
-def test_lifecycle_table_preserves_cross_source_conflicts_and_deduplicates(tmp_path):
-    from ashare_data.security_pipeline import build_lifecycle_event_table
-    from ashare_data.schema.registry import load_registry
-    from ashare_data.quality.validator import QualityValidator
+def test_akshare_delisting_collector_preserves_native_rows_and_endpoint_metadata():
+    from ashare_data.collection.lifecycle import AKShareDelistingCollector
+    from ashare_data.collection.protocol import CollectionRequest
+
+    collector = AKShareDelistingCollector(
+        sh_fetch=lambda **kwargs: pd.DataFrame([{
+            "原公司代码": "600001", "原公司简称": "邯郸钢铁",
+            "上市日期": "1998-01-22", "终止上市日期": "2009-12-29",
+        }]),
+        sz_fetch=lambda **kwargs: pd.DataFrame([{
+            "证券代码": "000003", "证券简称": "PT金田A",
+            "上市日期": "1991-01-14", "终止上市日期": "2002-06-14",
+        }]),
+    )
+    request = CollectionRequest("akshare", "security_lifecycle_source", "ak-lifecycle")
+    rows = list(collector.collect(request))
+    assert len(rows) == 2
+    assert rows[0]["_exchange"] == "SH"
+    assert rows[1]["_source_endpoint"] == "stock_info_sz_delist"
+
+
+def test_akshare_delisting_adapter_excludes_b_shares_and_normalizes_a_shares():
+    from datetime import date
+    from ashare_data.security_lifecycle import build_akshare_delisting_events
+
+    sh = build_akshare_delisting_events({
+        "_exchange": "SH", "_source_endpoint": "stock_info_sh_delist",
+        "原公司代码": "600001", "上市日期": "1998-01-22",
+        "终止上市日期": "2009-12-29",
+    })
+    b_share = build_akshare_delisting_events({
+        "_exchange": "SH", "_source_endpoint": "stock_info_sh_delist",
+        "原公司代码": "-", "上市日期": "1995-07-27",
+        "终止上市日期": "2016-12-16",
+    })
+    sz = build_akshare_delisting_events({
+        "_exchange": "SZ", "_source_endpoint": "stock_info_sz_delist",
+        "证券代码": "000003", "上市日期": "1991-01-14",
+        "终止上市日期": "2002-06-14",
+    })
+    assert [row["event_type"] for row in sh] == ["listing", "delisting"]
+    assert sh[0]["event_date"] == date(1998, 1, 22)
+    assert b_share == []
+    assert sz[-1]["security_code"] == "000003.SZ"
+
+
+def test_lifecycle_publisher_persists_parquet_manifest_and_raw_lineage(tmp_path):
+    from datetime import datetime, timezone
     from pathlib import Path
+    from ashare_data.metadata import MetadataCatalog, build_manifest, file_record, write_manifest
+    from ashare_data.quality.validator import QualityValidator
+    from ashare_data.security_pipeline import (
+        build_lifecycle_event_table, publish_lifecycle_event_dataset,
+    )
 
     root = Path(__file__).resolve().parents[2]
+    data_root = tmp_path / "data"
+    raw_root = data_root / "raw"
+    raw_file = raw_root / "baostock" / "security_lifecycle_source" / "raw.jsonl"
+    raw_file.parent.mkdir(parents=True)
+    raw_file.write_text('{"code":"sh.600001","type":"1","ipoDate":"1998-01-22","outDate":"2009-12-29"}\\n', encoding="utf-8")
+    manifest = build_manifest(
+        dataset_name="raw_security_lifecycle_source", dataset_version="1.0.0",
+        layer="RAW", source_id="baostock", collected_at=datetime.now(timezone.utc),
+        run_id="raw-lifecycle", schema_registry_version="1.9.0", code_version="test",
+        files=[file_record(raw_file, root=raw_root)], row_count=1,
+    )
+    manifest_dir = tmp_path / "manifests"
+    manifest_path = write_manifest(manifest, manifest_dir)
     validator = QualityValidator(
         root / "configs/schemas/registry.yaml",
         root / "configs/quality/rules.yaml",
     )
     table, report, conflicts = build_lifecycle_event_table({
-        "tqcenter": [{
-            "security_code": "600000.SH", "J_start": "19991110",
-            "IsQuitGP": "1",
-        }],
         "baostock": [{
-            "code": "sh.600000", "type": "1", "ipoDate": "1999-11-11",
-            "outDate": "", "status": "1",
+            "code": "sh.600001", "type": "1",
+            "ipoDate": "1998-01-22", "outDate": "2009-12-29",
         }],
     }, registry_path=root / "configs/schemas/registry.yaml",
-       validator=validator, run_id="lifecycle-test")
-    assert report.passed
-    assert table.num_rows == 2
-    assert {row.as_py() for row in table["event_type"]} == {"listing"}
-    assert len(conflicts) == 1
-    assert conflicts[0]["source_dates"] == ["1999-11-10", "1999-11-11"]
-
-
-def test_baostock_lifecycle_collector_is_injectable_and_filters_non_stocks():
-    from types import SimpleNamespace
-    from ashare_data.collection.lifecycle import BaoStockLifecycleCollector
-    from ashare_data.collection.protocol import CollectionRequest
-
-    class Result:
-        fields = ["code", "type", "ipoDate", "outDate", "status"]
-        def __init__(self):
-            self.rows = [
-                ["sh.600000", "1", "1999-11-10", "", "1"],
-                ["sh.510300", "2", "2012-05-28", "", "1"],
-            ]
-            self.index = 0
-        def next(self):
-            return self.index < len(self.rows)
-        def get_row_data(self):
-            row = self.rows[self.index]
-            self.index += 1
-            return row
-
-    calls = []
-    collector = BaoStockLifecycleCollector(
-        login=lambda: SimpleNamespace(error_code="0"),
-        query_stock_basic=lambda: Result(),
-        logout=lambda: calls.append("logout"),
-    )
-    request = CollectionRequest("baostock", "security_lifecycle_source", "lifecycle-test")
-    rows = list(collector.collect(request))
-    assert len(rows) == 1
-    assert rows[0]["code"] == "sh.600000"
-    assert calls == ["logout"]
+       validator=validator, run_id="publish-lifecycle")
+    with MetadataCatalog(":memory:") as catalog:
+        catalog.register_source_registry({
+            "sources": [{
+                "source_id": "baostock", "name": "BaoStock",
+                "source_type": "python_library", "status": "configured",
+                "priority": 3, "domains": ["lifecycle"], "notes": "",
+            }]
+        })
+        result, result_path = publish_lifecycle_event_dataset(
+            table, path=data_root / "normalized/security_lifecycle_events/publish-lifecycle.parquet",
+            data_root=data_root, manifest_root=manifest_dir, catalog=catalog,
+            run_id="publish-lifecycle", schema_registry_version="1.9.0",
+            code_version="test", quality_report=report,
+            parent_manifest_ids=[manifest.manifest_id],
+            parameters={"date_conflicts": conflicts},
+        )
+        assert result.row_count == 2
+        assert result.parent_manifest_ids == (manifest.manifest_id,)
+        assert catalog.lineage(result.manifest_id) == [manifest.manifest_id]

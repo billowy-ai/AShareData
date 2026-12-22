@@ -91,3 +91,30 @@ require live evidence.
   and `status`; historical coverage and the completeness of the current dataset
   still require local reconciliation. Windows TQCenter live responses remain
   unverified until captured by the local evidence collector.
+
+
+## Lifecycle event collection pipeline
+
+Run after a TQCenter security-master collection has completed:
+
+    python scripts/collect_security_lifecycle.py --tqcenter-snapshot-id tq-all-a-shares-YYYYMMDD --run-id lifecycle-YYYYMMDD
+
+The command reuses matching raw_security_master batch manifests; it does not
+initialize or call the Windows TQCenter client. BaoStock query_stock_basic and
+AKShare SSE/SZSE delisting lists are collected through CollectionEngine into
+immutable RAW JSONL manifests. NORMALIZED security_lifecycle_events Parquet is
+published with quality evidence and lineage to all input RAW manifests.
+
+AKShare's SSE list includes non-A-share rows (including B shares); the normalized
+adapter accepts only six-digit SH A-share codes beginning with 6 and SZ A-share
+codes beginning with 0 or 3. The SZ collector requests the terminated-listing
+category, not the suspended-listing category. AKShare does not currently provide
+a verified BSE delisting list in this pipeline. Native rows remain in RAW even
+when excluded from the A-share normalized event set.
+
+Cross-source date disagreements are retained as separate source observations
+and summarized in manifest parameters. No provider is silently selected as
+the winner. The command fails closed if any selected source returns an empty
+or malformed result, if the normalized event set is empty, or if quality
+validation fails. BaoStock/AKShare live coverage is not considered validated
+until the command is run locally and reconciled against known delisted stocks.

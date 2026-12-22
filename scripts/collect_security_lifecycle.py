@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from ashare_data.collection.engine import CollectionEngine
-from ashare_data.collection.lifecycle import BaoStockLifecycleCollector
+from ashare_data.collection.lifecycle import (\n    AKShareDelistingCollector, BaoStockLifecycleCollector,\n)
 from ashare_data.collection.protocol import CollectionRequest, CollectorRegistry
 from ashare_data.metadata import MetadataCatalog, read_manifest
 from ashare_data.quality.validator import QualityValidator
@@ -54,7 +54,7 @@ def parse_args():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--tqcenter-snapshot-id",
                         help="Reuse this existing collect_security_master --all-a-shares run; no TQCenter call is made")
-    parser.add_argument("--providers", default="tqcenter,baostock",
+    parser.add_argument("--providers", default="tqcenter,baostock,akshare",
                         help="Comma-separated providers: tqcenter,baostock")
     parser.add_argument("--run-id", default=datetime.now(timezone.utc).strftime("lifecycle-%Y%m%dT%H%M%SZ"))
     parser.add_argument("--data-root", type=Path, default=ROOT / "data")
@@ -64,7 +64,7 @@ def parse_args():
     parser.add_argument("--code-version", default=os.environ.get("GITHUB_SHA", "local"))
     args = parser.parse_args()
     providers = {item.strip().lower() for item in args.providers.split(",") if item.strip()}
-    unknown = providers - {"tqcenter", "baostock"}
+    unknown = providers - {"tqcenter", "baostock", "akshare"}
     if not providers or unknown:
         parser.error(f"unsupported providers: {sorted(unknown)}")
     if "tqcenter" in providers and not args.tqcenter_snapshot_id:
@@ -81,6 +81,8 @@ def main():
     collectors = CollectorRegistry()
     if "baostock" in args.providers:
         collectors.register(BaoStockLifecycleCollector())
+    if "akshare" in args.providers:
+        collectors.register(AKShareDelistingCollector())
 
     parent_ids = []
     records_by_source = {}
@@ -92,7 +94,7 @@ def main():
             records_by_source["tqcenter"] = tq_rows
             parent_ids.extend(tq_parents)
 
-        if "baostock" in args.providers:
+        if "baostock" in args.providers or "akshare" in args.providers:
             engine = CollectionEngine(
                 registry_path=ROOT / "configs" / "sources" / "registry.yaml",
                 raw_root=args.raw_root, manifest_root=args.manifest_root,
@@ -101,13 +103,25 @@ def main():
                 schema_registry_version=schema_registry["schema_registry_version"],
                 max_retries=0,
             )
-            request = CollectionRequest(
-                "baostock", "security_lifecycle_source", f"{args.run_id}-baostock",
-                parameters={"endpoint": "query_stock_basic", "filter": "type=1"},
-            )
-            raw_result = engine.run(request)
-            records_by_source["baostock"] = _read_jsonl(raw_result.raw_file)
-            parent_ids.append(raw_result.manifest_id)
+            if "baostock" in args.providers:
+                request = CollectionRequest(
+                    "baostock", "security_lifecycle_source", f"{args.run_id[:60]}-baostock",
+                    parameters={"endpoint": "query_stock_basic", "filter": "type=1"},
+                )
+                raw_result = engine.run(request)
+                records_by_source["baostock"] = _read_jsonl(raw_result.raw_file)
+                parent_ids.append(raw_result.manifest_id)
+            if "akshare" in args.providers:
+                request = CollectionRequest(
+                    "akshare", "security_lifecycle_source", f"{args.run_id[:60]}-akshare",
+                    parameters={
+                        "endpoints": ["stock_info_sh_delist", "stock_info_sz_delist"],
+                        "scope": "A-share delisting lists; B-share rows retained RAW but excluded from normalized events",
+                    },
+                )
+                raw_result = engine.run(request)
+                records_by_source["akshare"] = _read_jsonl(raw_result.raw_file)
+                parent_ids.append(raw_result.manifest_id)
 
         table, quality_report, conflicts = build_lifecycle_event_table(
             records_by_source, registry_path=registry_path,

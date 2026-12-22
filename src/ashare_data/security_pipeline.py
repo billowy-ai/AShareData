@@ -95,7 +95,7 @@ def build_lifecycle_event_table(
     from collections import defaultdict
     from datetime import date
     from ashare_data.security_lifecycle import (
-        build_baostock_lifecycle_events, build_tqcenter_lifecycle_events,
+        build_akshare_delisting_events, build_baostock_lifecycle_events,\n        build_tqcenter_lifecycle_events,
     )
 
     events = []
@@ -108,6 +108,10 @@ def build_lifecycle_event_table(
             elif source == "baostock":
                 events.extend(build_baostock_lifecycle_events(
                     record, source_record_id=record.get("code"),
+                ))
+            elif source == "akshare":
+                events.extend(build_akshare_delisting_events(
+                    record, source_record_id=record.get("原公司代码") or record.get("证券代码"),
                 ))
             else:
                 raise ValueError(f"unsupported lifecycle source: {source}")
