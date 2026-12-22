@@ -120,3 +120,30 @@ The `ashare_data.collection.concepts` module provides concept master/member norm
 AKShare candidates are `stock_board_concept_name_em()` and `stock_board_concept_cons_em(symbol=...)`. These are treated as current master/current member endpoints only. No historical effective dates are inferred. TQCenter support is provider-neutral through the bounded injected collector; native Windows client mapping remains unverified. BaoStock is not claimed as a concept-history source.
 
 The D1.8 code foundation is intentionally separate from D1.7 industry data. The bounded local entry point `scripts/collect_concept_members.py` publishes provider-native RAW JSONL/Manifest and NORMALIZED Parquet/Manifest with DuckDB lineage. AKShare is restricted to the current Asia/Shanghai snapshot date; no historical backdating is allowed. Live interface verification and historical coverage remain open under RT-087–RT-090.
+
+
+## Preferred industry daily and coverage audit
+
+The normalized `industry_daily` source datasets remain immutable and source-specific. The DERIVED `industry_daily_preferred` layer applies TQCenter-first, then AKShare field selection; conflicts are retained in `conflicts_json` and never silently overwritten. Both sources must be normalized to shares/CNY before comparison. The AKShare adapter explicitly converts lot volume to shares; TQCenter callers must supply the correct source units.
+
+Build preferred data:
+
+```bash
+python scripts/build_preferred_industry_daily.py \
+  --input akshare=data/normalized/industry_daily/akshare-run.parquet \
+  --parent-manifest akshare=<industry-daily-manifest-id> \
+  --run-id industry-preferred-run
+```
+
+Coverage requires an index/industry validity range JSON keyed by taxonomy, taxonomy version and industry code, plus a complete calendar baseline:
+
+```bash
+python scripts/reconcile_industry_daily.py \
+  --industry-daily-parquet data/derived/market/industry_daily_preferred/industry-preferred-run.parquet \
+  --calendar-parquet data/normalized/market/trade_calendar/calendar.parquet \
+  --calendar-coverage-json data/reports/calendar-coverage.json \
+  --industry-ranges-json data/reports/industry-ranges.json \
+  --output data/reports/industry-daily-coverage.json
+```
+
+The Eastmoney current taxonomy is not retroactively applied to historical periods. Range dates must come from dated taxonomy evidence; otherwise mark the range unverified rather than inventing historical validity.
