@@ -195,3 +195,17 @@ def test_financial_as_of_rejects_ambiguous_same_timestamp_revisions():
     )
     with pytest.raises(ValueError, match="ambiguous financial revisions"):
         financial_facts_as_of(rows, datetime(2026, 3, 2, tzinfo=timezone.utc))
+
+
+
+def test_financial_as_of_rejects_same_timestamp_value_with_conflicting_units():
+    available = datetime(2026, 3, 1, tzinfo=timezone.utc)
+    first = fact("revision-a", available, "10")
+    second = fact("revision-b", available, "10")
+    second["unit"] = "shares"
+    rows = normalize_financial_facts(
+        [first, second], source="fixture", collected_at=NOW,
+        start_period=date(2025, 1, 1), end_period=date(2025, 12, 31),
+    )
+    with pytest.raises(ValueError, match="ambiguous financial revisions"):
+        financial_facts_as_of(rows, datetime(2026, 3, 2, tzinfo=timezone.utc))

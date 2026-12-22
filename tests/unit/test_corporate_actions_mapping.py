@@ -1221,3 +1221,22 @@ def test_corporate_action_revision_identity_does_not_guess_without_exact_source_
         "source_record_ids_json": '["baostock-dividend:new-record"]',
     }
     assert _find_revision_predecessors(incoming, {prior["action_id"]: prior}) == []
+
+
+
+def test_corporate_action_revision_identity_rejects_cross_paired_partial_source_overlap():
+    from ashare_data.corporate_actions_mapping import _find_revision_predecessors
+
+    prior = {
+        "action_id": "ca:old",
+        "security_code": "600000.SH",
+        "source_ids_json": '["akshare","tqcenter"]',
+        "source_record_ids_json": '["ak-record","tq-record"]',
+    }
+    incoming = {
+        "action_id": "ca:new",
+        "security_code": "600000.SH",
+        "source_ids_json": '["akshare","baostock"]',
+        "source_record_ids_json": '["tq-record","bs-record"]',
+    }
+    assert _find_revision_predecessors(incoming, {prior["action_id"]: prior}) == []

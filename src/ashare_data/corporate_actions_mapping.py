@@ -677,7 +677,20 @@ def _find_revision_predecessors(
             prior_ids = set(json.loads(prior.get("source_record_ids_json") or "[]"))
         except (TypeError, ValueError, json.JSONDecodeError):
             continue
-        if incoming_sources.intersection(prior_sources) and incoming_ids.intersection(prior_ids):
+        # The schema stores provider IDs and record IDs as separate arrays,
+        # not as paired tuples. Partial overlap across multi-source sets cannot
+        # prove which record belongs to which provider, so never infer identity
+        # from it. A singleton pair or identical complete sets is unambiguous.
+        singleton_pair_match = (
+            len(incoming_sources) == len(incoming_ids) == 1
+            and incoming_sources == prior_sources
+            and incoming_ids == prior_ids
+        )
+        complete_set_match = (
+            incoming_sources == prior_sources
+            and incoming_ids == prior_ids
+        )
+        if singleton_pair_match or complete_set_match:
             matches.append(prior)
     return matches
 

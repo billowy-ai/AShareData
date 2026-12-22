@@ -66,7 +66,11 @@ def financial_facts_as_of(records:Iterable[Mapping[str,Any]],as_of:datetime)->li
         if current is None or row["available_at"]>current["available_at"]:
             latest[key]=row
         elif row["available_at"] == current["available_at"]:
-            if row.get("revision_id") != current.get("revision_id") or row.get("metric_value") != current.get("metric_value"):
+            semantic_fields = (
+                "metric_value", "unit", "currency", "announcement_date",
+                "statement_type", "consolidation_scope",
+            )
+            if any(row.get(field) != current.get(field) for field in semantic_fields):
                 raise ValueError(
                     "ambiguous financial revisions share the same available_at for "
                     f"{key}; refuse arbitrary revision ordering"
