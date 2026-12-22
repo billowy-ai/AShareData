@@ -1,9 +1,6 @@
-batch_id: 2026-12-23-d01-d07-point-in-time-history
+batch_id: 2026-12-23-d07-index-membership-test-correction
 branch: future
 scope:
-  - add historical security code successor-chain resolution and exact date validation
-  - add index constituent availability timestamps and PIT-known membership query
-  - derive conservative Shanghai end-of-day availability from announcement date
-  - mark snapshots without announcement/availability evidence as not PIT-usable
-  - version schema registry to 1.16.0
-summary: "D01 and D07 historical point-in-time membership batch."
+  - correct index-member test assertions to address sorted output by member code
+  - use a timestamp before the China-local announcement date for the negative PIT case
+summary: "D07 membership PIT test fixture correction."
