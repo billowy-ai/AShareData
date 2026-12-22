@@ -1,4 +1,4 @@
-quality_rules_version: "1.9.0"
+quality_rules_version: "2.0.0"
 datasets:
   stock_daily:
     allow_empty: false
@@ -113,3 +113,15 @@ datasets:
   security_lifecycle_events:
     allow_empty: false
     date_field: event_date
+
+  industry_daily_preferred:
+    allow_empty: false
+    date_field: trade_date
+    numeric_ranges:
+      open: {min: 0.0000001}
+      high: {min: 0.0000001}
+      low: {min: 0.0000001}
+      close: {min: 0.0000001}
+      volume: {min: 0}
+      turnover: {min: 0}
+    ohlc_consistency: true
