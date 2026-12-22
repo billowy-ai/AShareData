@@ -130,7 +130,7 @@ Build preferred data:
 
 ```bash
 python scripts/build_preferred_industry_daily.py \
-  --input akshare=data/normalized/industry_daily/akshare-run.parquet \
+  --input akshare=data/normalized/industry_daily/<akshare-run-id>.parquet \
   --parent-manifest akshare=<industry-daily-manifest-id> \
   --run-id industry-preferred-run
 ```
