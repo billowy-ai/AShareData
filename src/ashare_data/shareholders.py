@@ -75,4 +75,5 @@ def shareholder_events_as_of(records:Iterable[Mapping[str,Any]],as_of:date|datet
         return [row for row in records if row["available_at"]<=cutoff]
     if type(as_of) is not date:
         raise TypeError("as_of must be date or timezone-aware datetime")
-    return [row for row in records if row["available_at"].date()<=as_of]
+    market_tz=ZoneInfo("Asia/Shanghai")
+    return [row for row in records if row["available_at"].astimezone(market_tz).date()<=as_of]
