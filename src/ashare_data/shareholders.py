@@ -50,6 +50,8 @@ def normalize_shareholder_events(records:Iterable[Mapping[str,Any]],*,source:str
             )
         if not isinstance(available_at,datetime) or available_at.tzinfo is None or available_at.utcoffset() is None:
             raise ValueError("available_at must be timezone-aware")
+        if available_at.astimezone(timezone.utc)>collected_at.astimezone(timezone.utc):
+            raise ValueError("available_at cannot be later than collected_at")
         revision=str(raw.get("revision_id","")).strip()
         if not revision:
             encoded=json.dumps(dict(raw),sort_keys=True,ensure_ascii=False,default=str,separators=(",",":"))

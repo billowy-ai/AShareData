@@ -89,6 +89,8 @@ def map_tqcenter_financial_rows(
         available_at = datetime.combine(
             datetime.fromisoformat(announcement).date(), time(23, 59, 59), tzinfo=local_tz,
         ).astimezone(timezone.utc)
+        if available_at > collected_at.astimezone(timezone.utc):
+            raise ValueError("financial announcement date is later than collection time")
         for field_code in requested:
             spec = mapping["fields"][field_code]
             value = payload.get(field_code)

@@ -82,6 +82,8 @@ def map_tqcenter_gpjy_rows(
         if not isinstance(values, list):
             raise ValueError(f"GPJY RAW row {row_index} requires raw_values")
         available_at = datetime.combine(day, time(23, 59, 59), tzinfo=local_tz).astimezone(timezone.utc)
+        if available_at > collected_at.astimezone(timezone.utc):
+            raise ValueError(f"GPJY observation date is later than collection time: {day}")
         for component in mapping["fields"][field]["components"]:
             index = component["value_index"]
             if index >= len(values):
@@ -156,6 +158,8 @@ def normalize_akshare_shareholder_count_rows(
         available_at = datetime.combine(
             announcement, time(23, 59, 59), tzinfo=local_tz,
         ).astimezone(timezone.utc)
+        if available_at > collected_at.astimezone(timezone.utc):
+            raise ValueError("AKShare shareholder announcement date is later than collection time")
         identity = {
             "security_code": code, "observation_date": observation.isoformat(),
             "announcement_date": announcement.isoformat(), "shareholder_count": str(value),
