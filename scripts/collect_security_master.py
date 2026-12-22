@@ -95,7 +95,7 @@ def main() -> int:
             universe_run_id = f"{args.run_id[:55]}-universe"
             universe_request = CollectionRequest(
                 "tqcenter", "security_universe", universe_run_id,
-                parameters={"snapshot_id": args.run_id, "market": "5", "list_type": 1},
+                parameters={"snapshot_id": args.run_id, "market": "50+53", "list_type": 1},
             )
             universe_result = engine.run(universe_request)
             universe_raw_manifest_id = universe_result.manifest_id
@@ -185,7 +185,7 @@ def main() -> int:
         "batch_size": _BATCH_SIZE,
         "batch_count": len(chunks),
         "batches": batch_results,
-        "live_scope": ("TQCenter market='5' all-A-share stock universe only"
+        "live_scope": ("TQCenter market='50' SH/SZ plus market='53' BSE A-share stock universe only"
                        if args.all_a_shares else "only explicitly supplied security codes"),
     }
     print(json.dumps(result, ensure_ascii=False, indent=2))

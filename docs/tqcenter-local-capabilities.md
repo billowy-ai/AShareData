@@ -61,3 +61,32 @@ marked delisted, and the current list must not be used to reconstruct past
 listing/unlisting dates. Historical delisted-stock coverage remains a separate
 lifecycle reconciliation task. The actual Windows API response shape, full
 market coverage and client-local data availability still require live evidence.
+
+
+## A-share stock universe discovery
+
+The stock-master collection path discovers mainland A-share stocks from two
+TQCenter categories: `get_stock_list(market="50", list_type=1)` for Shanghai
+and Shenzhen A-shares, and `get_stock_list(market="53", list_type=1)` for
+Beijing Stock Exchange A-shares. The separate ETF, fund, bond, REITs, index,
+futures, HK and US categories are deliberately excluded.
+
+Run the complete stock-universe path on the Windows TQCenter host with:
+
+```powershell
+python scripts/collect_security_master.py --all-a-shares --run-id tq-all-a-shares-YYYYMMDD
+```
+
+The discovered universe is first stored as its own immutable RAW manifest. The
+codes are then sent to `get_stock_info_batch` in bounded groups of ten, and each
+detail batch is normalized and linked to its RAW manifest. Ten is the current
+project batch size, not a claim about the vendor's maximum supported batch size.
+
+The two category lists are validated against their expected exchange suffixes
+(SH/SZ for market 50, BJ for market 53); duplicates and empty responses fail
+closed. The snapshots are current discovery results, not a complete historical
+security lifecycle. A stock missing from a later snapshot is not automatically
+marked delisted, and current lists must not reconstruct past listing/unlisting
+dates. Historical delisted-stock coverage remains a separate lifecycle
+reconciliation task. Actual Windows response shape and local data coverage still
+require live evidence.

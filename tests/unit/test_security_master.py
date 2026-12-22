@@ -205,19 +205,22 @@ def test_tqcenter_a_share_universe_uses_only_market_five_and_preserves_identity(
     calls = []
     def fake_stock_list(**kwargs):
         calls.append(kwargs)
-        return [
-            {"Code": "600000.SH", "Name": "浦发银行"},
-            {"Code": "000001.SZ", "Name": "平安银行"},
-            {"Code": "430047.BJ", "Name": "诺思兰德"},
-        ]
+        if kwargs["market"] == "50":
+            return [
+                {"Code": "600000.SH", "Name": "浦发银行"},
+                {"Code": "000001.SZ", "Name": "平安银行"},
+            ]
+        return [{"Code": "430047.BJ", "Name": "诺思兰德"}]
 
     rows = fetch_tqcenter_a_share_universe(get_stock_list=fake_stock_list)
-    assert calls == [{"market": "5", "list_type": 1}]
+    assert calls == [
+        {"market": "50", "list_type": 1}, {"market": "53", "list_type": 1},
+    ]
     assert [row["security_code"] for row in rows] == [
         "600000.SH", "000001.SZ", "430047.BJ",
     ]
     assert all(row["security_type"] == "stock" for row in rows)
-    assert all(row["universe_market"] == "5" for row in rows)
+    assert [row["universe_market"] for row in rows] == ["50", "50", "53"]
 
 
 def test_tqcenter_a_share_universe_rejects_invalid_or_duplicate_records():
@@ -247,7 +250,7 @@ def test_tqcenter_a_share_universe_collector_rejects_other_market_categories():
         "tqcenter", "security_universe", "tq-universe",
         parameters={"market": "31"},
     )
-    with pytest.raises(ValueError, match="market='5'"):
+    with pytest.raises(ValueError, match="market='50+53'"):
         list(collector.collect(request))
 
 

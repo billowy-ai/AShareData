@@ -94,11 +94,11 @@ def test_tqcenter_security_master_cli_discovers_all_a_shares_before_batch_detail
             assert request.security_codes == ()
             return [
                 {"Code": "600000", "Name": "浦发银行", "security_code": "600000.SH",
-                 "universe_market": "5", "security_type": "stock"},
+                 "universe_market": "50", "security_type": "stock"},
                 {"Code": "000001", "Name": "平安银行", "security_code": "000001.SZ",
-                 "universe_market": "5", "security_type": "stock"},
+                 "universe_market": "50", "security_type": "stock"},
                 {"Code": "430047", "Name": "诺思兰德", "security_code": "430047.BJ",
-                 "universe_market": "5", "security_type": "stock"},
+                 "universe_market": "53", "security_type": "stock"},
             ]
 
     class FakeBatchCollector:
@@ -129,7 +129,7 @@ def test_tqcenter_security_master_cli_discovers_all_a_shares_before_batch_detail
     assert module.main() == 0
     result = json.loads(capsys.readouterr().out)
 
-    assert discovered == [{"snapshot_id": "tq-all-a-shares", "market": "5", "list_type": 1}]
+    assert discovered == [{"snapshot_id": "tq-all-a-shares", "market": "50+53", "list_type": 1}]
     assert requested_batches == [
         ("600000.SH", "000001.SZ", "430047.BJ"),
     ]
