@@ -254,3 +254,11 @@ notes: "<边界、排除项和重试条件>"
 - 全市场/全历史覆盖必须有独立 L3 报告。
 - D07.3 离线 CI 通过不使任何真实数据目标自动通过。
 - 本台账是所有数据域真实数据验证状态的唯一汇总入口。开发任务文档记录代码和离线测试；真实验收统一回写本文件，并在对应开发文档引用 RT ID。
+
+
+
+## 2026-12-23 离线 CI 更新（不改变真实数据验收状态）
+
+Batch CI [Run #51119677454](https://github.com/billowy-ai/AShareData/actions/runs/51119677454) 对 `ec3d3f8050517ac28c18b3ca7426c74394494e15` 执行 compileall 与完整单元测试并成功。BaoStock/AKShare live smoke 和日线真实样本步骤均 skipped，因此 RT 台账的真实数据状态不因该 CI 自动提升。
+
+本轮离线修复覆盖 PIT 财务可用时间、公司行为修订身份、停复牌冲突、行情覆盖分母、Qlib CSV/BIN 契约、ChinaClear 来源注册和股东事件关联生命周期。Windows TQCenter 客户端、BaoStock/AKShare 真实接口、全市场历史覆盖及字段语义核验仍按 RT 编号有界执行。
