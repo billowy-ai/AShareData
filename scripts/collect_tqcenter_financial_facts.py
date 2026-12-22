@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import importlib
 import json
 import os
 from datetime import date, datetime, timezone
@@ -31,6 +32,8 @@ def main():
     parser.add_argument("--start-date", required=True)
     parser.add_argument("--end-date")
     parser.add_argument("--report-type", choices=("announce_time", "tag_time"), default="announce_time")
+    parser.add_argument("--tqcenter-callable", help="Optional injected callable module.path:attribute")
+    parser.add_argument("--tqcenter-initialize-path", type=Path, default=Path(__file__).resolve())
     parser.add_argument("--run-id", required=True)
     parser.add_argument("--max-rows-per-security", type=int, default=10000)
     parser.add_argument("--data-root", type=Path, default=ROOT / "data")
@@ -58,7 +61,17 @@ def main():
     if missing_map:
         raise SystemExit(f"field map is missing requested FN fields: {missing_map}")
 
-    collector = TQCenterFinancialDataCollector()
+    fetcher = None
+    if args.tqcenter_callable:
+        module_name, separator, attribute = args.tqcenter_callable.partition(":")
+        if not separator or not module_name or not attribute:
+            raise SystemExit("--tqcenter-callable must use module.path:attribute")
+        fetcher = getattr(importlib.import_module(module_name), attribute)
+        if not callable(fetcher):
+            raise SystemExit("--tqcenter-callable does not resolve to a callable")
+    collector = TQCenterFinancialDataCollector(
+        fetcher, initialize_path=args.tqcenter_initialize_path,
+    )
     collectors = CollectorRegistry()
     collectors.register(collector)
     request = CollectionRequest(

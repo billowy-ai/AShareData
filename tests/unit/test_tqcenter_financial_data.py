@@ -218,3 +218,54 @@ def test_tqcenter_financial_mapping_rejects_unknown_fn_codes_and_bad_map():
             raw, field_map={"field_map_version":"v1","fields":{}},
             collected_at=datetime(2025, 4, 4, tzinfo=timezone.utc),
         )
+
+
+
+def test_tqcenter_financial_facts_cli_publishes_raw_and_pit_normalized_data(tmp_path):
+    import json
+    import os
+    import subprocess
+    import sys
+    from pathlib import Path
+    import pyarrow.parquet as pq
+
+    root = Path(__file__).resolve().parents[2]
+    module = tmp_path / "fake_financial_source.py"
+    module.write_text(
+        "def fetch(**kwargs):\n"
+        "    return {'600000.SH': [{'FN1': 0, 'FN96': 123456, "
+        "'announce_time': 20250403, 'tag_time': 20241231}]}\n",
+        encoding="utf-8",
+    )
+    field_map = tmp_path / "field-map.yaml"
+    field_map.write_text(
+        "field_map_version: fixture-v1\n"
+        "fields:\n"
+        "  FN1: {metric_code: basic_eps, statement_type: income, unit: CNY/share, currency: CNY}\n"
+        "  FN96: {metric_code: cash_total, statement_type: balance, unit: CNY, currency: CNY}\n",
+        encoding="utf-8",
+    )
+    result = subprocess.run([
+        sys.executable, str(root / "scripts/collect_tqcenter_financial_facts.py"),
+        "--security-codes", "600000.SH", "--fields", "FN1,FN96",
+        "--field-map", str(field_map), "--start-date", "2025-01-01",
+        "--end-date", "2025-12-31", "--run-id", "financial-facts-cli-test",
+        "--tqcenter-callable", "fake_financial_source:fetch",
+        "--data-root", str(tmp_path / "data"), "--raw-root", str(tmp_path / "raw"),
+        "--manifest-root", str(tmp_path / "manifests"),
+        "--catalog-path", str(tmp_path / "catalog.duckdb"),
+    ], cwd=root, env={
+        **os.environ,
+        "PYTHONPATH": f"{root / 'src'}:{tmp_path}",
+    }, capture_output=True, text=True)
+    assert result.returncode == 0, result.stdout + result.stderr
+    payload = json.loads(result.stdout)
+    assert payload["status"] == "completed"
+    assert payload["fact_count"] == 2
+    assert payload["quality_passed"] is True
+    files = list((tmp_path / "data" / "normalized" / "financial_facts" / "tqcenter").glob("*.parquet"))
+    assert len(files) == 1
+    rows = pq.read_table(files[0]).to_pylist()
+    eps = next(row for row in rows if row["metric_code"] == "basic_eps")
+    assert str(eps["metric_value"]) == "0"
+    assert eps["available_at"].isoformat() == "2025-04-03T15:59:59+00:00"

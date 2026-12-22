@@ -1268,3 +1268,17 @@ JSONL 只填写经审核的 event_type、event_subtype、effective_date、end_da
 - 原始数值 0 保持为 0；空值语义依官方文档仍需区分接口返回 0 与真正缺失，当前不将 0 自动转为 NULL。
 - 新增 financial_facts 质量规则，并将事实规范化批次上限改为正整数，不再固定限制 5000 条。
 - 本批先完成映射函数与离线测试；完整 RAW→NORMALIZED CLI 及多源财务对照进入下一批。TQCenter 专业数据需要客户端先下载数据包，实际覆盖仍待 Windows 验证。
+
+
+TQCenter 财务事实本地采集命令：
+
+```bash
+python scripts/collect_tqcenter_financial_facts.py \
+  --security-codes 600000.SH \
+  --fields FN1,FN96 \
+  --field-map configs/tqcenter/financial-field-map.yaml \
+  --start-date 2010-01-01 --report-type announce_time \
+  --run-id financial-facts-600000
+```
+
+字段映射文件必须显式给出 FN 编号对应的 metric_code、statement_type、unit 和 currency。官方接口按证券返回 DataFrame，要求先在本地通达信客户端准备专业财务数据包；公告日期仅有 YYYYMMDD，当前按公告日收盘后可用处理。见通达信官方接口说明：<Link url="https://help.tdx.com.cn/quant/docs/markdown/TdxQuant.md/mindoc-1h10m001ic888.html" title="get_financial_data 官方文档"/>。
