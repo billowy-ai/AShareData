@@ -194,3 +194,41 @@ def test_preferred_daily_dataset_schema_and_quality_contract():
     )
     assert table.num_rows == 1
     assert report.passed is True
+
+
+
+def test_daily_bar_coverage_excludes_verified_suspension_intervals():
+    from ashare_data.market_data_reconciliation import audit_stock_daily_coverage
+
+    days = [date(2026, 1, 2), date(2026, 1, 5), date(2026, 1, 6)]
+    report = audit_stock_daily_coverage(
+        {"preferred": [
+            {"security_code": "600000.SH", "trade_date": days[0]},
+            {"security_code": "600000.SH", "trade_date": days[2]},
+        ]},
+        expected_trade_dates=days,
+        security_ranges={"600000.SH": (date(2026, 1, 2), None)},
+        calendar_baseline_complete=True,
+        suspension_events=[{
+            "security_code": "600000.SH", "status_type": "suspended",
+            "effective_date": date(2026, 1, 5), "end_date": date(2026, 1, 6),
+        }],
+        suspension_events_complete=True,
+    )
+    assert report["status"] == "complete"
+    assert report["suspended_security_date_pairs"] == 1
+    assert report["sources"]["preferred"]["missing_rows"] == 0
+
+
+def test_daily_bar_coverage_requires_suspension_baseline_completeness():
+    from ashare_data.market_data_reconciliation import audit_stock_daily_coverage
+
+    report = audit_stock_daily_coverage(
+        {"preferred": [
+            {"security_code": "600000.SH", "trade_date": date(2026, 1, 2)},
+        ]},
+        expected_trade_dates=[date(2026, 1, 2)],
+        security_ranges={"600000.SH": (date(2026, 1, 2), None)},
+        calendar_baseline_complete=True,
+    )
+    assert report["status"] == "suspension_baseline_unverified"

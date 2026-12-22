@@ -109,6 +109,8 @@ def audit_stock_daily_coverage(
     expected_trade_dates: Iterable[date],
     security_ranges: Mapping[str, tuple[date, date | None]],
     calendar_baseline_complete: bool,
+    suspension_events: Iterable[Mapping[str, Any]] = (),
+    suspension_events_complete: bool = False,
     sample_limit: int = 20,
 ) -> dict[str, Any]:
     """Audit missing bars against an explicit calendar and PIT security ranges.
@@ -118,6 +120,8 @@ def audit_stock_daily_coverage(
     """
     if not isinstance(calendar_baseline_complete, bool):
         raise TypeError("calendar_baseline_complete must be boolean")
+    if not isinstance(suspension_events_complete, bool):
+        raise TypeError("suspension_events_complete must be boolean")
     if isinstance(sample_limit, bool) or not isinstance(sample_limit, int) or sample_limit < 1:
         raise ValueError("sample_limit must be a positive integer")
     days = list(expected_trade_dates)
@@ -153,12 +157,19 @@ def audit_stock_daily_coverage(
         for day in days
         if start <= day and (end is None or day < end)
     }
+    from .calendar import is_security_suspended
+    suspension_rows = list(suspension_events)
+    suspended = {
+        (code, day) for code, day in expected
+        if is_security_suspended(code, day, suspension_rows)
+    }
+    expected.difference_update(suspended)
     if not expected:
-        raise ValueError("calendar and security ranges produce no expected daily bars")
+        raise ValueError("calendar, security ranges and suspensions produce no expected daily bars")
 
     source_reports = {}
     for source, rows in sorted(source_rows.items()):
-        if source not in {"baostock", "akshare", "tqcenter"}:
+        if source not in {"baostock", "akshare", "tqcenter", "preferred"}:
             raise ValueError(f"unsupported daily-bars source: {source}")
         observed = set()
         out_of_scope = []
@@ -194,7 +205,8 @@ def audit_stock_daily_coverage(
     has_gaps = any(item["missing_rows"] or item["out_of_scope_rows"] for item in source_reports.values())
     status = (
         "calendar_baseline_unverified" if not calendar_baseline_complete
-        else ("coverage_gap" if has_gaps else "complete")
+        else ("suspension_baseline_unverified" if not suspension_events_complete
+              else ("coverage_gap" if has_gaps else "complete"))
     )
     return {
         "report_version": "1.0.0",
@@ -203,6 +215,8 @@ def audit_stock_daily_coverage(
         "expected_securities": len(canonical_ranges),
         "expected_security_date_pairs": len(expected),
         "calendar_baseline_complete": calendar_baseline_complete,
+        "suspension_events_complete": suspension_events_complete,
+        "suspended_security_date_pairs": len(suspended),
         "absence_means_suspended": False,
         "sources": source_reports,
     }
