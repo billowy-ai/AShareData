@@ -137,3 +137,12 @@ python scripts/reconcile_daily_bars.py \
 - Schema Registry 升级至 1.10.0，quality rules 升级至 1.8.0；增加 OHLC 与非负数值质量规则。
 - 该函数只生成可审计的优先选择结果，不改变原始来源 NORMALIZED 数据；后续批次将接入 Parquet/Manifest 发布入口。
 - 本批测试尚未执行，Actions 未触发。
+
+
+## D03 Loop 批次 3：统一优先行情 DERIVED 发布（2026-12-22）
+
+- 新增 build_preferred_daily_bars.py：读取一个或多个来源的 NORMALIZED stock_daily Parquet，要求每个来源对应一个 parent Manifest。
+- 将 TQCenter > AKShare > BaoStock 的逐字段优先结果写入 stock_daily_preferred Parquet，并通过统一质量校验、Manifest、DuckDB Catalog 发布。
+- Manifest 保存输入来源、父 Manifest ID、冲突行数、补全行数和选择策略；逐字段来源与冲突明细保存在数据行。
+- 数值冲突比较采用 Decimal 语义，避免 10.0 与 10.00 这类表示差异产生伪冲突。
+- 本批尚未执行单元测试/CLI；未触发 GitHub Actions。

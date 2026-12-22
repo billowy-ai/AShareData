@@ -153,3 +153,44 @@ def test_preferred_daily_bars_reject_naive_collection_timestamp():
         select_preferred_stock_daily({
             "tqcenter": [{"security_code": "600000.SH", "trade_date": date(2026, 1, 5)}]
         }, collected_at=datetime(2026, 1, 5))
+
+
+
+def test_preferred_daily_bars_numeric_equivalence_does_not_create_conflict():
+    from ashare_data.market_data_reconciliation import select_preferred_stock_daily
+
+    key = {"security_code": "600000.SH", "trade_date": date(2026, 1, 5)}
+    rows = select_preferred_stock_daily({
+        "tqcenter": [{**key, "close": 10.0, "source": "tqcenter"}],
+        "akshare": [{**key, "close": "10.00", "source": "akshare"}],
+    })
+    assert rows[0]["reconciliation_status"] == "single_source"
+    assert rows[0]["conflicts_json"] == "[]"
+
+
+def test_preferred_daily_dataset_schema_and_quality_contract():
+    from pathlib import Path
+    from datetime import datetime, timezone
+    from ashare_data.market_data_reconciliation import select_preferred_stock_daily
+    from ashare_data.dataset_pipeline import build_dataset_table
+    from ashare_data.quality.validator import QualityValidator
+
+    root = Path(__file__).resolve().parents[2]
+    rows = select_preferred_stock_daily({
+        "tqcenter": [{
+            "security_code": "600000.SH", "trade_date": date(2026, 1, 5),
+            "open": 10, "high": 11, "low": 9, "close": 10.5,
+            "volume": 1000, "turnover": 10000, "source": "tqcenter",
+        }]
+    }, collected_at=datetime(2026, 1, 6, tzinfo=timezone.utc))
+    validator = QualityValidator(
+        root / "configs/schemas/registry.yaml",
+        root / "configs/quality/rules.yaml",
+    )
+    table, report = build_dataset_table(
+        rows, dataset_name="stock_daily_preferred",
+        registry_path=root / "configs/schemas/registry.yaml",
+        validator=validator, run_id="preferred-daily-quality-test",
+    )
+    assert table.num_rows == 1
+    assert report.passed is True
