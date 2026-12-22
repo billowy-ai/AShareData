@@ -57,6 +57,75 @@ def reconcile_market_trade_calendar(source_records:Mapping[str,Iterable[Mapping[
                 else: warnings.append({"market":market.upper(),"trade_date":day.isoformat(),"warning":"supplementary_open_conflicts_with_primary_closed","primary_source":primary_source,"supplementary_source":source})
     rows=[{"market":market.upper(),"trade_date":day,"is_open":v["is_open"],"source":"+ ".join(sorted(v["sources"])).replace("+ ","+"),"collected_at":collected_at.astimezone(timezone.utc)} for day,v in sorted(observations.items())]
     return rows,warnings
+def audit_trade_calendar_coverage(
+    source_records: Mapping[str, Iterable[Mapping[str, Any]]],
+    calendar_rows: Iterable[Mapping[str, Any]],
+    *,
+    market: str,
+    start_date: date,
+    end_date: date,
+    baseline_source: str = "baostock",
+) -> dict[str, Any]:
+    """Describe observed coverage without treating absent dates as closed days.
+
+    BaoStock is the current explicit open/closed baseline. TQCenter and AKShare
+    are open-date observations; their missing dates are always reported unknown.
+    """
+    market = str(market).strip().upper()
+    if market not in _MARKETS:
+        raise ValueError("market must be CN, HK or US")
+    if start_date > end_date:
+        raise ValueError("start_date cannot be later than end_date")
+    if baseline_source not in source_records:
+        raise ValueError(f"baseline source {baseline_source!r} is required")
+
+    requested = (end_date - start_date).days + 1
+    expected_dates = {date.fromordinal(start_date.toordinal() + offset) for offset in range(requested)}
+    source_report: dict[str, dict[str, Any]] = {}
+    for source, records in sorted(source_records.items()):
+        normalized = normalize_trade_calendar(
+            records, market=market, source=source,
+            collected_at=datetime.now(timezone.utc), start_date=start_date,
+            end_date=end_date, date_column="calendar_date",
+            open_column="is_trading_day",
+        )
+        observed = {row["trade_date"]: row["is_open"] for row in normalized}
+        missing = expected_dates - set(observed)
+        source_report[source] = {
+            "observed_dates": len(observed),
+            "open_dates": sum(observed.values()),
+            "closed_dates": sum(not value for value in observed.values()),
+            "unobserved_dates": len(missing),
+            "unobserved_date_samples": [day.isoformat() for day in sorted(missing)[:20]],
+        }
+
+    published_dates = {
+        optional_date(row.get("trade_date"))
+        for row in calendar_rows
+        if optional_date(row.get("trade_date")) is not None
+    }
+    if any(day not in expected_dates for day in published_dates):
+        raise ValueError("published calendar contains dates outside requested range")
+    unknown = expected_dates - published_dates
+    baseline = source_report[baseline_source]
+    return {
+        "market": market,
+        "requested_start_date": start_date.isoformat(),
+        "requested_end_date": end_date.isoformat(),
+        "requested_calendar_days": requested,
+        "published_dates": len(published_dates),
+        "published_coverage_ratio": round(len(published_dates) / requested, 6),
+        "unknown_dates": len(unknown),
+        "unknown_date_samples": [day.isoformat() for day in sorted(unknown)[:20]],
+        "baseline_source": baseline_source,
+        "baseline_observed_dates": baseline["observed_dates"],
+        "baseline_unobserved_dates": baseline["unobserved_dates"],
+        "baseline_coverage_ratio": round(baseline["observed_dates"] / requested, 6),
+        "sources": source_report,
+        "absence_means_closed": False,
+    }
+
+
 def is_market_open(calendar_rows:Iterable[Mapping[str,Any]],market:str,trade_date:date)->bool|None:
     matches=[row["is_open"] for row in calendar_rows if row["market"]==market.upper() and row["trade_date"]==trade_date]
     if len(matches)>1: raise ValueError("ambiguous market calendar date")

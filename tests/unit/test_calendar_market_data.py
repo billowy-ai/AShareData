@@ -3,7 +3,7 @@ from datetime import date, datetime, timezone
 import pytest
 
 from ashare_data.calendar import (
-    is_market_open, reconcile_market_trade_calendar, is_security_suspended, normalize_trade_calendar,
+    audit_trade_calendar_coverage, is_market_open, reconcile_market_trade_calendar, is_security_suspended, normalize_trade_calendar,
     normalize_trading_status_events,
 )
 from ashare_data.market_data import normalize_stock_daily
@@ -99,3 +99,49 @@ def test_market_calendar_merge_conflict_and_supplementary_open():
     assert by_date[date(2026,1,2)]["is_open"] is False
     assert by_date[date(2026,1,5)]["source"]=="akshare+tqcenter"
     assert len(warnings)==1
+
+
+
+def test_calendar_coverage_reports_unknown_dates_without_inventing_closed_days():
+    sources = {
+        "baostock": [
+            {"calendar_date": "2026-01-02", "is_trading_day": "0"},
+            {"calendar_date": "2026-01-05", "is_trading_day": "1"},
+        ],
+        "akshare": [
+            {"calendar_date": "2026-01-05", "is_trading_day": "1"},
+        ],
+        "tqcenter": [
+            {"calendar_date": "2026-01-05", "is_trading_day": "1"},
+        ],
+    }
+    rows, warnings = reconcile_market_trade_calendar(
+        sources, market="CN", collected_at=NOW,
+        start_date=date(2026, 1, 2), end_date=date(2026, 1, 6),
+        primary_source="tqcenter",
+    )
+    report = audit_trade_calendar_coverage(
+        sources, rows, market="CN",
+        start_date=date(2026, 1, 2), end_date=date(2026, 1, 6),
+        baseline_source="baostock",
+    )
+    by_date = {row["trade_date"]: row for row in rows}
+    assert by_date[date(2026, 1, 2)]["is_open"] is False
+    assert date(2026, 1, 3) not in by_date
+    assert report["absence_means_closed"] is False
+    assert report["unknown_dates"] == 3
+    assert report["baseline_unobserved_dates"] == 3
+    assert report["sources"]["tqcenter"]["closed_dates"] == 0
+
+
+def test_calendar_coverage_requires_explicit_baseline_and_valid_scope():
+    with pytest.raises(ValueError, match="baseline source"):
+        audit_trade_calendar_coverage(
+            {"akshare": []}, [], market="CN",
+            start_date=date(2026, 1, 1), end_date=date(2026, 1, 2),
+        )
+    with pytest.raises(ValueError, match="start_date"):
+        audit_trade_calendar_coverage(
+            {"baostock": []}, [], market="CN",
+            start_date=date(2026, 1, 2), end_date=date(2026, 1, 1),
+        )

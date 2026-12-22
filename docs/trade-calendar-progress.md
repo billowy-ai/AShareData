@@ -4,7 +4,7 @@
 - 市场字段 market；中国市场统一标识 CN。
 - 沪深北 A 股共用一份 CN 日历，不按交易所拆分。
 - 主键 (market, trade_date)。
-- BaoStock 为主来源，提供明确开市/休市状态；AKShare（新浪交易日历接口）、TQCenter 仅补充已观察到的开市日。
+- TQCenter 是优先开市日期来源；BaoStock 提供当前可用的显式开市/休市基准，补齐闭市证据；AKShare（新浪交易日历接口）用于补充开市日期和交叉核验。
 - 未返回日期不推断为休市。补充源与主源冲突时保留主源状态并记录告警。
 - 个股停牌、复牌继续由 trading_status_events 独立管理。
 
@@ -38,3 +38,13 @@ python scripts/collect_trade_calendar.py --market CN --start-date 2020-01-01 --e
 - 官方接口当前固定 market=SH，且要求客户端已下载上证指数（999999）盘后数据；仅返回开市日期，不提供闭市日证据。
 - 新增测试核对 market/start_time/end_time/count 参数及日期边界。
 - 不能将 SH 的开市日观测解释为 SZ/BJ 日历或完整 CN 开闭市证据；真实 Windows 客户端验证尚未执行。
+
+
+## D02 Loop 批次 1：覆盖审计与来源语义（2026-12-22）
+
+- 保留 TQCenter 优先级：存在 TQCenter 时以其开市日期观测优先；但它只返回 SH 开市日期，不能单独证明 CN 全市场闭市日。
+- BaoStock 继续作为当前显式开市/休市状态基准，因此采集 CLI 仍要求 BaoStock；AKShare 只补充观察到的开市日期，不把未返回日期解释为休市。
+- 新增 `audit_trade_calendar_coverage`：逐来源统计观察日期、开市/闭市数量、未观察日期、覆盖率和缺失日期样例；统一输出未知日期数量，并明确 `absence_means_closed=false`。
+- 采集 CLI 将覆盖审计写入 NORMALIZED Manifest 参数和终端报告，便于后续 Data Health 消费；不因来源缺失自动生成休市记录。
+- 新增 fixture 测试覆盖 TQCenter/AKShare 开市日观测、BaoStock 闭市证据、未知日期和缺失基准来源。
+- 本批未运行单元测试、未触发 GitHub Actions、未执行 Windows TQCenter 真实数据采集。

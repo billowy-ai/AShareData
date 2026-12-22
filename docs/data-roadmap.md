@@ -1189,3 +1189,13 @@ BaoStock and AKShare are collected into new RAW manifests. Live source coverage,
 especially historical completeness and BSE delisting coverage, remains pending
 local execution and reconciliation. Offline unit tests were added but have not
 been executed in this development batch; no GitHub Actions workflow was run.
+
+
+### D02 Loop 开发记录（2026-12-22，批次 1）
+
+- 复核既有交易日历实现：三源 RAW 采集、TQCenter native SH 日期入口、市场级 CN Schema、NORMALIZED Parquet、Manifest/Catalog lineage 已存在，本批不重复建设。
+- 明确来源职责：TQCenter 优先提供 SH 开市日期观测；BaoStock 提供显式开市/休市基准；AKShare 新浪日历补充开市日期。三者返回语义不等价。
+- 新增逐来源覆盖审计，区分已观察开市、已观察闭市和未观察日期；缺失日期保持 unknown，绝不自动转换为休市。
+- 覆盖报告已写入 trade_calendar Manifest 参数及 CLI 输出，包含请求区间、发布覆盖率、基准来源覆盖率、来源分布和缺失日期样例。
+- 新增离线 fixture 测试；尚未执行测试或集中 CI。TQCenter 真实数据、BaoStock/AKShare 历史完整性仍待后续本地验收。
+- D02 下一批：完善交易日历异常/连续性检查，并为已有 trading_status_events Schema 建设来源证据导入和标准化发布入口；真实停复牌数据源未确认前不伪造采集适配器。
