@@ -7,7 +7,7 @@ from typing import Any, Mapping, Sequence
 
 import pyarrow as pa
 
-from .financial_mapping import map_tqcenter_financial_rows, map_baostock_financial_rows
+from .financial_mapping import map_tqcenter_financial_rows, map_baostock_financial_rows, map_akshare_financial_rows
 from .schema import arrow_schema_for, load_registry
 
 
@@ -72,4 +72,21 @@ def build_baostock_financial_facts_table(
     report = validator.validate_table("financial_facts", table, run_id=run_id)
     if not report.passed:
         raise ValueError("BaoStock financial-facts quality validation failed")
+    return table, report
+
+
+
+def build_akshare_financial_facts_table(
+    raw_rows, *, field_map, registry_path, validator, run_id: str,
+    collected_at: datetime | None = None,
+):
+    normalized = map_akshare_financial_rows(
+        raw_rows, field_map=field_map,
+        collected_at=collected_at or datetime.now(timezone.utc),
+    )
+    schema = arrow_schema_for(load_registry(registry_path), "financial_facts")
+    table = pa.Table.from_pylist(normalized, schema=schema)
+    report = validator.validate_table("financial_facts", table, run_id=run_id)
+    if not report.passed:
+        raise ValueError("AKShare financial-facts quality validation failed")
     return table, report
