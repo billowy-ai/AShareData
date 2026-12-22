@@ -12,7 +12,8 @@ from pathlib import Path
 from ashare_data.collection.engine import CollectionEngine
 from ashare_data.collection.protocol import CollectionRequest, CollectorRegistry
 from ashare_data.collection.security_master import (
-    TQCenterBatchSecurityMasterCollector, TQCENTER_SECURITY_COLUMNS,
+    TQCenterAShareUniverseCollector, TQCenterBatchSecurityMasterCollector,
+    TQCENTER_SECURITY_COLUMNS,
 )
 from ashare_data.metadata import MetadataCatalog, read_manifest
 from ashare_data.quality.validator import QualityValidator
@@ -45,6 +46,8 @@ def parse_args():
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument("--security-codes", help="Explicit comma-separated security codes")
     group.add_argument("--codes-file", help="UTF-8 file with one or more comma-separated codes per line")
+    group.add_argument("--all-a-shares", action="store_true",
+                       help="Discover the TQCenter market='5' all-A-share stock universe")
     parser.add_argument("--run-id", default=datetime.now(timezone.utc).strftime("tq-security-%Y%m%dT%H%M%SZ"))
     parser.add_argument("--tqcenter-initialize-path", default=str(Path(__file__).resolve()))
     parser.add_argument("--data-root", type=Path, default=ROOT / "data")
@@ -59,7 +62,7 @@ def parse_args():
 
 def main() -> int:
     args = parse_args()
-    codes = _codes(args)
+    codes = () if args.all_a_shares else _codes(args)
     chunks = [codes[offset:offset + _BATCH_SIZE] for offset in range(0, len(codes), _BATCH_SIZE)]
     registry_path = ROOT / "configs" / "schemas" / "registry.yaml"
     schema_registry = load_registry(registry_path)
@@ -68,6 +71,9 @@ def main() -> int:
     )
     collectors = CollectorRegistry()
     collectors.register(TQCenterBatchSecurityMasterCollector(
+        initialize_path=args.tqcenter_initialize_path,
+    ))
+    collectors.register(TQCenterAShareUniverseCollector(
         initialize_path=args.tqcenter_initialize_path,
     ))
     args.data_root.mkdir(parents=True, exist_ok=True)
@@ -84,6 +90,23 @@ def main() -> int:
             schema_registry_version=schema_registry["schema_registry_version"],
             max_retries=0,
         )
+        universe_raw_manifest_id = None
+        if args.all_a_shares:
+            universe_run_id = f"{args.run_id[:55]}-universe"
+            universe_request = CollectionRequest(
+                "tqcenter", "security_universe", universe_run_id,
+                parameters={"snapshot_id": args.run_id, "market": "5", "list_type": 1},
+            )
+            universe_result = engine.run(universe_request)
+            universe_raw_manifest_id = universe_result.manifest_id
+            with universe_result.raw_file.open(encoding="utf-8") as stream:
+                universe_rows = [json.loads(line) for line in stream if line.strip()]
+            codes = tuple(row["security_code"] for row in universe_rows)
+            if not codes or len(set(codes)) != len(codes):
+                raise ValueError("TQCenter all-A-share universe is empty or contains duplicate codes")
+            chunks = [codes[offset:offset + _BATCH_SIZE]
+                      for offset in range(0, len(codes), _BATCH_SIZE)]
+
         for index, batch_codes in enumerate(chunks, start=1):
             run_hash = hashlib.sha256(args.run_id.encode("utf-8")).hexdigest()[:8]
             batch_run_id = f"{args.run_id[:55]}-{run_hash}-b{index:04d}"
@@ -156,10 +179,13 @@ def main() -> int:
         "source": "tqcenter",
         "snapshot_id": args.run_id,
         "requested_security_count": len(codes),
+        "universe_discovery": "tqcenter_market_5" if args.all_a_shares else "explicit_codes",
+        "universe_raw_manifest_id": universe_raw_manifest_id,
         "batch_size": _BATCH_SIZE,
         "batch_count": len(chunks),
         "batches": batch_results,
-        "live_scope": "only explicitly supplied security codes; no market-list discovery",
+        "live_scope": ("TQCenter market='5' all-A-share stock universe only"
+                       if args.all_a_shares else "only explicitly supplied security codes"),
     }
     print(json.dumps(result, ensure_ascii=False, indent=2))
     return 0
