@@ -104,6 +104,8 @@ def main():
     if not coverage_path.is_file():
         raise SystemExit(f"coverage audit JSON does not exist: {coverage_path}")
     coverage_audit = json.loads(coverage_path.read_text(encoding="utf-8"))
+    if "coverage_audit" in coverage_audit:
+        coverage_audit = coverage_audit["coverage_audit"]
     preferred_coverage = coverage_audit.get("sources", {}).get("preferred")
     if (coverage_audit.get("status") != "complete" or not preferred_coverage
             or preferred_coverage.get("missing_rows") != 0
