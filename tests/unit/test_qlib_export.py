@@ -43,3 +43,52 @@ def test_qlib_qfq_prices_and_volume_are_adjusted_consistently():
     assert later > Decimal("1")
     assert _adjusted_value(10,later) == Decimal("10") * later
     assert _adjusted_value(1000,later,divide=True) == Decimal("1000") / later
+
+
+
+def test_qlib_export_only_blocks_conflicts_inside_selected_date_range():
+    from scripts.export_qlib_csv import _select_export_rows
+
+    rows = [
+        {"security_code": "600000.SH", "trade_date": date(2025, 12, 31),
+         "reconciliation_status": "conflict"},
+        {"security_code": "600000.SH", "trade_date": date(2026, 1, 5),
+         "reconciliation_status": "preferred"},
+        {"security_code": "600000.SH", "trade_date": date(2026, 1, 6),
+         "reconciliation_status": "preferred"},
+    ]
+    selected, start, end, conflicts = _select_export_rows(
+        rows, date(2026, 1, 1), date(2026, 1, 31),
+    )
+    assert len(selected) == 2
+    assert start == date(2026, 1, 1)
+    assert end == date(2026, 1, 31)
+    assert conflicts == 0
+
+
+def test_qlib_export_rejects_conflict_inside_selected_date_range():
+    import pytest
+    from scripts.export_qlib_csv import _select_export_rows
+
+    rows = [
+        {"security_code": "600000.SH", "trade_date": date(2026, 1, 5),
+         "reconciliation_status": "conflict"},
+        {"security_code": "600000.SH", "trade_date": date(2026, 1, 6),
+         "reconciliation_status": "preferred"},
+    ]
+    with pytest.raises(ValueError, match="inside the requested export range"):
+        _select_export_rows(rows, date(2026, 1, 1), date(2026, 1, 31))
+
+
+def test_qlib_export_allows_selected_conflicts_only_with_explicit_override():
+    from scripts.export_qlib_csv import _select_export_rows
+
+    rows = [
+        {"security_code": "600000.SH", "trade_date": date(2026, 1, 5),
+         "reconciliation_status": "conflict"},
+    ]
+    selected, _, _, conflicts = _select_export_rows(
+        rows, date(2026, 1, 1), date(2026, 1, 31), allow_conflicts=True,
+    )
+    assert len(selected) == 1
+    assert conflicts == 1

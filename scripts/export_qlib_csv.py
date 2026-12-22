@@ -34,6 +34,32 @@ def _read_manifest_rows(catalog, data_root: Path, dataset: str, manifest_id: str
     return rows
 
 
+def _select_export_rows(rows, start: date | None, end: date | None, *, allow_conflicts: bool = False):
+    if not rows:
+        raise ValueError("no preferred stock bars available")
+    export_start = start or min(row["trade_date"] for row in rows)
+    export_end = end or max(row["trade_date"] for row in rows)
+    if export_start > export_end:
+        raise ValueError("export start date cannot be later than end date")
+    selected = [
+        row for row in rows
+        if export_start <= row["trade_date"] <= export_end
+    ]
+    if not selected:
+        raise ValueError("no preferred stock bars in requested export range")
+    conflicts = [
+        row for row in selected
+        if row.get("reconciliation_status") == "conflict"
+    ]
+    if conflicts and not allow_conflicts:
+        raise ValueError(
+            f"preferred daily dataset contains {len(conflicts)} conflict rows "
+            "inside the requested export range; resolve them or explicitly "
+            "pass --allow-conflicts"
+        )
+    return selected, export_start, export_end, len(conflicts)
+
+
 def _symbol(code: str) -> str:
     base, exchange = code.rsplit(".", 1)
     exchange = exchange.upper()
@@ -141,21 +167,9 @@ def main():
                 catalog, args.data_root, "adjustment_factors", args.adjustment_manifest,
             )
 
-    conflicts = [row for row in stock_rows if row.get("reconciliation_status") == "conflict"]
-    if conflicts and not args.allow_conflicts:
-        raise ValueError(
-            f"preferred daily dataset contains {len(conflicts)} conflict rows; "
-            "resolve them or explicitly pass --allow-conflicts"
-        )
-    dates = [row["trade_date"] for row in stock_rows]
-    export_start = start or min(dates)
-    export_end = end or max(dates)
-    stock_rows = [
-        row for row in stock_rows
-        if export_start <= row["trade_date"] <= export_end
-    ]
-    if not stock_rows:
-        raise ValueError("no preferred stock bars in requested export range")
+    stock_rows, export_start, export_end, conflict_count = _select_export_rows(
+        stock_rows, start, end, allow_conflicts=args.allow_conflicts,
+    )
     if (preferred_coverage.get("observed_rows") != len(stock_rows)
             or preferred_coverage.get("expected_rows") != len(stock_rows)):
         raise ValueError("coverage audit row count does not match the exact preferred-bar export range")
@@ -220,6 +234,7 @@ def main():
         "coverage_audit_status": coverage_audit.get("status"),
         "coverage_audit_expected_rows": preferred_coverage.get("expected_rows"),
         "allow_conflict_rows": bool(args.allow_conflicts),
+        "conflict_rows_in_export_range": conflict_count,
         "start_date": export_start.isoformat(),
         "end_date": export_end.isoformat(),
         "symbols": len(files),
