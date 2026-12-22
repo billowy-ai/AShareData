@@ -249,3 +249,17 @@ def test_tqcenter_a_share_universe_collector_rejects_other_market_categories():
     )
     with pytest.raises(ValueError, match="market='5'"):
         list(collector.collect(request))
+
+
+
+def test_tqcenter_discovered_stock_type_flows_into_normalized_security_master():
+    from ashare_data.collection.security_master import normalize_record
+
+    row = normalize_record(
+        {"security_code": "600000.SH", "Code": "600000", "Name": "浦发银行"},
+        source="tqcenter",
+        columns={"code": "Code", "name": "Name"},
+        collected_at=NOW,
+        security_type="stock",
+    )
+    assert row["security_type"] == "stock"
