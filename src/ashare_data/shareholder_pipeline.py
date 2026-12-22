@@ -32,23 +32,25 @@ def build_shareholder_activity_table(
 def publish_shareholder_activity_dataset(
     table, *, data_root, manifest_root, catalog, run_id: str,
     schema_registry_path, code_version: str, quality_report,
-    raw_manifest_id: str, field_map_version: str, requested_fields: Sequence[str],
+    raw_manifest_id: str, field_map_version: str | None = None,
+    requested_fields: Sequence[str] = (), source_id: str = "tqcenter",
 ):
     from .dataset_pipeline import publish_dataset
 
     dates = table["observation_date"].to_pylist()
     return publish_dataset(
         table, dataset_name="shareholder_activity_facts",
-        path=Path(data_root) / "normalized" / "shareholders" / "activity_facts" / "tqcenter" / f"{run_id}.parquet",
+        path=Path(data_root) / "normalized" / "shareholders" / "activity_facts" / source_id / f"{run_id}.parquet",
         data_root=data_root, manifest_root=manifest_root, catalog=catalog,
-        source_id="tqcenter", run_id=run_id, dataset_version="1.0.0",
+        source_id=source_id, run_id=run_id, dataset_version="1.0.0",
         schema_registry_path=schema_registry_path, code_version=code_version,
         quality_report=quality_report, parent_manifest_ids=(raw_manifest_id,),
         min_date=min(dates), max_date=max(dates),
         parameters={
             "field_map_version": field_map_version,
             "requested_fields": list(requested_fields),
-            "available_at_policy": "observation_date_end_of_day_asia_shanghai",
+            "available_at_policy": "source_observation_or_announcement_date_end_of_day_asia_shanghai",
             "provider_values_preserved_before_mapping": True,
+            "source_id": source_id,
         },
     )
