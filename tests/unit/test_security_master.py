@@ -197,3 +197,55 @@ def test_tqcenter_batch_requires_all_explicitly_requested_fields():
             },
             field_list=["Name", "J_start", "IsSTGP"],
         )
+
+
+def test_tqcenter_a_share_universe_uses_only_market_five_and_preserves_identity():
+    from ashare_data.collection.security_master import fetch_tqcenter_a_share_universe
+
+    calls = []
+    def fake_stock_list(**kwargs):
+        calls.append(kwargs)
+        return [
+            {"Code": "600000.SH", "Name": "浦发银行"},
+            {"Code": "000001.SZ", "Name": "平安银行"},
+            {"Code": "430047.BJ", "Name": "诺思兰德"},
+        ]
+
+    rows = fetch_tqcenter_a_share_universe(get_stock_list=fake_stock_list)
+    assert calls == [{"market": "5", "list_type": 1}]
+    assert [row["security_code"] for row in rows] == [
+        "600000.SH", "000001.SZ", "430047.BJ",
+    ]
+    assert all(row["security_type"] == "stock" for row in rows)
+    assert all(row["universe_market"] == "5" for row in rows)
+
+
+def test_tqcenter_a_share_universe_rejects_invalid_or_duplicate_records():
+    from ashare_data.collection.security_master import fetch_tqcenter_a_share_universe
+
+    with pytest.raises(ValueError, match="empty"):
+        fetch_tqcenter_a_share_universe(get_stock_list=lambda **_: [])
+    with pytest.raises(ValueError, match="duplicate"):
+        fetch_tqcenter_a_share_universe(get_stock_list=lambda **_: [
+            {"Code": "600000.SH", "Name": "浦发银行"},
+            {"Code": "600000.SH", "Name": "浦发银行"},
+        ])
+    with pytest.raises(ValueError, match="suffix"):
+        fetch_tqcenter_a_share_universe(get_stock_list=lambda **_: [
+            {"Code": "600000", "Name": "浦发银行"},
+        ])
+
+
+def test_tqcenter_a_share_universe_collector_rejects_other_market_categories():
+    from ashare_data.collection.security_master import TQCenterAShareUniverseCollector
+    from ashare_data.collection.protocol import CollectionRequest
+
+    collector = TQCenterAShareUniverseCollector(
+        lambda **_: [{"Code": "600000.SH", "Name": "浦发银行"}]
+    )
+    request = CollectionRequest(
+        "tqcenter", "security_universe", "tq-universe",
+        parameters={"market": "31"},
+    )
+    with pytest.raises(ValueError, match="market='5'"):
+        list(collector.collect(request))
