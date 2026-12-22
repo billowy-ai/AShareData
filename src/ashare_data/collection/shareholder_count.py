@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+import math
 from decimal import Decimal, InvalidOperation
 from collections.abc import Callable, Mapping
 from datetime import date, datetime
@@ -9,6 +10,24 @@ from typing import Any
 
 from ..security_master import security_code
 from .protocol import BaseCollector, CollectionRequest
+
+
+def _json_safe(value: Any):
+    if value is None or isinstance(value, (str, int, bool)):
+        return value
+    if isinstance(value, (date, datetime)):
+        return value.isoformat()
+    if isinstance(value, Decimal):
+        return str(value)
+    if isinstance(value, float):
+        return value if math.isfinite(value) else None
+    if hasattr(value, "item"):
+        return _json_safe(value.item())
+    if isinstance(value, Mapping):
+        return {str(key): _json_safe(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_json_safe(item) for item in value]
+    return str(value)
 
 
 def _rows(value: Any):
@@ -89,7 +108,7 @@ def fetch_akshare_shareholder_count(
                 "announcement_date": announcement_day.isoformat(),
                 "shareholder_count": str(count),
                 "source_record_id": f"akshare-gdhs:{source_id}",
-                "source_payload": row,
+                "source_payload": _json_safe(row),
                 "source_endpoint": "stock_zh_a_gdhs_detail_em",
             })
     return output

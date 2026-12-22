@@ -2,6 +2,9 @@
 from __future__ import annotations
 
 import hashlib
+import math
+from decimal import Decimal
+from collections.abc import Mapping
 from collections.abc import Callable
 from datetime import date, datetime
 from typing import Any
@@ -20,6 +23,24 @@ def _provider_symbol(code: str) -> str:
     if exchange not in {"SH", "SZ"}:
         raise ValueError(f"AKShare Sina financial API does not support {exchange}")
     return f"{exchange.lower()}{base}"
+
+
+def _json_safe(value: Any):
+    if value is None or isinstance(value, (str, int, bool)):
+        return value
+    if isinstance(value, (date, datetime)):
+        return value.isoformat()
+    if isinstance(value, Decimal):
+        return str(value)
+    if isinstance(value, float):
+        return value if math.isfinite(value) else None
+    if hasattr(value, "item"):
+        return _json_safe(value.item())
+    if isinstance(value, Mapping):
+        return {str(key): _json_safe(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_json_safe(item) for item in value]
+    return str(value)
 
 
 def _day(value: Any) -> date:
@@ -92,7 +113,7 @@ def fetch_akshare_financial_data(
             output.append({
                 "security_code": code, "report_period": report_period.isoformat(),
                 "announcement_date": announcement_date.isoformat(),
-                "requested_fields": list(fields), "source_payload": row,
+                "requested_fields": list(fields), "source_payload": _json_safe(row),
                 "source_endpoint": "stock_financial_report_sina",
                 "source_record_id": f"akshare-financial:{digest}",
             })
