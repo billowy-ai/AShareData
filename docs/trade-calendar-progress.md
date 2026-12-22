@@ -48,3 +48,13 @@ python scripts/collect_trade_calendar.py --market CN --start-date 2020-01-01 --e
 - 采集 CLI 将覆盖审计写入 NORMALIZED Manifest 参数和终端报告，便于后续 Data Health 消费；不因来源缺失自动生成休市记录。
 - 新增 fixture 测试覆盖 TQCenter/AKShare 开市日观测、BaoStock 闭市证据、未知日期和缺失基准来源。
 - 本批未运行单元测试、未触发 GitHub Actions、未执行 Windows TQCenter 真实数据采集。
+
+
+## D02 Loop 批次 2：交易日历健康报告（2026-12-22）
+
+- 新增确定性的交易日历健康报告，分别识别基准源覆盖缺口、发布日历未知日期和多源冲突/补充观察。
+- 健康状态为 healthy / warning / error；BaoStock 基准日期未完整观察时标记 error，未知日期或来源告警标记 warning。
+- CLI 将 health_report 同时写入 Manifest parameters 和终端 JSON，供后续 Data Health 汇总。
+- 未知日期始终保持 unknown，不会被推断为休市。
+- 增加 fixture 测试覆盖健康状态分级和非法覆盖输入。
+- 本批仅添加测试，未执行测试或触发 GitHub Actions；Windows TQCenter 现场验证未执行。

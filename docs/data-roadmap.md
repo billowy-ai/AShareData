@@ -1199,3 +1199,8 @@ been executed in this development batch; no GitHub Actions workflow was run.
 - 覆盖报告已写入 trade_calendar Manifest 参数及 CLI 输出，包含请求区间、发布覆盖率、基准来源覆盖率、来源分布和缺失日期样例。
 - 新增离线 fixture 测试；尚未执行测试或集中 CI。TQCenter 真实数据、BaoStock/AKShare 历史完整性仍待后续本地验收。
 - D02 下一批：完善交易日历异常/连续性检查，并为已有 trading_status_events Schema 建设来源证据导入和标准化发布入口；真实停复牌数据源未确认前不伪造采集适配器。
+
+
+### D02 Loop 批次 2（2026-12-22）
+- 交易日历健康报告已加入：区分基准源覆盖缺口、未知日期及来源冲突；报告写入 Manifest 参数和 CLI 输出。
+- 仍未完成个股停复牌事件的正式发布链路；D02 暂不标记完成。

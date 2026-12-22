@@ -188,3 +188,49 @@ def test_calendar_reconciliation_reports_missing_primary_date_for_any_supplement
     assert rows[0]["is_open"] is True
     assert warnings[0]["warning"] == "primary_date_missing"
     assert warnings[0]["primary_source"] == "baostock"
+
+
+
+def test_calendar_health_report_separates_unknown_dates_and_conflicts():
+    from ashare_data.calendar import build_trade_calendar_health_report
+
+    coverage = {
+        "market": "CN", "requested_start_date": "2026-01-01",
+        "requested_end_date": "2026-01-03", "requested_calendar_days": 3,
+        "published_dates": 2, "unknown_dates": 1,
+        "baseline_source": "baostock", "baseline_observed_dates": 3,
+        "baseline_unobserved_dates": 0, "sources": {},
+    }
+    report = build_trade_calendar_health_report(coverage, [{
+        "warning": "supplementary_open_conflicts_with_explicit_closed",
+        "trade_date": "2026-01-02",
+    }])
+    assert report["status"] == "warning"
+    assert report["unknown_dates"] == 1
+    assert report["conflict_warning_count"] == 1
+    assert report["absence_means_closed"] is False
+
+
+def test_calendar_health_report_errors_when_baseline_has_gaps():
+    from ashare_data.calendar import build_trade_calendar_health_report
+
+    report = build_trade_calendar_health_report({
+        "requested_calendar_days": 10, "published_dates": 8,
+        "unknown_dates": 2, "baseline_source": "baostock",
+        "baseline_observed_dates": 7, "baseline_unobserved_dates": 3,
+        "sources": {},
+    }, [])
+    assert report["status"] == "error"
+    assert report["findings"][0]["code"] == "baseline_coverage_gap"
+
+
+def test_calendar_health_report_rejects_invalid_coverage():
+    from ashare_data.calendar import build_trade_calendar_health_report
+
+    with pytest.raises(ValueError, match="positive integer"):
+        build_trade_calendar_health_report({
+            "requested_calendar_days": 0, "published_dates": 0,
+            "unknown_dates": 0, "baseline_source": "baostock",
+            "baseline_observed_dates": 0, "baseline_unobserved_dates": 0,
+            "sources": {},
+        }, [])

@@ -163,3 +163,71 @@ def is_security_suspended(events:Iterable[Mapping[str,Any]],security_code_value:
         return False
     # end_date is the exclusive boundary at which the suspension interval ends.
     return latest["end_date"] is None or as_of < latest["end_date"]
+
+
+
+def build_trade_calendar_health_report(
+    coverage_report: Mapping[str, Any],
+    conflict_warnings: Iterable[Mapping[str, Any]],
+) -> dict[str, Any]:
+    """Build a deterministic health summary from observed calendar evidence.
+
+    Unknown dates are never reclassified as closed. The report separates
+    baseline coverage gaps from cross-source conflicts so downstream monitors
+    can choose their own alert thresholds.
+    """
+    if not isinstance(coverage_report, Mapping):
+        raise TypeError("coverage_report must be a mapping")
+    required = {
+        "requested_calendar_days", "published_dates", "unknown_dates",
+        "baseline_source", "baseline_observed_dates", "baseline_unobserved_dates",
+        "sources",
+    }
+    missing = required - set(coverage_report)
+    if missing:
+        raise ValueError(f"coverage_report is missing fields: {sorted(missing)}")
+    requested = coverage_report["requested_calendar_days"]
+    if not isinstance(requested, int) or isinstance(requested, bool) or requested <= 0:
+        raise ValueError("requested_calendar_days must be a positive integer")
+    warnings = [dict(item) for item in conflict_warnings]
+    unknown = int(coverage_report["unknown_dates"])
+    baseline_missing = int(coverage_report["baseline_unobserved_dates"])
+    if unknown < 0 or baseline_missing < 0:
+        raise ValueError("coverage counts cannot be negative")
+    findings = []
+    if baseline_missing:
+        findings.append({
+            "code": "baseline_coverage_gap", "severity": "error",
+            "count": baseline_missing,
+            "message": "Baseline source did not observe every requested calendar date.",
+        })
+    if unknown:
+        findings.append({
+            "code": "published_calendar_unknown_dates", "severity": "warning",
+            "count": unknown,
+            "message": "Some requested dates have no published open/closed evidence; they remain unknown.",
+        })
+    if warnings:
+        findings.append({
+            "code": "source_conflicts_or_supplements", "severity": "warning",
+            "count": len(warnings),
+            "message": "Source disagreement or supplementary observations require review.",
+        })
+    status = "error" if baseline_missing else ("warning" if findings else "healthy")
+    return {
+        "report_version": "1.0.0",
+        "status": status,
+        "market": coverage_report.get("market"),
+        "requested_start_date": coverage_report.get("requested_start_date"),
+        "requested_end_date": coverage_report.get("requested_end_date"),
+        "requested_calendar_days": requested,
+        "published_dates": int(coverage_report["published_dates"]),
+        "unknown_dates": unknown,
+        "baseline_source": coverage_report["baseline_source"],
+        "baseline_observed_dates": int(coverage_report["baseline_observed_dates"]),
+        "baseline_unobserved_dates": baseline_missing,
+        "findings": findings,
+        "conflict_warning_count": len(warnings),
+        "conflict_warnings": warnings,
+        "absence_means_closed": False,
+    }
