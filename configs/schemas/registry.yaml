@@ -455,8 +455,8 @@ datasets:
       source: {type: string, nullable: false}
       source_record_id: {type: string, nullable: true}
       collected_at: {type: timestamp_us_utc, nullable: false}
-      available_at: {type: timestamp_us_utc, nullable: true}
-      revision_id: {type: string, nullable: true}
+      available_at: {type: timestamp_us_utc, nullable: false}
+      revision_id: {type: string, nullable: false}
 
   concept_master:
     layer: NORMALIZED

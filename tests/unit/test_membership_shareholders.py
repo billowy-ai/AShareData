@@ -137,3 +137,27 @@ def test_shareholder_activity_table_schema_and_quality_validation():
  )
  assert table.num_rows==1
  assert report.passed is True
+
+
+
+def test_shareholder_events_have_conservative_available_at_and_revision():
+ from datetime import datetime,timezone
+ rows=normalize_shareholder_events([{
+  "event_id":"e2","security_code":"600000.SH","shareholder_name":"A",
+  "event_stage":"completed","direction":"decrease",
+  "announcement_date":"2026-12-18","shares_qty":"100",
+ }],source="fixture",collected_at=NOW)
+ assert rows[0]["available_at"]==datetime(2026,12,18,15,59,59,tzinfo=timezone.utc)
+ assert rows[0]["revision_id"]
+ assert shareholder_events_as_of(rows,datetime(2026,12,18,15,0,tzinfo=timezone.utc))==[]
+ assert len(shareholder_events_as_of(rows,date(2026,12,18)))==1
+
+
+def test_shareholder_events_reject_naive_available_at_and_invalid_batch_limit():
+ raw={"event_id":"e3","security_code":"600000.SH","shareholder_name":"A",
+      "event_stage":"plan","direction":"unknown","announcement_date":"2026-01-01",
+      "available_at":datetime(2026,1,1)}
+ with pytest.raises(ValueError,match="timezone-aware"):
+  normalize_shareholder_events([raw],source="fixture",collected_at=NOW)
+ with pytest.raises(ValueError,match="positive integer"):
+  normalize_shareholder_events([],source="fixture",collected_at=NOW,max_rows=0)
