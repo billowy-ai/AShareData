@@ -97,18 +97,27 @@ def _raw_record(row, *, record_type, endpoint, source_id="akshare"):
 
 def fetch_akshare_shareholder_activity(
     api, *, event_types, report_dates=(), start_date=None, end_date=None,
-    holder_types=_HOLDER_TYPES, change_types=_CHANGE_TYPES, max_rows_per_call=200000,
+    holder_types=_HOLDER_TYPES, change_types=_CHANGE_TYPES,
+    max_rows_per_call=200000, max_total_rows=1000000,
 ):
     if not event_types or set(event_types)-set(_ENDPOINTS):
         raise ValueError(f"event_types must be selected from {sorted(_ENDPOINTS)}")
     if isinstance(max_rows_per_call,bool) or not isinstance(max_rows_per_call,int) or max_rows_per_call<1:
         raise ValueError("max_rows_per_call must be positive")
+    if isinstance(max_total_rows,bool) or not isinstance(max_total_rows,int) or max_total_rows<1:
+        raise ValueError("max_total_rows must be positive")
+    normalized_dates=[]
+    for raw_date in report_dates:
+        parsed=_date(raw_date)
+        normalized_dates.append(parsed.strftime("%Y%m%d"))
     output=[]
     def add(rows,record_type,endpoint):
         if len(rows)>max_rows_per_call:
             raise ValueError(f"{endpoint} returned more than max_rows_per_call")
         output.extend(_raw_record(row,record_type=record_type,endpoint=endpoint) for row in rows)
-    for report_date in report_dates:
+        if len(output)>max_total_rows:
+            raise ValueError("AKShare shareholder activity exceeds max_total_rows")
+    for report_date in normalized_dates:
         _date(report_date)
         if "free_top10_holders" in event_types:
             endpoint=_ENDPOINTS["free_top10_holders"]
@@ -161,4 +170,5 @@ class AKShareShareholderActivityCollector(BaseCollector):
             holder_types=request.parameters.get("holder_types",_HOLDER_TYPES),
             change_types=request.parameters.get("change_types",_CHANGE_TYPES),
             max_rows_per_call=request.parameters.get("max_rows_per_call",200000),
+            max_total_rows=request.parameters.get("max_total_rows",1000000),
         )

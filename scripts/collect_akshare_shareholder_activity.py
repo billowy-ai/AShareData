@@ -21,6 +21,7 @@ def main():
     p.add_argument("--end-date",default="")
     p.add_argument("--holder-types",default="个人,基金,QFII,社保,券商,信托")
     p.add_argument("--change-types",default="新进,增加,不变,减少")
+    p.add_argument("--max-total-rows",type=int,default=1000000)
     p.add_argument("--run-id",required=True)
     p.add_argument("--raw-root",type=Path,default=ROOT/"data"/"raw")
     p.add_argument("--manifest-root",type=Path,default=ROOT/"metadata"/"manifests")
@@ -50,6 +51,7 @@ def main():
             "start_date":start,"end_date":end,
             "holder_types":[x.strip() for x in a.holder_types.split(",") if x.strip()],
             "change_types":[x.strip() for x in a.change_types.split(",") if x.strip()],
+            "max_total_rows":a.max_total_rows,
         },
     )
     with MetadataCatalog(a.catalog_path) as catalog:
