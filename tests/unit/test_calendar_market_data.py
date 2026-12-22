@@ -336,3 +336,26 @@ def test_trading_status_approval_rejects_wrong_security_and_unreviewed_event_typ
             "source_record_id":"notice-01","status_type":"maybe",
             "effective_date":"2026-12-21",
         }],evidence)
+
+
+
+def test_local_trading_status_evidence_import_requires_provenance(tmp_path):
+    import json
+    from ashare_data.collection.trading_status_evidence import LocalTradingStatusEvidenceCollector
+    from ashare_data.collection.protocol import CollectionRequest
+
+    path=tmp_path/"evidence.jsonl"
+    path.write_text(json.dumps({
+        "security_code":"600000.SH","source_record_id":"notice-02",
+        "announcement_date":"2026-12-18","source_url":"https://example.org/notice.pdf",
+        "evidence_text":"reviewed suspension notice",
+    })+"\n",encoding="utf-8")
+    request=CollectionRequest(
+        source_id="cninfo",dataset_name="trading_status_evidence_raw",
+        run_id="evidence-import-test",start_date=date(2026,12,1),
+        end_date=date(2026,12,31),security_codes=("600000.SH",),
+        parameters={"input_path":str(path),"imported_at":"2026-12-22T00:00:00+00:00"},
+    )
+    rows=list(LocalTradingStatusEvidenceCollector().collect(request))
+    assert rows[0]["source_record_id"]=="notice-02"
+    assert rows[0]["source_endpoint"]=="manual_external_evidence_import"

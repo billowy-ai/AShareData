@@ -1,4 +1,4 @@
-source_registry_version: "1.2.0"
+source_registry_version: "1.3.0"
 sources:
   - source_id: tqcenter
     name: TongDaXin TQCenter
@@ -56,3 +56,16 @@ sources:
     priority: 1
     domains: [security, calendar, market, corporate_actions, events]
     notes: Official exchange source for cross-checking.
+
+  sse:
+    base_url: https://www.sse.com.cn/
+    priority: 2
+    enabled: true
+    domains: [security, lifecycle, events]
+    notes: Manual evidence import only; no automated suspension/resumption adapter is claimed.
+  szse:
+    base_url: https://www.szse.cn/
+    priority: 2
+    enabled: true
+    domains: [security, lifecycle, events]
+    notes: Manual evidence import only; no automated suspension/resumption adapter is claimed.
