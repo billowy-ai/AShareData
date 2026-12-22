@@ -190,3 +190,72 @@ def publish_lifecycle_event_dataset(
     manifest_path = write_manifest(manifest, manifest_root)
     catalog.register_manifest(manifest, manifest_path=manifest_path)
     return manifest, manifest_path
+
+
+
+def build_trading_status_event_table(
+    records: list[dict], *, registry_path, validator, run_id,
+    collected_at=None, max_rows=1_000_000,
+):
+    """Normalize externally reviewed suspension/resumption evidence.
+
+    No provider is inferred here: each row must carry its actual source and
+    source_record_id. This keeps unverified provider coverage out of D02.
+    """
+    from collections import defaultdict
+    from datetime import datetime, timezone
+    from ashare_data.calendar import normalize_trading_status_events
+
+    if not records:
+        raise ValueError("no approved trading-status evidence supplied")
+    if len(records) > max_rows:
+        raise ValueError(f"trading-status input exceeds max_rows={max_rows}")
+    grouped = defaultdict(list)
+    for index, record in enumerate(records):
+        if not isinstance(record, dict):
+            raise TypeError(f"trading-status record {index} must be an object")
+        source = record.get("source")
+        if not isinstance(source, str) or not source.strip():
+            raise ValueError(f"trading-status record {index} is missing source")
+        grouped[source].append(record)
+    timestamp = collected_at or datetime.now(timezone.utc)
+    normalized = []
+    for source in sorted(grouped):
+        normalized.extend(normalize_trading_status_events(
+            grouped[source], source=source, collected_at=timestamp,
+            max_rows=max_rows,
+        ))
+    normalized.sort(key=lambda row: (
+        row["security_code"], row["effective_date"], row["status_type"],
+        row["source"], row["event_id"],
+    ))
+    schema = arrow_schema_for(load_registry(registry_path), "trading_status_events")
+    table = pa.Table.from_pylist(normalized, schema=schema)
+    report = validator.validate_table("trading_status_events", table, run_id=run_id)
+    if not report.passed:
+        raise ValueError("trading-status event quality validation failed")
+    return table, report
+
+
+def publish_trading_status_event_dataset(
+    table, *, path, data_root, manifest_root, catalog, run_id,
+    schema_registry_path, code_version, quality_report,
+    parent_manifest_ids, parameters=None,
+):
+    """Publish status events through the shared immutable dataset pipeline."""
+    from ashare_data.dataset_pipeline import publish_dataset
+    dates = table["effective_date"].to_pylist()
+    return publish_dataset(
+        table, dataset_name="trading_status_events", path=path,
+        data_root=data_root, manifest_root=manifest_root, catalog=catalog,
+        source_id=None, run_id=run_id, dataset_version="1.0.0",
+        schema_registry_path=schema_registry_path, code_version=code_version,
+        quality_report=quality_report,
+        parent_manifest_ids=tuple(sorted(set(parent_manifest_ids))),
+        min_date=min(dates), max_date=max(dates),
+        parameters={
+            "evidence_policy": "externally_reviewed_source_records_only",
+            "source_coverage_claimed": False,
+            **dict(parameters or {}),
+        },
+    )

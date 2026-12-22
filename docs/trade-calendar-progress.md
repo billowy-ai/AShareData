@@ -58,3 +58,14 @@ python scripts/collect_trade_calendar.py --market CN --start-date 2020-01-01 --e
 - 未知日期始终保持 unknown，不会被推断为休市。
 - 增加 fixture 测试覆盖健康状态分级和非法覆盖输入。
 - 本批仅添加测试，未执行测试或触发 GitHub Actions；Windows TQCenter 现场验证未执行。
+
+
+## D02 Loop 批次 3：停复牌事件发布入口（2026-12-22）
+
+- 新增基于已审核 JSONL 证据的停牌/复牌事件发布 CLI，不虚构 TQCenter、BaoStock 或 AKShare 的停复牌接口覆盖。
+- 输入记录必须保留 source、source_record_id、security_code、status_type、effective_date；支持 announcement_date、end_date、reason。
+- 必须提供一个或多个已登记 RAW Manifest 作为血缘父节点；仅允许 RAW 层父节点。
+- 复用既有 trading_status_events Schema、标准化器、质量验证器及通用 Parquet/Manifest/Catalog 发布管线。
+- 扩展标准化器 max_rows 参数为正整数限制，支持生产批次大于 100 条。
+- 该入口解决证据落库与血缘发布，不代表已接通任何真实停复牌数据源。
+- 本批测试尚未执行，Actions 未触发。

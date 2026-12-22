@@ -234,3 +234,19 @@ def test_calendar_health_report_rejects_invalid_coverage():
             "baseline_observed_dates": 0, "baseline_unobserved_dates": 0,
             "sources": {},
         }, [])
+
+
+
+def test_trading_status_normalizer_accepts_production_batch_limit():
+    rows = normalize_trading_status_events([
+        {"security_code": "600000.SH", "status_type": "suspended",
+         "effective_date": "2026-01-02", "source_record_id": f"row-{i}"}
+        for i in range(101)
+    ], source="fixture", collected_at=NOW, max_rows=101)
+    assert len(rows) == 101
+
+
+def test_trading_status_normalizer_rejects_invalid_batch_limit():
+    with pytest.raises(ValueError, match="positive integer"):
+        normalize_trading_status_events([], source="fixture",
+                                        collected_at=NOW, max_rows=0)

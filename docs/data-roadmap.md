@@ -1204,3 +1204,8 @@ been executed in this development batch; no GitHub Actions workflow was run.
 ### D02 Loop 批次 2（2026-12-22）
 - 交易日历健康报告已加入：区分基准源覆盖缺口、未知日期及来源冲突；报告写入 Manifest 参数和 CLI 输出。
 - 仍未完成个股停复牌事件的正式发布链路；D02 暂不标记完成。
+
+
+### D02 Loop 批次 3（2026-12-22）
+- 新增经审核停复牌证据 JSONL 的正式发布入口，复用统一数据集发布管线，并要求 RAW Manifest 血缘。
+- 未新增未经验证的数据源适配器；真实停复牌数据覆盖仍为待验证项。

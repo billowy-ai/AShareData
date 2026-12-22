@@ -134,7 +134,7 @@ def _status_event_id(code:str,status_type:str,effective:date,source:str,record_i
     return sha256("|".join((code,status_type,effective.isoformat(),source,record_id or "")).encode()).hexdigest()
 def normalize_trading_status_events(records:Iterable[Mapping[str,Any]],*,source:str,collected_at:datetime,security_code_value:str|None=None,max_rows:int=100)->list[dict[str,Any]]:
     if collected_at.tzinfo is None or collected_at.utcoffset() is None: raise ValueError("collected_at must be timezone aware")
-    if not 1<=max_rows<=100: raise ValueError("max_rows must be between 1 and 100")
+    if isinstance(max_rows, bool) or not isinstance(max_rows, int) or max_rows < 1: raise ValueError("max_rows must be a positive integer")
     expected=None
     if security_code_value:
         base,exchange=security_code_value.rsplit(".",1); expected=security_code(base,exchange)
