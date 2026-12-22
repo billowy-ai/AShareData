@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import datetime, timezone, date
 from hashlib import sha256
 from typing import Any, Iterable, Mapping
+from zoneinfo import ZoneInfo
 from .security_master import optional_date, security_code
 
 _EVENT_TYPES={"risk_warning_applied","risk_warning_changed","risk_warning_removed","trading_suspended","trading_resumed","delisting_risk","delisting","other"}
