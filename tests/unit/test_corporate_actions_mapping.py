@@ -938,7 +938,7 @@ def test_adjustment_factor_publisher_consumes_only_latest_canonical_snapshot(tmp
         )
         import pyarrow as pa
         import pyarrow.parquet as pq
-        _publish_stock_daily_fixture(catalog, tmp_path, [
+        daily_manifest, _ = _publish_stock_daily_fixture(catalog, tmp_path, [
             {"security_code": "600000.SH", "trade_date": date(2025, 6, 6), "close": 9.8},
             {"security_code": "600000.SH", "trade_date": date(2025, 6, 9), "close": 10.2},
             {"security_code": "600000.SH", "trade_date": date(2025, 6, 10), "close": 9.95},
@@ -955,9 +955,10 @@ def test_adjustment_factor_publisher_consumes_only_latest_canonical_snapshot(tmp
         assert result["status"] == "adjustment_factors_published"
         assert result["factor_count"] == 1
         assert result["parent_manifest_id"] == canonical["normalized_manifest"].manifest_id
-        assert catalog.lineage(result["manifest"].manifest_id) == [
-            canonical["normalized_manifest"].manifest_id
-        ]
+        assert set(catalog.lineage(result["manifest"].manifest_id)) == {
+            canonical["normalized_manifest"].manifest_id,
+            daily_manifest.manifest_id,
+        }
         factor_files = catalog.list_files(result["manifest"].manifest_id)
         factor_parquet_files = [
             item for item in factor_files if item["file_path"].endswith(".parquet")
