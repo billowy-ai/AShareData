@@ -65,6 +65,16 @@ def main():
     conflict_count = sum(row["reconciliation_status"] == "conflict" for row in rows)
     supplemented_count = sum(row["reconciliation_status"] == "supplemented" for row in rows)
     with MetadataCatalog(args.catalog_path) as catalog:
+        registered = {
+            item["manifest_id"]: item
+            for item in catalog.list_manifests("stock_daily")
+        }
+        for source, manifest_id in parent_ids.items():
+            parent = registered.get(manifest_id)
+            if parent is None:
+                raise ValueError(f"parent manifest is not a registered stock_daily dataset: {manifest_id}")
+            if parent["source_id"] != source or parent["quality_status"] != "passed":
+                raise ValueError(f"parent manifest source/quality does not match input {source}: {manifest_id}")
         manifest, manifest_path = publish_dataset(
             table, dataset_name="stock_daily_preferred",
             path=args.data_root / "derived" / "market" / "stock_daily_preferred" / f"{args.run_id}.parquet",
