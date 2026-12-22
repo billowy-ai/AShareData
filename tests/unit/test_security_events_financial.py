@@ -209,3 +209,21 @@ def test_financial_as_of_rejects_same_timestamp_value_with_conflicting_units():
     )
     with pytest.raises(ValueError, match="ambiguous financial revisions"):
         financial_facts_as_of(rows, datetime(2026, 3, 2, tzinfo=timezone.utc))
+
+
+
+def test_financial_as_of_selects_equal_semantic_provenance_deterministically():
+    available = datetime(2026, 3, 1, tzinfo=timezone.utc)
+    first = fact("revision-z", available, "10")
+    second = fact("revision-a", available, "10")
+    forward = normalize_financial_facts(
+        [first, second], source="fixture", collected_at=NOW,
+        start_period=date(2025, 1, 1), end_period=date(2025, 12, 31),
+    )
+    reverse = normalize_financial_facts(
+        [second, first], source="fixture", collected_at=NOW,
+        start_period=date(2025, 1, 1), end_period=date(2025, 12, 31),
+    )
+    cutoff = datetime(2026, 3, 2, tzinfo=timezone.utc)
+    assert financial_facts_as_of(forward, cutoff)[0]["revision_id"] == "revision-a"
+    assert financial_facts_as_of(reverse, cutoff)[0]["revision_id"] == "revision-a"

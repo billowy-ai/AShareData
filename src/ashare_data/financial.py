@@ -75,4 +75,18 @@ def financial_facts_as_of(records:Iterable[Mapping[str,Any]],as_of:datetime)->li
                     "ambiguous financial revisions share the same available_at for "
                     f"{key}; refuse arbitrary revision ordering"
                 )
+            # Equal-time observations with identical financial semantics may
+            # differ only in provider provenance. Select provenance deterministically.
+            row_identity = (
+                str(row.get("revision_id") or ""),
+                str(row.get("source") or ""),
+                str(row.get("source_record_id") or ""),
+            )
+            current_identity = (
+                str(current.get("revision_id") or ""),
+                str(current.get("source") or ""),
+                str(current.get("source_record_id") or ""),
+            )
+            if row_identity < current_identity:
+                latest[key] = row
     return sorted(latest.values(),key=lambda r:(r["security_code"],r["report_period"],r["metric_code"]))
