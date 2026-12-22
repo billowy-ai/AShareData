@@ -488,3 +488,23 @@ def test_index_membership_rejects_available_at_before_announcement_and_naive_cut
  with pytest.raises(ValueError,match="knowledge_cutoff"):
   members_known_as_of(rows,as_of=date(2026,1,2),knowledge_cutoff=datetime(2025,12,20),
    group_field="index_code",group_value="000300.SH")
+
+
+
+def test_members_known_as_of_rejects_naive_and_pre_announcement_timestamps():
+ from datetime import datetime,timezone
+ from ashare_data.membership import members_known_as_of
+
+ base={
+  "index_code":"000300.SH","member_code":"600000.SH",
+  "valid_from":date(2026,1,1),"valid_to":None,
+  "pit_usable":True,"announcement_date":date(2025,12,20),
+ }
+ with pytest.raises(ValueError,match="timezone-aware"):
+  members_known_as_of([{**base,"available_at":datetime(2025,12,20)}],
+   as_of=date(2026,1,2),knowledge_cutoff=datetime(2025,12,21,tzinfo=timezone.utc),
+   group_field="index_code",group_value="000300.SH")
+ with pytest.raises(ValueError,match="cannot precede announcement_date"):
+  members_known_as_of([{**base,"available_at":datetime(2025,12,19,15,0,tzinfo=timezone.utc)}],
+   as_of=date(2026,1,2),knowledge_cutoff=datetime(2025,12,21,tzinfo=timezone.utc),
+   group_field="index_code",group_value="000300.SH")

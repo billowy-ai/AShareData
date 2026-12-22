@@ -103,8 +103,13 @@ def members_known_as_of(
         if row.get("pit_usable") is False:
             continue
         available = row.get("available_at")
-        if not isinstance(available, datetime) or available.tzinfo is None or available.utcoffset() is None:
+        if available is None:
             continue
+        if not isinstance(available, datetime) or available.tzinfo is None or available.utcoffset() is None:
+            raise ValueError("membership available_at must be a timezone-aware datetime")
+        announcement = row.get("announcement_date")
+        if announcement is not None and available.astimezone(ZoneInfo("Asia/Shanghai")).date() < announcement:
+            raise ValueError("membership available_at cannot precede announcement_date in China-local time")
         if available.astimezone(timezone.utc) > cutoff:
             continue
         if row["valid_from"] <= as_of and (row.get("valid_to") is None or as_of < row["valid_to"]):
