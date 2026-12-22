@@ -455,8 +455,9 @@ def test_index_membership_known_as_of_respects_announcement_availability():
    "valid_from":"2026-01-01","valid_to":None,
   },
  ],source="fixture")
- assert rows[0]["pit_usable"] is True
- assert rows[1]["pit_usable"] is False
+ by_member={row["member_code"]:row for row in rows}
+ assert by_member["600000.SH"]["pit_usable"] is True
+ assert by_member["000001.SZ"]["pit_usable"] is False
  assert members_as_of(rows,as_of=date(2026,1,2),group_field="index_code",group_value="000300.SH")==["000001.SZ","600000.SH"]
  assert members_known_as_of(
   rows,as_of=date(2026,1,2),
@@ -478,7 +479,7 @@ def test_index_membership_rejects_available_at_before_announcement_and_naive_cut
   normalize_index_constituents([{
    "index_code":"000300.SH","member_code":"600000.SH",
    "valid_from":"2026-01-01","announcement_date":"2025-12-20",
-   "available_at":datetime(2025,12,20,1,0,tzinfo=timezone.utc),
+   "available_at":datetime(2025,12,19,15,0,tzinfo=timezone.utc),
   }],source="fixture")
  rows=normalize_index_constituents([{
   "index_code":"000300.SH","member_code":"600000.SH",
