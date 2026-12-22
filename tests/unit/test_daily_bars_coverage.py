@@ -81,7 +81,7 @@ def test_daily_bar_coverage_reports_missing_rows_and_out_of_scope_rows():
         ]},
         expected_trade_dates=[date(2026, 1, 2), date(2026, 1, 5)],
         security_ranges={"600000.SH": (date(2026, 1, 2), None)},
-        calendar_baseline_complete=True,
+        calendar_baseline_complete=True, suspension_events_complete=True,
     )
     source = report["sources"]["akshare"]
     assert report["status"] == "coverage_gap"

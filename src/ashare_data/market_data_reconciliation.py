@@ -134,6 +134,8 @@ def audit_stock_daily_coverage(
         raise ValueError("at least one expected trading date is required")
     if not security_ranges:
         raise ValueError("security_ranges cannot be empty")
+    if not source_rows:
+        raise ValueError("source_rows cannot be empty")
 
     canonical_ranges = {}
     for code, interval in security_ranges.items():
@@ -211,6 +213,8 @@ def audit_stock_daily_coverage(
     return {
         "report_version": "1.0.0",
         "status": status,
+        "expected_start_date": days[0].isoformat(),
+        "expected_end_date": days[-1].isoformat(),
         "expected_trade_dates": len(days),
         "expected_securities": len(canonical_ranges),
         "expected_security_date_pairs": len(expected),
