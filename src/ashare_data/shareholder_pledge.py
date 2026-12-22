@@ -33,10 +33,10 @@ def normalize_chinaclear_pledge_rows(
         count=_decimal(payload.get("质押笔数"),"pledge_count")
         if count is not None and (count<0 or count!=count.to_integral_value()):
             raise ValueError(f"invalid pledge_count for {code} {day}")
-        free=_decimal(payload.get("无限售股份质押数量"),"free_pledged_shares")
-        restricted=_decimal(payload.get("有限售股份质押数量"),"restricted_pledged_shares")
-        capital=_decimal(payload.get("A股总股本"),"total_share_capital")
-        ratio_pct=_decimal(payload.get("质押比例"),"pledge_ratio")
+        free=_decimal(payload.get("无限售股份质押数量(万)",payload.get("无限售股份质押数量")),"free_pledged_shares")
+        restricted=_decimal(payload.get("有限售股份质押数量(万)",payload.get("有限售股份质押数量")),"restricted_pledged_shares")
+        capital=_decimal(payload.get("A股总股本(万)",payload.get("A股总股本")),"total_share_capital")
+        ratio_pct=_decimal(payload.get("质押比例(%)",payload.get("质押比例")),"pledge_ratio")
         if ratio_pct is not None and not Decimal("0")<=ratio_pct<=Decimal("100"):
             raise ValueError(f"pledge ratio percent outside [0,100] for {code} {day}")
         output.append({

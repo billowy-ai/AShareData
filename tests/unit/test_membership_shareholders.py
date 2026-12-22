@@ -286,7 +286,7 @@ def test_chinaclear_pledge_collector_normalizes_codes_and_records_missing_weeks(
         if date=="20261204": raise InvalidParameterError("no weekly file")
         return [{
             "统计日期":"20261211","股票代码":"600000","股票简称":"浦发银行",
-            "质押笔数":2.0,"无限售股份质押数量":100.0,
+            "质押笔数":2.0,"无限售股份质押数量(万)":100.0,
             "有限售股份质押数量":20.0,"A股总股本":100000.0,"质押比例":0.12,
         }]
     rows=fetch_chinaclear_pledge_rows(
@@ -320,7 +320,7 @@ def test_chinaclear_pledge_normalizer_converts_units_and_blocks_pit_use():
         "observation_date":"2026-12-11","source_record_id":"pledge-01",
         "source_payload":{
             "质押笔数":2.0,"无限售股份质押数量":100.0,
-            "有限售股份质押数量":20.0,"A股总股本":100000.0,"质押比例":12.5,
+            "有限售股份质押数量(万)":20.0,"A股总股本(万)":100000.0,"质押比例(%)":12.5,
         },
     }],collected_at=datetime(2026,12,22,tzinfo=timezone.utc))
     assert rows[0]["free_pledged_shares"]==Decimal("1000000")
