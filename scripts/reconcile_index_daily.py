@@ -39,6 +39,7 @@ def _publish(*, output, data_root, manifest_root, catalog_path, parents, run_id,
     failed = bool(
         counts.get("mismatch", 0) or counts.get("coverage_gap", 0)
         or (coverage and coverage.get("status") != "complete")
+        or report.get("preferred_conflict_rows", 0)
     )
     registry_path = Path(__file__).resolve().parents[1] / "configs/schemas/registry.yaml"
     schema_version = load_registry(registry_path)["schema_registry_version"]
@@ -89,6 +90,13 @@ def main():
     comparison_rows = {key:value for key,value in source_rows.items() if key != "preferred"}
     report = reconcile_index_daily_sources(comparison_rows) if comparison_rows else []
     coverage_audit = None
+    preferred_conflicts = 0
+    if "preferred" in source_rows:
+        preferred_conflicts = sum(
+            row.get("reconciliation_status") == "conflict"
+            or row.get("conflicts_json") not in (None, "", "[]")
+            for row in source_rows["preferred"]
+        )
     if bool(args.calendar_parquet) != bool(args.index_ranges_json):
         raise SystemExit("--calendar-parquet and --index-ranges-json must be supplied together")
     if args.calendar_coverage_json and not args.calendar_parquet:
@@ -161,10 +169,11 @@ def main():
         "row_count":len(report), "counts":counts,
         "output":str(output.resolve()), "derived_manifest_id":manifest_id,
         "coverage_audit":coverage_audit,
+        "preferred_conflict_rows":preferred_conflicts,
     }, ensure_ascii=False, indent=2))
     if counts["mismatch"] or counts["coverage_gap"] or (
         coverage_audit and coverage_audit["status"] != "complete"
-    ):
+    ) or preferred_conflicts:
         raise SystemExit("index daily reconciliation/coverage audit found conflicts, gaps, or unverified calendar baseline")
 
 

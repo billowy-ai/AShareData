@@ -38,10 +38,15 @@ def main():
         {"preferred":rows},expected_trade_dates=dates,
         industry_ranges=ranges,calendar_baseline_complete=baseline,
     )
+    report["preferred_conflict_rows"] = sum(
+        row.get("reconciliation_status") == "conflict"
+        or row.get("conflicts_json") not in (None, "", "[]")
+        for row in rows
+    )
     a.output.parent.mkdir(parents=True,exist_ok=True)
     a.output.write_text(json.dumps(report,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
     print(json.dumps(report,ensure_ascii=False,indent=2))
-    if report["status"]!="complete":
+    if report["status"]!="complete" or report["preferred_conflict_rows"]:
         raise SystemExit("industry daily coverage is incomplete or calendar baseline is unverified")
 
 

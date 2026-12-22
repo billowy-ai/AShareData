@@ -73,6 +73,13 @@ def main():
     comparison_rows={key:value for key,value in source_rows.items() if key!="preferred"}
     report=reconcile_stock_daily_sources(comparison_rows) if comparison_rows else []
     coverage_audit=None
+    preferred_conflicts = 0
+    if "preferred" in source_rows:
+        preferred_conflicts = sum(
+            row.get("reconciliation_status") in {"conflict", "mismatch"}
+            or row.get("conflicts_json") not in (None, "", "[]")
+            for row in source_rows["preferred"]
+        )
     if bool(args.calendar_parquet) != bool(args.security_ranges_json):
         raise SystemExit("--calendar-parquet and --security-ranges-json must be supplied together")
     if args.calendar_coverage_json and not args.calendar_parquet:
@@ -160,7 +167,7 @@ def main():
     },ensure_ascii=False,indent=2))
     if counts["mismatch"] or counts["coverage_gap"] or (
         coverage_audit and coverage_audit["status"] != "complete"
-    ):
+    ) or preferred_conflicts:
         raise SystemExit(
             "daily-bars reconciliation/coverage audit found conflicts, gaps, "
             "or an unverified calendar/suspension baseline; inspect the report"
