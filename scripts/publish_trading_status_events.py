@@ -1,86 +1,136 @@
 #!/usr/bin/env python3
-"""Publish reviewed suspension/resumption evidence into trading_status_events.
-
-The input JSONL is an evidence-normalization handoff, not a provider adapter.
-Every row must retain source and source_record_id. One or more registered RAW
-manifest files must be supplied as lineage parents.
-"""
+"""Publish reviewed suspension/resumption events bound to source evidence Manifests."""
 from __future__ import annotations
 
 import argparse
 import json
 import os
-import re
 from pathlib import Path
 
-from ashare_data.metadata import MetadataCatalog, read_manifest
+import pyarrow.parquet as pq
+
+from ashare_data.metadata import MetadataCatalog
+from ashare_data.metadata.source_registry import load_source_registry
 from ashare_data.quality.validator import QualityValidator
-from ashare_data.schema import load_registry
 from ashare_data.security_pipeline import (
-    build_trading_status_event_table,
-    publish_trading_status_event_dataset,
+    build_trading_status_event_table, publish_trading_status_event_dataset,
 )
+from ashare_data.trading_status_pipeline import bind_trading_status_events_to_evidence
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def _read_jsonl(path: Path):
-    with path.open("r", encoding="utf-8") as stream:
-        return [json.loads(line) for line in stream if line.strip()]
+def _load_approved(path: Path):
+    text = path.read_text(encoding="utf-8")
+    try:
+        payload = json.loads(text)
+    except json.JSONDecodeError:
+        return [json.loads(line) for line in text.splitlines() if line.strip()]
+    if isinstance(payload, dict):
+        events = payload.get("normalized_events")
+        if events is None:
+            events = payload.get("approved_events")
+        if not isinstance(events, list):
+            raise ValueError("approved JSON package requires normalized_events or approved_events")
+        return events
+    if isinstance(payload, list):
+        return payload
+    raise ValueError("approved event input must be JSONL, a JSON array, or a review package")
 
 
-def parse_args():
+def _load_parent_rows(catalog, data_root: Path, dataset: str, manifest_ids):
+    registered = {
+        item["manifest_id"]: item for item in catalog.list_manifests(dataset)
+    }
+    evidence = {}
+    for manifest_id in manifest_ids:
+        manifest = registered.get(manifest_id)
+        if manifest is None:
+            raise ValueError(f"parent manifest is not registered under {dataset}: {manifest_id}")
+        source = manifest.get("source_id")
+        if not isinstance(source, str) or not source:
+            raise ValueError(f"parent manifest has no source_id: {manifest_id}")
+        rows = evidence.setdefault(source, [])
+        for item in catalog.list_files(manifest_id):
+            path = data_root / item["file_path"]
+            if not path.is_file():
+                raise FileNotFoundError(path)
+            suffix = path.suffix.lower()
+            if suffix == ".parquet":
+                rows.extend(pq.read_table(path).to_pylist())
+            elif suffix in {".jsonl", ".ndjson"}:
+                rows.extend(json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip())
+            elif suffix == ".json":
+                payload = json.loads(path.read_text(encoding="utf-8"))
+                if isinstance(payload, list):
+                    rows.extend(payload)
+                elif isinstance(payload, dict):
+                    rows.append(payload)
+                else:
+                    raise ValueError(f"unsupported JSON evidence payload: {path}")
+    if not evidence:
+        raise ValueError("parent manifests contain no source evidence rows")
+    return evidence
+
+
+def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--input-jsonl", type=Path, required=True)
-    parser.add_argument("--parent-manifest", type=Path, action="append", required=True,
-                        help="Registered RAW manifest JSON; repeat for multiple source batches")
+    parser.add_argument("--input", type=Path, required=True,
+                        help="Approved JSONL or CNINFO review package containing normalized_events")
+    parser.add_argument("--parent-dataset", required=True,
+                        help="Dataset name containing the source evidence records")
+    parser.add_argument("--parent-manifest", action="append", required=True)
     parser.add_argument("--run-id", required=True)
     parser.add_argument("--data-root", type=Path, default=ROOT / "data")
     parser.add_argument("--manifest-root", type=Path, default=ROOT / "metadata" / "manifests")
     parser.add_argument("--catalog-path", type=Path, default=ROOT / "metadata" / "catalog.duckdb")
+    parser.add_argument("--max-rows", type=int, default=1000000)
     parser.add_argument("--code-version", default=os.environ.get("GITHUB_SHA", "local"))
     args = parser.parse_args()
-    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,79}", args.run_id):
-        parser.error("--run-id must be 1..80 safe characters")
-    return args
+    if args.max_rows < 1:
+        raise SystemExit("--max-rows must be positive")
+    approved = _load_approved(args.input)
+    if len(approved) > args.max_rows:
+        raise SystemExit("--input exceeds --max-rows")
 
-
-def main():
-    args = parse_args()
-    registry_path = ROOT / "configs" / "schemas" / "registry.yaml"
-    registry = load_registry(registry_path)
-    raw_manifests = [read_manifest(path) for path in args.parent_manifest]
-    invalid = [item.manifest_id for item in raw_manifests if item.layer != "RAW"]
-    if invalid:
-        raise ValueError(f"lineage parents must be RAW manifests: {invalid}")
-    parent_ids = [item.manifest_id for item in raw_manifests]
-    rows = _read_jsonl(args.input_jsonl)
-    validator = QualityValidator(registry_path, ROOT / "configs" / "quality" / "rules.yaml")
-    table, report = build_trading_status_event_table(
-        rows, registry_path=registry_path, validator=validator, run_id=args.run_id,
-    )
     with MetadataCatalog(args.catalog_path) as catalog:
+        catalog.register_source_registry(load_source_registry(ROOT / "configs" / "sources" / "registry.yaml"))
+        evidence = _load_parent_rows(
+            catalog, args.data_root, args.parent_dataset, args.parent_manifest,
+        )
+        bound = bind_trading_status_events_to_evidence(approved, evidence)
+        registry_path = ROOT / "configs" / "schemas" / "registry.yaml"
+        validator = QualityValidator(
+            registry_path, ROOT / "configs" / "quality" / "rules.yaml",
+        )
+        table, report = build_trading_status_event_table(
+            bound, registry_path=registry_path, validator=validator,
+            run_id=args.run_id, max_rows=args.max_rows,
+        )
         manifest, manifest_path = publish_trading_status_event_dataset(
-            table, path=args.data_root / "normalized" / "trading_status_events" / f"{args.run_id}.parquet",
+            table,
+            path=args.data_root / "normalized" / "events" / "trading_status_events" / f"{args.run_id}.parquet",
             data_root=args.data_root, manifest_root=args.manifest_root,
-            catalog=catalog, run_id=args.run_id,
-            schema_registry_path=registry_path,
+            catalog=catalog, run_id=args.run_id, schema_registry_path=registry_path,
             code_version=args.code_version, quality_report=report,
-            parent_manifest_ids=parent_ids,
+            parent_manifest_ids=args.parent_manifest,
             parameters={
-                "input_file": args.input_jsonl.name,
-                "parent_manifest_count": len(parent_ids),
-                "sources": sorted({row["source"] for row in rows}),
+                "parent_dataset": args.parent_dataset,
+                "approved_input": args.input.name,
+                "approved_event_count": len(bound),
+                "source_ids": sorted(evidence),
             },
         )
     print(json.dumps({
         "status": "completed", "dataset": "trading_status_events",
         "row_count": table.num_rows, "manifest_id": manifest.manifest_id,
-        "manifest_path": str(manifest_path), "parent_manifest_ids": parent_ids,
+        "manifest_path": str(manifest_path),
+        "parent_manifest_ids": args.parent_manifest,
+        "source_ids": sorted(evidence),
         "quality_passed": report.passed,
+        "provider_coverage_claimed": False,
     }, ensure_ascii=False, indent=2))
-    return 0
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    main()

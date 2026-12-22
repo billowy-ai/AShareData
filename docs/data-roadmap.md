@@ -1436,3 +1436,25 @@ D06 三源 financial_facts 采集入口：
 - BaoStock 补源：`scripts/collect_baostock_financial_facts.py`，支持利润、资产负债、现金流、营运、成长和杜邦季度接口。
 - AKShare/Sina 补源：`scripts/collect_akshare_financial_facts.py`，支持资产负债表、利润表和现金流量表。
 - 三源分别发布 `financial_facts` Manifest，source_id、父 RAW Manifest、公告可用时间和 field_map_version 都保留；暂不在采集时做无损失合并。
+
+
+### D02 Loop 批次 2：停复牌事件发布入口（2026-12-22）
+
+- 复用既有 `build_trading_status_event_table` / `publish_trading_status_event_dataset`，新增 `trading_status_pipeline.bind_trading_status_events_to_evidence` 与 CLI。
+- 输入可以是人工审核后的 JSONL，或 CNINFO 事件审核包的 `normalized_events`；仅允许 trading_suspended/trading_resumed 映射为 suspended/resumed。
+- 每条事件必须匹配父 Manifest 中完全一致的 source_id + security_code + source_record_id；公告日期/URL 若存在冲突即拒绝。
+- 发布保留父 Manifest 血缘；Manifest 明确标记 source_coverage_claimed=false，不宣称已有完整停复牌采集能力。
+- 不新增未经验证的停复牌供应商接口；数据证据可以来自本地导入的交易所/CNINFO 原始记录。
+
+
+D02 停复牌事件发布：
+
+```bash
+python scripts/publish_trading_status_events.py \
+  --input approved-trading-status-events.jsonl \
+  --parent-dataset trading_status_evidence_raw \
+  --parent-manifest <raw-evidence-manifest-id> \
+  --run-id reviewed-trading-status-2026
+```
+
+如果使用 CNINFO 审核包，可直接把其 `normalized_events` 作为输入；只会提升已审核的停牌/复牌类型，不会根据公告标题自动推断。
