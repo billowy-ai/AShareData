@@ -398,6 +398,7 @@ def audit_industry_daily_coverage(
     industry_ranges: Mapping[tuple[str, str, str], tuple[date, date | None]],
     calendar_baseline_complete: bool,
     sample_limit: int = 20,
+    include_missing_dates: bool = False,
 ) -> dict[str, Any]:
     """Audit taxonomy/version/industry/date pairs against the verified CN calendar."""
     import json
@@ -408,6 +409,8 @@ def audit_industry_daily_coverage(
         raise ValueError("sample_limit must be positive")
     if not isinstance(calendar_baseline_complete, bool):
         raise TypeError("calendar_baseline_complete must be boolean")
+    if not isinstance(include_missing_dates, bool):
+        raise TypeError("include_missing_dates must be boolean")
     requested_dates = list(expected_trade_dates)
     if not requested_dates or any(type(day) is not date for day in requested_dates):
         raise ValueError("expected_trade_dates must contain valid dates")
@@ -462,7 +465,7 @@ def audit_industry_daily_coverage(
             expected_count = expected_by_industry.get(identity, 0)
             observed_count = seen_by_industry.get(identity, 0)
             missing_count = expected_count - observed_count
-            industry_coverage.append({
+            industry_item = {
                 "classification_system": identity[0],
                 "classification_version": identity[1],
                 "industry_code": identity[2],
@@ -471,7 +474,13 @@ def audit_industry_daily_coverage(
                 "missing_rows": missing_count,
                 "out_of_scope_rows": out_by_industry.get(identity, 0),
                 "coverage_ratio": round(observed_count / expected_count, 8) if expected_count else None,
-            })
+            }
+            if include_missing_dates:
+                industry_item["missing_trade_dates"] = [
+                    day.isoformat() for system, version, code, day in sorted(missing)
+                    if (system, version, code) == identity
+                ]
+            industry_coverage.append(industry_item)
         missing_industry_count = sum(item["missing_rows"] > 0 for item in industry_coverage)
         fully_missing_industry_count = sum(
             item["expected_rows"] > 0 and item["observed_rows"] == 0
