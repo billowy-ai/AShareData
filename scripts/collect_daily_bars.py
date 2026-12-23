@@ -460,6 +460,15 @@ def main() -> None:
     quality_failed_batch_count = sum(
         1 for item in checkpoint["published_batches"] if not item.get("quality_passed", False)
     )
+    # Aggregate row counts from the durable checkpoint, not only this
+    # process invocation. A resumed run may publish earlier batches in a
+    # previous process; omitting them would make the final summary incomplete.
+    raw_row_count = sum(
+        int(item.get("raw_row_count", 0)) for item in checkpoint["published_batches"]
+    )
+    normalized_row_count = sum(
+        int(item.get("normalized_row_count", 0)) for item in checkpoint["published_batches"]
+    )
     summary = {
         "source": args.source, "security_count": len(codes),
         "completed_security_count": len(completed),
@@ -469,6 +478,8 @@ def main() -> None:
         # published batch passed validation; partial runs are not a pass.
         "quality_passed": not failed and len(completed) == len(codes) and quality_failed_batch_count == 0,
         "quality_failed_batch_count": quality_failed_batch_count,
+        "raw_row_count": raw_row_count,
+        "normalized_row_count": normalized_row_count,
         "raw_row_count_this_invocation": total_raw_rows,
         "normalized_row_count_this_invocation": total_normalized_rows,
         "published_manifest_ids_this_invocation": published,

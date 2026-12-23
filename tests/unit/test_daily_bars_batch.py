@@ -33,6 +33,13 @@ def test_checkpoint_round_trip_and_resume(tmp_path):
     codes = ("600000.SH", "000001.SZ")
     state = _load_checkpoint(path, resume=False, fingerprint=_fingerprint(), codes=codes)
     state["completed_codes"] = ["600000.SH"]
+    state["published_batches"] = [{
+        "run_id": "batch-600000",
+        "security_codes": ["600000.SH"],
+        "quality_passed": True,
+        "raw_row_count": 2,
+        "normalized_row_count": 2,
+    }]
     state["failed_codes"] = {"000001.SZ": {"error_type": "TimeoutError", "error": "timeout"}}
     _write_checkpoint(path, state)
 

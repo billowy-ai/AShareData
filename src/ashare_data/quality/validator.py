@@ -254,7 +254,12 @@ def write_quality_report(report: QualityReport, root: str | Path) -> Path:
         except FileExistsError:
             try:
                 existing = json.loads(target.read_text(encoding="utf-8"))
-                requested = report.to_dict()
+                # Round-trip through JSON so tuples (for example check.samples)
+                # use the same canonical list representation as the persisted
+                # report. Without this, equivalent reports compare unequal.
+                requested = json.loads(json.dumps(
+                    report.to_dict(), ensure_ascii=False, sort_keys=True,
+                ))
                 # checked_at is execution metadata; the report is reusable
                 # only when every substantive validation result is identical.
                 existing.pop("checked_at", None)
