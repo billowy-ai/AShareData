@@ -27,6 +27,22 @@ The first known interval starts at the first explicit effective transition.
 The state before that date remains unknown. Conflicting transitions are not
 arbitrarily ordered or resolved.
 
+## CLI
+
+Audit normalized Parquet or reviewed-event JSONL:
+
+```bash
+python scripts/audit_security_event_history.py \
+  --input data/normalized/events/security_events/<file>.parquet \
+  --expected-security-codes-file examples/security-universe.txt \
+  --output reports/security-event-history-audit.json
+```
+
+The expected-security file is optional. A security with no event rows is
+reported as unobserved/unknown; it is never classified as having no events.
+The CLI exits with code 2 for structural errors. Warnings remain in the report
+for review and do not imply complete historical coverage.
+
 ## Current limitations
 
 - A structurally consistent report is not proof of historical completeness.
@@ -42,5 +58,5 @@ arbitrarily ordered or resolved.
 Run:
 
 ```bash
-pytest tests/unit/test_security_event_history_audit.py
+pytest tests/unit/test_security_event_history_audit.py tests/unit/test_security_event_history_audit_cli.py
 ```
