@@ -1425,3 +1425,22 @@ python scripts/plan_daily_bar_backfill.py --report data/reports/industry-daily-c
 ```
 
 三类覆盖审计均需启用 `include_missing_dates=True` 才能生成精确补采计划。补采任务仍需人工审核后再由 Windows 本地采集程序执行；当前 CLI 不自动请求任何外部数据源。
+
+
+### D03 补采后增量覆盖复核（2026-12-24）
+
+- 新增 `scripts/audit_daily_bar_backfill.py`，输入已审核的补采计划和补采后的新覆盖报告，按“实体 + 精确交易日”逐项比对。
+- 输出每个实体的已解决日期、仍缺失日期、完全解决/部分解决/未解决状态，并单独列出原计划之外新出现的缺失日期。
+- 复核阶段复用补采计划生成器的严格证据校验：日历基准、股票停复牌基准、来源级计数、逐实体计数及精确缺失日期必须一致；证据不足时拒绝给出“已解决”结论。
+- 记录原补采计划与补采后覆盖报告的 SHA-256，并保留 preferred 冲突计数；复核工具本身不请求数据源、不写入行情、不自动重试。
+- 使用示例：
+
+```bash
+python scripts/audit_daily_bar_backfill.py \
+  --plan data/reports/stock-daily-backfill-plan.json \
+  --coverage-report data/reports/stock-daily-coverage-after-backfill.json \
+  --output data/reports/stock-daily-backfill-audit.json
+```
+
+- 新增离线测试覆盖：缺口已解决、部分缺口仍存在且出现新缺口、停复牌基准未验证时拒绝判定。
+- 本批代码已提交，尚未执行本地 pytest；上一轮 Batch CI #72 失败，须先读取失败测试报告并修复后，再安排下一次集中 CI。TQCenter Windows 真实采集和三源历史覆盖仍待本地验收。
