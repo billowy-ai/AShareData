@@ -1407,3 +1407,8 @@ python scripts/collect_daily_bars.py \
     --output data/reports/stock-daily-backfill-plan.json
   ```
 - 分批采集 CLI 汇总现已输出跨全部 checkpoint 批次的 `normalized_manifest_ids` / `normalized_manifest_paths`；单批次时额外保留旧版 `normalized_manifest_id` / `normalized_manifest_path` 兼容字段，多批次不再伪装成单一产物。
+
+
+- 同步补充：`audit_index_daily_coverage(..., include_missing_dates=True)` 和 `audit_industry_daily_coverage(..., include_missing_dates=True)` 也可输出完整精确缺失日期，供后续指数/行业补采计划复用。当前 `plan_daily_bar_backfill.py` 首版仅处理股票日线；指数和行业计划入口仍待扩展。
+- OHLC 高低价包络、价格/成交量/成交额非负检查已由现有 NORMALIZED 质量规则和 `normalize_stock_daily` 覆盖；本轮不重复造轮子，也不擅自增加涨跌幅阈值规则。
+- 本轮集中 CI 首次失败于汇总代码中的 Python 注释语法（误写为 JS 风格注释），已修复；待新一轮 CI 对完整批次重新验证。
