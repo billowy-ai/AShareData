@@ -93,3 +93,49 @@ def test_backfill_audit_rejects_unverified_baseline(tmp_path):
         assert "suspension baseline" in str(exc)
     else:
         raise AssertionError("unverified suspension baseline must be rejected")
+
+
+def test_backfill_audit_rejects_tampered_plan_date_ranges(tmp_path):
+    plan_path = _plan(tmp_path)
+    plan = json.loads(plan_path.read_text(encoding="utf-8"))
+    plan["tasks"][0]["date_ranges"] = [{"start_date": "2024-01-03", "end_date": "2024-01-04"}]
+    plan_path.write_text(json.dumps(plan), encoding="utf-8")
+    after_path = tmp_path / "after.json"
+    _write_json(after_path, _coverage_report(missing_dates=[]))
+
+    try:
+        audit_daily_bar_backfill(plan_path, after_path)
+    except ValueError as exc:
+        assert "date_ranges do not match" in str(exc)
+    else:
+        raise AssertionError("tampered date ranges must be rejected")
+
+
+def test_backfill_audit_rejects_tampered_plan_summary(tmp_path):
+    plan_path = _plan(tmp_path)
+    plan = json.loads(plan_path.read_text(encoding="utf-8"))
+    plan["missing_date_count"] = 99
+    plan_path.write_text(json.dumps(plan), encoding="utf-8")
+    after_path = tmp_path / "after.json"
+    _write_json(after_path, _coverage_report(missing_dates=[]))
+
+    try:
+        audit_daily_bar_backfill(plan_path, after_path)
+    except ValueError as exc:
+        assert "missing_date_count" in str(exc)
+    else:
+        raise AssertionError("tampered plan summary must be rejected")
+
+
+def test_backfill_audit_does_not_mark_conflicted_result_resolved(tmp_path):
+    plan_path = _plan(tmp_path)
+    after_path = tmp_path / "after.json"
+    payload = _coverage_report(missing_dates=[])
+    payload["preferred_conflict_rows"] = 2
+    _write_json(after_path, payload)
+
+    result = audit_daily_bar_backfill(plan_path, after_path)
+
+    assert result["status"] == "source_conflict"
+    assert result["resolved_date_count"] == 1
+    assert result["preferred_conflict_rows"] == 2
