@@ -142,3 +142,16 @@ def test_explicit_end_date_closes_known_interval_without_inventing_following_sta
 
     assert report["risk_warning_intervals"][0]["valid_to"] == date(2026, 2, 1)
     assert report["risk_warning_intervals"][0]["interval_end_basis"] == "explicit_end_date_and_next_transition"
+
+
+
+def test_invalid_explicit_end_date_is_not_emitted_as_a_valid_timeline_interval():
+    rows = [
+        event("bad", "risk_warning_applied", date(2026, 1, 5),
+              event_subtype="ST", end_date=date(2026, 1, 4)),
+    ]
+    report = audit_security_event_history(rows)
+
+    assert report["error_count"] == 1
+    assert report["risk_warning_interval_count"] == 0
+    assert report["issues"][0]["code"] == "invalid_effective_interval"
