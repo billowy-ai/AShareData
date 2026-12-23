@@ -46,6 +46,29 @@ def _load_domain(path: Path, domain: str) -> dict[str, Any]:
     if row_count is not None:
         row_count = _count(domain, "row_count", row_count)
 
+    # Stock/index reconciliation reports carry row-level comparison evidence.
+    # Recompute their status counts so a stale or hand-edited summary cannot
+    # hide mismatches or provider gaps from the acceptance gate.
+    if domain in {"stock", "index"}:
+        rows = payload.get("rows")
+        if not isinstance(rows, list):
+            raise ValueError(f"{domain} reconciliation report must contain row-level rows")
+        if row_count is not None and row_count != len(rows):
+            raise ValueError(f"{domain} report row_count does not match rows length")
+        row_status_counts = {"mismatch": 0, "coverage_gap": 0}
+        for index, row in enumerate(rows):
+            if not isinstance(row, dict):
+                raise ValueError(f"{domain} report row {index} must be an object")
+            row_status = row.get("comparison_status")
+            if row_status not in {"matched", "mismatch", "coverage_gap", "single_source"}:
+                raise ValueError(f"{domain} report row {index} has invalid comparison_status")
+            if row_status in row_status_counts:
+                row_status_counts[row_status] += 1
+        if row_status_counts["mismatch"] != mismatch_rows:
+            raise ValueError(f"{domain} report mismatch count does not match row-level evidence")
+        if row_status_counts["coverage_gap"] != comparison_gap_rows:
+            raise ValueError(f"{domain} report coverage_gap count does not match row-level evidence")
+
     input_sources = payload.get("input_sources", [])
     if not isinstance(input_sources, list) or any(not isinstance(item, str) or not item for item in input_sources):
         raise ValueError(f"{domain} report input_sources must be a list of non-empty strings")

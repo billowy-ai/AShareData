@@ -1373,3 +1373,6 @@ python scripts/collect_daily_bars.py \
 - 强制核验日历基准布尔值；股票报告还必须显式声明停复牌基准完整性。顶层状态与证据字段矛盾时，按证据降级为 baseline_unverified。
 - 来源计数必须满足 `observed_rows + missing_rows == expected_rows`，防止损坏或不一致报告通过门禁。
 - 新增离线回归测试覆盖错误 complete、日历/停复牌基准未验证和来源计数矛盾。该批测试代码已添加，尚未执行本地 pytest 或集中 CI；真实数据源覆盖仍待 Windows/本地验收。
+
+
+- 股票/指数对账报告还会逐行复核 `comparison_status` 与汇总的 `mismatch / coverage_gap` 计数，并核对 `row_count` 与明细行数；防止汇总计数被错误修改后仍通过统一门禁。

@@ -10,6 +10,10 @@ def _report(path: Path, *, status="complete", mismatch=0, conflict=0, domain="st
     payload = {
         "row_count": 10,
         "counts": {"mismatch": mismatch, "coverage_gap": 0},
+        "rows": [
+            {"comparison_status": "mismatch" if i < mismatch else "matched"}
+            for i in range(10)
+        ],
         "preferred_conflict_rows": conflict,
         "coverage_audit": {
             "status": status,
@@ -93,6 +97,13 @@ def test_market_daily_acceptance_counts_missing_provider_as_coverage_gap(tmp_pat
     path = tmp_path / "stock-gap.json"
     payload = {
         "row_count": 5, "counts": {"mismatch": 0, "coverage_gap": 2},
+        "rows": [
+            {"comparison_status": "coverage_gap"},
+            {"comparison_status": "coverage_gap"},
+            {"comparison_status": "matched"},
+            {"comparison_status": "matched"},
+            {"comparison_status": "matched"},
+        ],
         "preferred_conflict_rows": 0,
         "coverage_audit": {
             "status": "complete", "calendar_baseline_complete": True,
@@ -114,6 +125,7 @@ def test_market_daily_acceptance_detects_source_gap_even_if_summary_says_complet
     path = tmp_path / "inconsistent-stock.json"
     payload = {
         "row_count": 5, "counts": {"mismatch": 0, "coverage_gap": 0},
+        "rows": [{"comparison_status": "matched"} for _ in range(5)],
         "preferred_conflict_rows": 0,
         "coverage_audit": {
             "status": "complete", "calendar_baseline_complete": True,
@@ -155,4 +167,23 @@ def test_market_daily_acceptance_rejects_inconsistent_source_counts(tmp_path):
     payload["coverage_audit"]["sources"]["tqcenter"]["observed_rows"] = 9
     path.write_text(json.dumps(payload), encoding="utf-8")
     with pytest.raises(ValueError, match="observed_rows"):
+        build_market_daily_acceptance({"stock": path})
+
+
+
+def test_market_daily_acceptance_rejects_suppressed_row_level_mismatch(tmp_path):
+    path = _report(tmp_path / "suppressed-mismatch.json")
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    payload["rows"][0]["comparison_status"] = "mismatch"
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    with pytest.raises(ValueError, match="mismatch count"):
+        build_market_daily_acceptance({"stock": path})
+
+
+def test_market_daily_acceptance_rejects_row_count_mismatch(tmp_path):
+    path = _report(tmp_path / "row-count-mismatch.json")
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    payload["row_count"] = 9
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    with pytest.raises(ValueError, match="row_count"):
         build_market_daily_acceptance({"stock": path})
