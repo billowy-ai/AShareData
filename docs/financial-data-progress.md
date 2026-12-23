@@ -16,10 +16,12 @@ Provider values are not silently unit-converted. Zero values are preserved;
 empty-value semantics remain provider-specific and must be mapped explicitly.
 
 The field-map examples under `configs/{tqcenter,akshare,baostock}/` are
-intentionally placeholders. They must not be used for production until metric
-semantics, statement type, consolidation scope, unit and currency have been
-verified against the actual provider field dictionary. In particular, TQCenter
-FN codes are not guessed by this project.
+intentionally placeholders. Copy the relevant example to a separately reviewed
+local YAML file and replace every placeholder before running the commands below.
+They must not be used for production until metric semantics, statement type,
+consolidation scope, unit and currency have been verified against the actual
+provider field dictionary. In particular, TQCenter FN codes are not guessed by
+this project.
 
 ## Batch collection and resume
 
