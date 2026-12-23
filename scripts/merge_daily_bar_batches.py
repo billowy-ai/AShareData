@@ -90,7 +90,7 @@ def main() -> None:
                 raise ValueError(f"parent manifest source/quality does not match {args.source}: {manifest_id}")
         manifest, manifest_path = publish_dataset(
             table, dataset_name="stock_daily",
-            path=args.data_root / "normalized" / "market" / "stock_daily" / args.source / f"{args.run_id}.parquet",
+            path=(args.data_root / "normalized" / "market" / "stock_daily" / args.source / f"{args.run_id}.parquet").resolve(),
             data_root=args.data_root, manifest_root=args.manifest_root,
             catalog=catalog, source_id=args.source, run_id=args.run_id,
             dataset_version="1.0.0", schema_registry_path=registry_path,
