@@ -1275,3 +1275,37 @@ python scripts/collect_daily_bars.py \
 ```
 
 建议先使用少量证券和短日期区间做 Windows 原生验证，确认实际字段映射、成交量单位、成交额单位、复权口径后，再扩大日期和证券范围。TQCenter 仍是首选来源；AKShare/BaoStock 用于补充和独立对账，不静默覆盖 TQCenter 原始记录。
+
+### D03 集中 Loop 批次：全市场分批采集与断点续采（2026-12-23）
+
+- 股票日线采集从单次全 universe 请求改为确定性分批；默认每批最多 50 只，可通过 `--batch-size` 调整。
+- 每批独立生成 RAW 与 NORMALIZED Manifest，NORMALIZED Manifest 保留对应 RAW Manifest 父血缘；每批 run_id 由基础 run_id 和证券清单摘要确定，重复请求由 CollectionEngine 的 request fingerprint 防止错用。
+- 某批失败时自动二分重试，直到成功子批或单证券失败；单只证券失败不会阻断其余证券。失败代码、异常类型和信息进入 checkpoint。
+- Checkpoint 原子写入 JSON，记录请求 fingerprint、完整证券清单、成功代码、失败代码、已发布批次及尝试记录。恢复时必须显式传入 `--resume`，并且来源、证券清单、日期、字段映射、单位和代码版本必须与 checkpoint 完全一致。
+- 已成功发布的证券在 resume 时跳过；失败证券会重试。没有 `--resume` 时禁止覆盖已有 checkpoint。不要手工删除 checkpoint 来规避请求一致性检查。
+- 空行情响应/规范化失败被视为该请求失败并进入隔离重试，不推断停牌或休市。真实无行情证券需要结合生命周期、交易日历和停复牌证据单独判断。
+- 失败后恢复示例：
+
+```bash
+python scripts/collect_daily_bars.py \
+  --source tqcenter \
+  --security-codes-file data/input/a_share_security_codes.txt \
+  --start-date 2010-01-01 --end-date 2026-12-23 \
+  --run-id tqcenter-stock-daily-2010-2026 \
+  --batch-size 50
+
+# 检查 checkpoint 中的失败代码/错误后，恢复未完成证券
+python scripts/collect_daily_bars.py \
+  --source tqcenter \
+  --security-codes-file data/input/a_share_security_codes.txt \
+  --start-date 2010-01-01 --end-date 2026-12-23 \
+  --run-id tqcenter-stock-daily-2010-2026 \
+  --batch-size 50 --resume
+```
+
+- 该机制提供可恢复的分批发布，不等于已经完成全市场历史数据覆盖；采集结果仍须运行 D03 coverage audit。TQCenter Windows 实测、真实字段/单位、历史起点和边界样本尚未验收。
+- 本批新增 checkpoint/batch 离线测试；本轮未执行测试、未触发 GitHub Actions，也未进行真实数据源请求。
+
+
+- 质量校验失败的批次仍保留 RAW/NORMALIZED Manifest 和审计报告，并记录 `quality_passed=false`；证券会标记为已采集而不是反复请求，但整次 CLI 最终返回非零状态，必须先检查质量报告再决定是否重新发布。
+- RAW 请求 fingerprint 同时绑定 provider identity、字段映射、单位和本次安全行数上限，避免相同 run_id 在适配器或口径变化后错误复用旧 RAW。

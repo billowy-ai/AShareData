@@ -282,3 +282,65 @@ def test_daily_bar_coverage_reports_observed_gap_even_when_suspension_baseline_i
     assert report["suspension_events_complete"] is False
     assert report["suspended_security_date_pairs"] == 0
     assert report["sources"]["preferred"]["missing_rows"] == 1
+
+
+
+def test_daily_bar_coverage_rejects_duplicate_source_rows():
+    from ashare_data.market_data_reconciliation import audit_stock_daily_coverage
+
+    row = {"security_code": "600000.SH", "trade_date": date(2026, 1, 5)}
+    with pytest.raises(ValueError, match="duplicate daily bar"):
+        audit_stock_daily_coverage(
+            {"tqcenter": [row, row]},
+            expected_trade_dates=[date(2026, 1, 5)],
+            security_ranges={"600000.SH": (date(2026, 1, 2), None)},
+            calendar_baseline_complete=True, suspension_events_complete=True,
+        )
+
+
+def test_daily_bar_coverage_uses_exclusive_listing_and_delisting_boundaries():
+    from ashare_data.market_data_reconciliation import audit_stock_daily_coverage
+
+    days = [date(2026, 1, 2), date(2026, 1, 5), date(2026, 1, 6), date(2026, 1, 7)]
+    report = audit_stock_daily_coverage(
+        {"preferred": [
+            {"security_code": "600000.SH", "trade_date": date(2026, 1, 5)},
+            {"security_code": "600000.SH", "trade_date": date(2026, 1, 6)},
+        ]},
+        # Jan 2 is before listing; Jan 7 is valid_to and therefore excluded.
+        expected_trade_dates=days,
+        security_ranges={"600000.SH": (date(2026, 1, 5), date(2026, 1, 7))},
+        calendar_baseline_complete=True, suspension_events_complete=True,
+    )
+    source = report["sources"]["preferred"]
+    assert report["expected_security_date_pairs"] == 2
+    assert source["observed_rows"] == 2
+    assert source["missing_rows"] == 0
+    assert source["out_of_scope_rows"] == 0
+    assert report["status"] == "complete"
+
+
+def test_daily_bar_coverage_treats_empty_source_response_as_gap_not_suspension():
+    from ashare_data.market_data_reconciliation import audit_stock_daily_coverage
+
+    report = audit_stock_daily_coverage(
+        {"tqcenter": []},
+        expected_trade_dates=[date(2026, 1, 5)],
+        security_ranges={"600000.SH": (date(2026, 1, 2), None)},
+        calendar_baseline_complete=True, suspension_events_complete=True,
+    )
+    assert report["status"] == "coverage_gap"
+    assert report["sources"]["tqcenter"]["missing_rows"] == 1
+    assert report["absence_means_suspended"] is False
+
+
+def test_daily_bar_coverage_rejects_duplicate_expected_calendar_dates():
+    from ashare_data.market_data_reconciliation import audit_stock_daily_coverage
+
+    with pytest.raises(ValueError, match="contains duplicates"):
+        audit_stock_daily_coverage(
+            {"preferred": [{"security_code": "600000.SH", "trade_date": date(2026, 1, 5)}]},
+            expected_trade_dates=[date(2026, 1, 5), date(2026, 1, 5)],
+            security_ranges={"600000.SH": (date(2026, 1, 2), None)},
+            calendar_baseline_complete=True, suspension_events_complete=True,
+        )
