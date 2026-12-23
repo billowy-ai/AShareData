@@ -45,10 +45,14 @@ def _normalized_rows(source_rows: Mapping[str, Iterable[Mapping[str, Any]]]):
             _weight(row.get("weight"))
             grouped[(index_code, snap)][source][member] = row
             count += 1
-        if not count: raise ValueError(f"no constituent observations supplied for source {source}")
     return grouped
 
-def reconcile_index_constituent_snapshots(source_rows: Mapping[str, Iterable[Mapping[str, Any]]], *, large_change_ratio: Decimal | float = Decimal("0.20")) -> dict[str, Any]:
+def reconcile_index_constituent_snapshots(
+    source_rows: Mapping[str, Iterable[Mapping[str, Any]]], *,
+    large_change_ratio: Decimal | float = Decimal("0.20"),
+    expected_index_codes: Iterable[str] | None = None,
+    expected_snapshot_dates: Iterable[date] | None = None,
+) -> dict[str, Any]:
     """Compare exact-date snapshots; never infer membership validity dates."""
     ratio = Decimal(str(large_change_ratio))
     if not ratio.is_finite() or ratio < 0: raise ValueError("large_change_ratio must be finite and non-negative")
@@ -88,6 +92,35 @@ def reconcile_index_constituent_snapshots(source_rows: Mapping[str, Iterable[Map
             )
         )
         comparisons.append({"index_code":index_code,"snapshot_date":snap.isoformat(),"comparison_status":status,"source_ids":observed,"missing_source_ids":missing,"source_coverage_ratio":str(Decimal(len(observed))/Decimal(len(sources))),"member_counts":counts,"union_member_count":len(union),"intersection_member_count":len(intersection),"symmetric_difference_count":len(union)-len(intersection),"membership_mismatch":membership_mismatch,"source_differences":diffs,"comparable_weight_differences":weight_diffs})
+    if (expected_index_codes is None) != (expected_snapshot_dates is None):
+        raise ValueError("expected_index_codes and expected_snapshot_dates must be supplied together")
+    expected_grid = []
+    if expected_index_codes is not None:
+        index_codes = tuple(expected_index_codes)
+        snapshot_dates = tuple(expected_snapshot_dates or ())
+        if not index_codes or len(set(index_codes)) != len(index_codes):
+            raise ValueError("expected_index_codes must be non-empty and unique")
+        if not snapshot_dates or any(type(day) is not date for day in snapshot_dates):
+            raise ValueError("expected_snapshot_dates must be non-empty date values")
+        if len(set(snapshot_dates)) != len(snapshot_dates):
+            raise ValueError("expected_snapshot_dates must be unique")
+        for code in index_codes:
+            if not _canonical_code(code):
+                raise ValueError(f"invalid expected index code: {code!r}")
+        expected_grid = [(code, day) for code in sorted(index_codes) for day in sorted(snapshot_dates)]
+        present_keys = {(item["index_code"], date.fromisoformat(item["snapshot_date"])) for item in comparisons}
+        for index_code, snapshot_day in expected_grid:
+            if (index_code, snapshot_day) not in present_keys:
+                comparisons.append({
+                    "index_code": index_code, "snapshot_date": snapshot_day.isoformat(),
+                    "comparison_status": "coverage_gap", "source_ids": [],
+                    "missing_source_ids": sources, "source_coverage_ratio": "0",
+                    "member_counts": {}, "union_member_count": 0, "intersection_member_count": 0,
+                    "symmetric_difference_count": 0, "membership_mismatch": False,
+                    "source_differences": {}, "comparable_weight_differences": [],
+                })
+        comparisons.sort(key=lambda item: (item["index_code"], item["snapshot_date"]))
+
     for src, indices in histories.items():
         for index_code, snapshots in indices.items():
             snapshots.sort(key=lambda x:x[0])
@@ -95,5 +128,6 @@ def reconcile_index_constituent_snapshots(source_rows: Mapping[str, Iterable[Map
                 added,removed=sorted(current-prev),sorted(prev-current)
                 change=Decimal(len(added)+len(removed))/Decimal(max(len(prev),1))
                 temporal.append({"source":src,"index_code":index_code,"previous_snapshot_date":prev_day.isoformat(),"snapshot_date":day.isoformat(),"previous_member_count":len(prev),"member_count":len(current),"added_members":added,"removed_members":removed,"added_count":len(added),"removed_count":len(removed),"change_ratio":str(change),"large_change":bool(change and change>=ratio),"effective_date_inferred":False})
-    counts={"snapshot_groups":len(comparisons),"matched":sum(x["comparison_status"]=="matched" for x in comparisons),"mismatch":sum(x["comparison_status"]=="mismatch" for x in comparisons),"coverage_gap":sum(bool(x["missing_source_ids"]) for x in comparisons),"single_source":sum(x["comparison_status"]=="single_source" for x in comparisons),"temporal_changes":len(temporal),"large_temporal_changes":sum(x["large_change"] for x in temporal)}
-    return {"report_type":"index_constituent_snapshot_reconciliation","input_sources":sources,"snapshot_comparisons":comparisons,"coverage":coverage,"temporal_changes":temporal,"counts":counts,"semantics":{"snapshot_date_is_effective_date":False,"source_update_date_is_effective_date":False,"provider_native_weights_compared_cross_source":False,"source_disagreement_is_not_automatically_data_error":True}}
+    missing_snapshot_keys=[{"index_code":x["index_code"],"snapshot_date":x["snapshot_date"]} for x in comparisons if not x["source_ids"]]
+    counts={"snapshot_groups":len(comparisons),"matched":sum(x["comparison_status"]=="matched" for x in comparisons),"mismatch":sum(x["comparison_status"]=="mismatch" for x in comparisons),"coverage_gap":sum(bool(x["missing_source_ids"]) for x in comparisons),"missing_snapshot_groups":len(missing_snapshot_keys),"expected_snapshot_groups":len(expected_grid) if expected_grid else None,"snapshot_coverage_ratio":(str(Decimal(len(expected_grid)-len(missing_snapshot_keys))/Decimal(len(expected_grid))) if expected_grid else None),"single_source":sum(x["comparison_status"]=="single_source" for x in comparisons),"temporal_changes":len(temporal),"large_temporal_changes":sum(x["large_change"] for x in temporal)}
+    return {"report_type":"index_constituent_snapshot_reconciliation","input_sources":sources,"snapshot_comparisons":comparisons,"coverage":coverage,"temporal_changes":temporal,"missing_snapshot_keys":missing_snapshot_keys,"expected_snapshot_keys":[{"index_code":code,"snapshot_date":day.isoformat()} for code,day in expected_grid],"counts":counts,"semantics":{"snapshot_date_is_effective_date":False,"source_update_date_is_effective_date":False,"provider_native_weights_compared_cross_source":False,"source_disagreement_is_not_automatically_data_error":True,"expected_snapshot_grid_is_user_declared_not_inferred":True}}

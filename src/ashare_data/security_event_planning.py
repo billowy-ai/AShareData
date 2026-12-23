@@ -129,23 +129,23 @@ def validate_cninfo_announcement_plan(plan: dict) -> dict:
             raise ValueError("CNINFO plan security_code is not canonical")
         start = date.fromisoformat(item["start_date"])
         end = date.fromisoformat(item["end_date"])
-        if (
-            start > end or (end - start).days >= window_days
-            or start < plan_start or end > plan_end
-        ):
-            raise ValueError("CNINFO plan contains a query window outside declared bounds")
         category = item.get("category")
         if category not in categories:
             raise ValueError("CNINFO plan contains category outside declared categories")
-        if item.get("max_rows") != 30 or item.get("page_limit") != 1:
-            raise ValueError("CNINFO plan query limits do not match bounded collector")
-        if item.get("truncation_requires_refinement") is not True:
-            raise ValueError("CNINFO plan must require refinement when truncated")
         expected = hashlib.sha256("|".join((
             code, category, item["start_date"], item["end_date"],
         )).encode("utf-8")).hexdigest()[:20]
         if request_id != expected or item.get("run_id") != f"cninfo-event-{expected}":
             raise ValueError("CNINFO plan request identity mismatch")
+        if (
+            start > end or (end - start).days >= window_days
+            or start < plan_start or end > plan_end
+        ):
+            raise ValueError("CNINFO plan contains a query window outside declared bounds")
+        if item.get("max_rows") != 30 or item.get("page_limit") != 1:
+            raise ValueError("CNINFO plan query limits do not match bounded collector")
+        if item.get("truncation_requires_refinement") is not True:
+            raise ValueError("CNINFO plan must require refinement when truncated")
         securities.add(code)
         windows.add((item["start_date"], item["end_date"]))
         combination = (code, category, item["start_date"], item["end_date"])

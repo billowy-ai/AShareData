@@ -5,3 +5,5 @@ D03 stock backfill PowerShell handoff and lineage-safe multi-batch normalized co
 D05 security-event evidence audit, PIT risk-state intervals, and offline CLI
 D05 CNINFO historical announcement plan, checkpointed execution, reviewed PIT event timeline and audit
 D06 TQCenter-first multi-source financial PIT reconciliation, resumable batch collection and coverage audit
+
+D07 index/industry membership PIT and expected-grid audit; D05 deterministic plan validation fix.
