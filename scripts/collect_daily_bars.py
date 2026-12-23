@@ -324,6 +324,10 @@ def main() -> None:
             if not pending:
                 return
             batch_run_id = _batch_run_id(args.run_id, pending)
+            normalized_target = (
+                data_root / "normalized" / "market" / "stock_daily"
+                / args.source / f"{batch_run_id}.parquet"
+            )
             request = CollectionRequest(
                 source_id=args.source,
                 dataset_name="stock_daily",
@@ -423,6 +427,21 @@ def main() -> None:
                     "status": "failed", "error_type": type(exc).__name__,
                     "error": str(exc),
                 })
+                if normalized_target.exists():
+                    # Once a normalized artifact exists, this is a publication
+                    # recovery problem, not a provider batch-isolation problem.
+                    # Keep the original batch identity intact for --resume.
+                    for code in pending:
+                        failed[code] = {
+                            "error_type": type(exc).__name__,
+                            "error": str(exc),
+                            "stage": "publication_recovery",
+                        }
+                    checkpoint["failed_codes"] = failed
+                    checkpoint["completed_codes"] = sorted(completed)
+                    checkpoint["attempts"][-1]["status"] = "publication_incomplete"
+                    _write_checkpoint(checkpoint_path, checkpoint)
+                    return
                 if len(pending) > 1:
                     midpoint = len(pending) // 2
                     _write_checkpoint(checkpoint_path, checkpoint)
