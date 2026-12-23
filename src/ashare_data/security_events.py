@@ -69,13 +69,14 @@ def security_events_known_as_of(records: Iterable[Mapping[str,Any]], as_of: date
 def risk_warning_state_as_of(records: Iterable[Mapping[str,Any]], security: str, as_of: date) -> str|None:
     events=[r for r in security_events_known_as_of(records,as_of)
         if r["security_code"]==security and r["event_type"] in {"risk_warning_applied","risk_warning_changed","risk_warning_removed"}
-        and r.get("effective_date") is not None and r["effective_date"]<=as_of]
+        and r.get("effective_date") is not None and r["effective_date"]<=as_of
+        and (r.get("end_date") is None or as_of < r["end_date"])]
     if not events: return None
-    latest_key=max((r["effective_date"],r.get("announcement_date") or date.min) for r in events)
-    latest_rows=[r for r in events if (r["effective_date"],r.get("announcement_date") or date.min)==latest_key]
-    latest_states={(r["event_type"],r.get("event_subtype")) for r in latest_rows}
+    latest_effective=max(r["effective_date"] for r in events)
+    latest_rows=[r for r in events if r["effective_date"]==latest_effective]
+    latest_states={(r["event_type"],r.get("event_subtype"),r.get("end_date")) for r in latest_rows}
     if len(latest_states)>1:
-        raise ValueError(f"ambiguous risk-warning events for {security} at effective date {latest_key[0]}")
+        raise ValueError(f"ambiguous risk-warning events for {security} at effective date {latest_effective}")
     latest=latest_rows[0]
     if latest["event_type"]=="risk_warning_removed": return "none"
     return latest.get("event_subtype") or ("active" if latest["event_type"]=="risk_warning_applied" else "changed")
