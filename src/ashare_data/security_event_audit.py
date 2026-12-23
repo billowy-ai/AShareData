@@ -121,36 +121,41 @@ def audit_security_event_history(
             if row.get("event_type") in _RISK_TYPES and row.get("effective_date") is not None:
                 transitions[row["effective_date"]].append(row)
 
-        known_states: list[tuple[date, str, list[str]]] = []
+        timeline_events: list[tuple[date, str | None, list[str], date | None]] = []
         for effective_date, same_day in sorted(transitions.items()):
             semantics = {
-                (row.get("event_type"), row.get("event_subtype"))
+                (row.get("event_type"), row.get("event_subtype"), row.get("end_date"))
                 for row in same_day
             }
+            event_ids = sorted(str(row["event_id"]) for row in same_day)
             if len(semantics) != 1:
                 issues.append({
                     "severity": "error", "code": "ambiguous_risk_transition",
                     "security_code": code, "effective_date": effective_date.isoformat(),
-                    "event_ids": sorted(str(row["event_id"]) for row in same_day),
+                    "event_ids": event_ids,
                 })
+                # Keep the ambiguity as a boundary. Never extend the preceding
+                # known state across a date whose transition cannot be resolved.
+                timeline_events.append((effective_date, None, event_ids, None))
                 continue
-            event_type, subtype = next(iter(semantics))
+            event_type, subtype, end_date = next(iter(semantics))
             if event_type == "risk_warning_removed":
                 state = "none"
             elif event_type == "risk_warning_applied":
                 state = str(subtype or "active")
             else:
                 state = str(subtype or "changed")
-            known_states.append((
-                effective_date, state,
-                sorted(str(row["event_id"]) for row in same_day),
-            ))
+            timeline_events.append((effective_date, state, event_ids, end_date))
 
-        for index, (valid_from, state, event_ids) in enumerate(known_states):
-            valid_to = (
-                known_states[index + 1][0]
-                if index + 1 < len(known_states) else None
+        for index, (valid_from, state, event_ids, explicit_end) in enumerate(timeline_events):
+            if state is None:
+                continue
+            next_transition = (
+                timeline_events[index + 1][0]
+                if index + 1 < len(timeline_events) else None
             )
+            boundaries = [value for value in (explicit_end, next_transition) if value is not None]
+            valid_to = min(boundaries) if boundaries else None
             timelines.append({
                 "security_code": code,
                 "state": state,
@@ -159,6 +164,13 @@ def audit_security_event_history(
                 "source_event_ids": event_ids,
                 "temporal_precision": "effective_interval",
                 "initial_state_before_valid_from": "unknown",
+                "interval_end_basis": (
+                    "explicit_end_date_and_next_transition"
+                    if explicit_end is not None and next_transition is not None
+                    else "explicit_end_date" if explicit_end is not None
+                    else "next_transition" if next_transition is not None
+                    else "open_ended_until_new_evidence"
+                ),
             })
 
     error_count = sum(issue["severity"] == "error" for issue in issues)
