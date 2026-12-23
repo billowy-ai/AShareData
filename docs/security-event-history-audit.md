@@ -1,35 +1,68 @@
-# D05 security-event history audit
+# D05 security-event collection and history audit
 
-## Purpose
+## Scope and evidence model
 
-The existing D05 flow keeps CNINFO announcement metadata separate from
-human-reviewed event semantics. Approved event rows must reference a registered
-announcement by both security code and source record ID before publication.
+The CNINFO adapter discovers announcement metadata only. It does not infer
+ST/*ST, suspension, delisting-risk or delisting semantics from announcement
+titles. Human-reviewed event JSONL must bind each approved event to the exact
+`security_code` and `source_record_id` in a registered, quality-passed
+`security_event_announcements` parent Manifest before publication.
 
-This audit adds a deterministic, offline review report over normalized
-`security_events` rows. It is not a collector and does not infer ST/*ST events
-from titles, current status lists, missing bars, or absent event rows.
+Announcement time, business effective date and event end date remain separate.
+Unknown dates remain unknown. The event timeline uses half-open
+`[valid_from, valid_to)` intervals and never assumes a pre-history initial state.
 
-## Output
+## Historical query planning and execution
 
-`audit_security_event_history()` reports:
+Create a bounded query plan for an explicit security universe and date range:
 
-- duplicate event IDs and invalid effective intervals;
-- risk-warning events without effective dates;
-- missing source-record provenance or announcement time;
-- conflicting risk transitions for the same security/effective date;
-- expected securities with no observed event rows, explicitly classified as
-  unknown rather than as securities with no historical events;
-- half-open risk-warning state intervals reconstructed only from explicit,
-  unambiguous effective transitions.
+```bash
+python scripts/plan_security_event_announcements.py \
+  --security-codes-file examples/security-universe.txt \
+  --start-date 2015-01-01 --end-date 2026-12-31 \
+  --output reports/cninfo-security-event-plan.json
+```
 
-The first known interval starts at the first explicit effective transition.
-The state before that date remains unknown. Conflicting transitions are not
-arbitrarily ordered or resolved.
+The planner splits the range into inclusive windows of at most seven calendar
+days for each security and each of the three supported CNINFO categories. It
+creates deterministic request/run IDs and refuses plans exceeding the
+configured request cap.
 
-## CLI
+Execute with resumable checkpoints:
 
-Audit normalized Parquet or reviewed-event JSONL:
+```bash
+python scripts/execute_security_event_announcement_plan.py \
+  --plan reports/cninfo-security-event-plan.json \
+  --checkpoint reports/cninfo-security-event-checkpoint.json
+```
+
+After an interrupted run, add `--resume`. Completed requests are skipped only
+when the checkpoint fingerprint matches the exact plan. The runner stops when
+a query is truncated; the first page is preserved, but the request is not
+marked complete. Rebuild a narrower date-window plan before continuing.
+The current CNINFO collector intentionally remains one page (up to 30 rows)
+per security/category/window, with no automatic retries or pagination.
+
+## Approved event publication
+
+After manually reviewing the source announcement/document and recording the
+event semantics and effective date, publish approved JSONL:
+
+```bash
+python scripts/publish_security_events.py \
+  --input-jsonl reviewed-security-events.jsonl \
+  --parent-manifest <announcement_manifest_id> \
+  --run-id reviewed-events-batch-001
+```
+
+Each approved row must include `security_code`, `source_record_id`,
+`event_type` and `revision_id`. The parent announcement supplies the
+canonical announcement date/time and source URL. A title match alone is not
+approval evidence.
+
+## Historical timeline audit
+
+Audit normalized event Parquet or JSONL:
 
 ```bash
 python scripts/audit_security_event_history.py \
@@ -38,25 +71,22 @@ python scripts/audit_security_event_history.py \
   --output reports/security-event-history-audit.json
 ```
 
-The expected-security file is optional. A security with no event rows is
-reported as unobserved/unknown; it is never classified as having no events.
-The CLI exits with code 2 for structural errors. Warnings remain in the report
-for review and do not imply complete historical coverage.
+The audit checks duplicate IDs, announcement/effective-date consistency,
+provenance, invalid intervals and same-day conflicting transitions. It builds
+risk-warning intervals only from explicit, unambiguous transitions. An
+ambiguous transition cuts the preceding interval; the timeline does not bridge
+an unknown state across that date. Explicit end dates close intervals.
 
-## Current limitations
+A security with no event rows is reported as unobserved/unknown, not as a
+security that never had a risk event.
+
+## Limitations and acceptance
 
 - A structurally consistent report is not proof of historical completeness.
-- Announcement discovery remains bounded by the CNINFO query scope and page
-  limit; truncated queries require additional collection windows.
-- Event semantics and effective dates still require human review against the
-  source announcement/document.
-- TQCenter and other providers are not marked as validated event sources.
-- Live source coverage and historical ST/*ST completeness remain pending.
-
-## Offline validation
-
-Run:
-
-```bash
-pytest tests/unit/test_security_event_history_audit.py tests/unit/test_security_event_history_audit_cli.py
-```
+- CNINFO discovery is bounded by query scope, page limit and the provider's
+  returned stock mapping; truncation must be resolved by narrower windows.
+- All event semantics and effective dates require review against source
+  announcements/documents.
+- TQCenter is not yet a validated historical ST-event source.
+- Live CNINFO historical coverage and complete ST/*ST histories remain pending
+  real-data acceptance.
