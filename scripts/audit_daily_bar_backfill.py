@@ -1,21 +1,25 @@
 """Audit whether an approved daily-bar backfill plan closed its exact coverage gaps.
 
-The audit compares the original plan with a fresh coverage report. It does not
-collect data or infer that a missing observation is a suspension/holiday.
+The audit compares an immutable review-only plan with a fresh coverage report.
+It never collects data or interprets missing observations as suspensions/holidays.
 """
 from __future__ import annotations
 
 import argparse
 import hashlib
 import json
-from datetime import date, datetime, timezone
+import re
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
 try:
-    from scripts.plan_daily_bar_backfill import build_daily_bar_backfill_plan
+    from scripts.plan_daily_bar_backfill import (
+        SOURCE_PRIORITY,
+        build_daily_bar_backfill_plan,
+    )
 except ModuleNotFoundError:  # direct execution: python scripts/audit_daily_bar_backfill.py
-    from plan_daily_bar_backfill import build_daily_bar_backfill_plan
+    from plan_daily_bar_backfill import SOURCE_PRIORITY, build_daily_bar_backfill_plan
 
 
 def _identity(domain: str, task: dict[str, Any]) -> tuple[str, ...]:
@@ -34,7 +38,7 @@ def _identity(domain: str, task: dict[str, Any]) -> tuple[str, ...]:
 def _date_set(values: Any, label: str) -> set[str]:
     if not isinstance(values, list):
         raise ValueError(f"{label} must be a list")
-    result = set()
+    result: set[str] = set()
     for value in values:
         if not isinstance(value, str):
             raise ValueError(f"{label} must contain ISO date strings")
@@ -48,9 +52,32 @@ def _date_set(values: Any, label: str) -> set[str]:
     return result
 
 
-def audit_daily_bar_backfill(plan_path: Path, coverage_report_path: Path) -> dict[str, Any]:
-    plan_raw = plan_path.read_bytes()
-    plan = json.loads(plan_raw.decode("utf-8"))
+def _validate_ranges(ranges: Any, days: set[str], label: str) -> None:
+    if not isinstance(ranges, list):
+        raise ValueError(f"{label} date_ranges must be a list")
+    expanded: set[str] = set()
+    for item in ranges:
+        if not isinstance(item, dict):
+            raise ValueError(f"{label} contains an invalid date range")
+        start, end = item.get("start_date"), item.get("end_date")
+        start_day = date.fromisoformat(start) if isinstance(start, str) else None
+        end_day = date.fromisoformat(end) if isinstance(end, str) else None
+        if start_day is None or end_day is None or start_day.isoformat() != start or end_day.isoformat() != end:
+            raise ValueError(f"{label} contains a non-canonical date range")
+        if end_day < start_day:
+            raise ValueError(f"{label} contains a reversed date range")
+        current = start_day
+        while current <= end_day:
+            value = current.isoformat()
+            if value in expanded:
+                raise ValueError(f"{label} date_ranges overlap")
+            expanded.add(value)
+            current += timedelta(days=1)
+    if expanded != days:
+        raise ValueError(f"{label} date_ranges do not match exact missing_dates")
+
+
+def _validate_plan(plan: Any) -> tuple[str, dict[tuple[str, ...], set[str]]]:
     if not isinstance(plan, dict) or plan.get("plan_version") != "1.1.0":
         raise ValueError("unsupported or malformed backfill plan")
     domain = plan.get("domain")
@@ -58,27 +85,58 @@ def audit_daily_bar_backfill(plan_path: Path, coverage_report_path: Path) -> dic
         raise ValueError("backfill plan has an unsupported domain")
     if plan.get("execution", {}).get("performed") is not False:
         raise ValueError("backfill plan must be a review-only, non-executed plan")
-    original_tasks = plan.get("tasks")
-    if not isinstance(original_tasks, list):
-        raise ValueError("backfill plan tasks must be a list")
+    if plan.get("calendar_baseline_complete") is not True:
+        raise ValueError("backfill plan lacks verified calendar baseline")
+    if domain == "stock" and plan.get("suspension_events_complete") is not True:
+        raise ValueError("backfill plan lacks verified suspension baseline")
+    priority = plan.get("source_priority")
+    if (
+        not isinstance(priority, list) or not priority
+        or priority[0] != "tqcenter" or len(priority) != len(set(priority))
+        or any(item not in SOURCE_PRIORITY for item in priority)
+    ):
+        raise ValueError("backfill plan has invalid TQCenter-first source priority")
+    digest = plan.get("input_report_sha256")
+    if not isinstance(digest, str) or re.fullmatch(r"[0-9a-f]{64}", digest) is None:
+        raise ValueError("backfill plan has an invalid input report SHA-256")
+    tasks = plan.get("tasks")
+    if not isinstance(tasks, list) or plan.get("task_count") != len(tasks):
+        raise ValueError("backfill plan task_count does not match tasks")
+    if plan.get("status") not in {"review_required", "no_backfill_required"}:
+        raise ValueError("backfill plan has an invalid status")
+    if (bool(tasks) != (plan["status"] == "review_required")):
+        raise ValueError("backfill plan status contradicts its tasks")
 
     original: dict[tuple[str, ...], set[str]] = {}
-    for task in original_tasks:
+    total = 0
+    for task in tasks:
         if not isinstance(task, dict):
             raise ValueError("backfill task must be an object")
         key = _identity(domain, task)
         if key in original:
             raise ValueError(f"duplicate backfill task identity: {key}")
+        if task.get("preferred_source") != priority[0]:
+            raise ValueError(f"backfill task {key} violates preferred source priority")
         dates = _date_set(task.get("missing_dates"), f"task {key} missing_dates")
         if not dates:
             raise ValueError(f"backfill task {key} has no missing dates")
         if task.get("missing_date_count") != len(dates):
             raise ValueError(f"backfill task {key} missing_date_count is inconsistent")
+        _validate_ranges(task.get("date_ranges"), dates, f"task {key}")
         original[key] = dates
+        total += len(dates)
+    if plan.get("missing_date_count") != total:
+        raise ValueError("backfill plan missing_date_count does not match task evidence")
+    return domain, original
 
-    # Reuse the strict plan builder to validate the post-collection report's
-    # calendar/suspension baselines, source totals, per-entity totals and exact
-    # missing-date evidence. Only the newly observed gaps are used below.
+
+def audit_daily_bar_backfill(plan_path: Path, coverage_report_path: Path) -> dict[str, Any]:
+    plan_raw = plan_path.read_bytes()
+    plan = json.loads(plan_raw.decode("utf-8"))
+    domain, original = _validate_plan(plan)
+
+    # Reuse the strict plan builder to validate post-collection calendar and
+    # suspension baselines, source totals, per-entity totals and exact dates.
     remaining_plan = build_daily_bar_backfill_plan(coverage_report_path, domain=domain)
     remaining: dict[tuple[str, ...], set[str]] = {}
     for task in remaining_plan["tasks"]:
@@ -104,20 +162,24 @@ def audit_daily_bar_backfill(plan_path: Path, coverage_report_path: Path) -> dic
         })
 
     newly_missing = []
-    for key, dates in remaining.items():
+    for key, dates in sorted(remaining.items()):
         extra = dates - original.get(key, set())
         if extra:
             newly_missing.append({"entity": list(key), "missing_dates": sorted(extra)})
 
     coverage_raw = coverage_report_path.read_bytes()
     coverage_payload = json.loads(coverage_raw.decode("utf-8"))
-    coverage_conflicts = coverage_payload.get("preferred_conflict_rows")
-    if coverage_conflicts is None:
-        coverage_conflicts = (coverage_payload.get("counts") or {}).get("preferred_conflict_rows", 0)
-    if isinstance(coverage_conflicts, bool) or not isinstance(coverage_conflicts, int) or coverage_conflicts < 0:
+    if not isinstance(coverage_payload, dict):
+        raise ValueError("post-collection coverage report must be a JSON object")
+    conflicts = coverage_payload.get("preferred_conflict_rows")
+    if conflicts is None:
+        conflicts = (coverage_payload.get("counts") or {}).get("preferred_conflict_rows", 0)
+    if isinstance(conflicts, bool) or not isinstance(conflicts, int) or conflicts < 0:
         raise ValueError("post-collection preferred_conflict_rows must be a non-negative integer")
 
-    if remaining_original_count:
+    if conflicts:
+        status = "source_conflict"
+    elif remaining_original_count:
         status = "partial"
     elif newly_missing:
         status = "original_gaps_resolved_new_gaps_detected"
@@ -125,7 +187,7 @@ def audit_daily_bar_backfill(plan_path: Path, coverage_report_path: Path) -> dic
         status = "resolved"
 
     return {
-        "audit_version": "1.0.0",
+        "audit_version": "1.1.0",
         "domain": domain,
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "status": status,
@@ -137,11 +199,11 @@ def audit_daily_bar_backfill(plan_path: Path, coverage_report_path: Path) -> dic
         "remaining_original_missing_date_count": remaining_original_count,
         "new_missing_date_count": sum(len(item["missing_dates"]) for item in newly_missing),
         "new_missing": newly_missing,
-        "preferred_conflict_rows": coverage_conflicts,
+        "preferred_conflict_rows": conflicts,
         "entities": rows,
         "execution": {
             "performed": False,
-            "note": "This is an evidence comparison only; it does not fetch or modify market data.",
+            "note": "Evidence comparison only; no provider is called and no market data is modified.",
         },
     }
 
@@ -157,7 +219,7 @@ def main() -> None:
     except (OSError, ValueError, json.JSONDecodeError) as exc:
         raise SystemExit(str(exc)) from exc
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
+    args.output.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(result, ensure_ascii=False, indent=2))
 
 
