@@ -30,7 +30,7 @@ from ashare_data.collection.protocol import CollectionRequest, CollectorRegistry
 from ashare_data.dataset_pipeline import build_dataset_table, publish_dataset
 from ashare_data.market_data import normalize_stock_daily
 from ashare_data.metadata import MetadataCatalog
-from ashare_data.quality.validator import QualityValidator
+from ashare_data.quality.validator import QualityValidator, write_quality_report
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -367,6 +367,10 @@ def main() -> None:
                     max_rows=args.max_rows, expected_start_date=start,
                     expected_end_date=end,
                 )
+                if not report.passed:
+                    # Failed quality results are evidence too. Preserve the
+                    # immutable report before the batch is isolated/retried.
+                    write_quality_report(report, data_root / "quality_reports")
                 relative_path = Path("normalized/market/stock_daily") / args.source / f"{batch_run_id}.parquet"
                 manifest, manifest_path = publish_dataset(
                     table, dataset_name="stock_daily", path=data_root / relative_path,
