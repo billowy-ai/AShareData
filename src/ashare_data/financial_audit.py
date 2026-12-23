@@ -207,6 +207,7 @@ def audit_financial_facts(
     observed_codes: set[str] = set()
     source_counts: dict[str, int] = defaultdict(int)
     pit_violations = 0
+    future_row_count = 0
     cutoff = _aware(as_of, "as_of") if as_of is not None else None
 
     for index, row in enumerate(rows):
@@ -252,10 +253,11 @@ def audit_financial_facts(
                 "source": row["source"], "revision_id": row["revision_id"],
             })
         seen.add(identity)
-        observed_codes.add(row["security_code"])
         source_counts[row["source"]] += 1
         if cutoff is not None and available > cutoff:
+            future_row_count += 1
             continue
+        observed_codes.add(row["security_code"])
 
     unobserved = sorted(set(expected) - observed_codes)
     for code in unobserved:
@@ -290,6 +292,7 @@ def audit_financial_facts(
         "unobserved_expected_security_count": len(unobserved),
         "unobserved_expected_security_codes": unobserved,
         "source_row_counts": dict(sorted(source_counts.items())),
+        "future_row_count_excluded_at_cutoff": future_row_count,
         "selected_fact_count": len(selected),
         "cross_source_conflict_count": conflict_count,
         "pit_violation_count": pit_violations,
