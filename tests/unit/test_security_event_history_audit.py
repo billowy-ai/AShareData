@@ -36,18 +36,21 @@ def test_audit_builds_half_open_intervals_from_explicit_transitions():
             "valid_from": date(2026, 1, 5), "valid_to": date(2026, 4, 1),
             "source_event_ids": ["a"], "temporal_precision": "effective_interval",
             "initial_state_before_valid_from": "unknown",
+            "interval_end_basis": "next_transition",
         },
         {
             "security_code": "600000.SH", "state": "*ST",
             "valid_from": date(2026, 4, 1), "valid_to": date(2026, 8, 1),
             "source_event_ids": ["b"], "temporal_precision": "effective_interval",
             "initial_state_before_valid_from": "unknown",
+            "interval_end_basis": "next_transition",
         },
         {
             "security_code": "600000.SH", "state": "none",
             "valid_from": date(2026, 8, 1), "valid_to": None,
             "source_event_ids": ["c"], "temporal_precision": "effective_interval",
             "initial_state_before_valid_from": "unknown",
+            "interval_end_basis": "open_ended_until_new_evidence",
         },
     ]
 
@@ -98,3 +101,44 @@ def test_audit_rejects_naive_announcement_timestamps():
 
     with pytest.raises(ValueError, match="timezone-aware"):
         audit_security_event_history([row])
+
+
+
+def test_ambiguous_transition_cuts_prior_interval_and_does_not_bridge_unknown_gap():
+    rows = [
+        event("a", "risk_warning_applied", date(2026, 1, 5), event_subtype="ST"),
+        event("b", "risk_warning_applied", date(2026, 3, 1), event_subtype="ST"),
+        event("c", "risk_warning_removed", date(2026, 3, 1)),
+        event("d", "risk_warning_applied", date(2026, 5, 1), event_subtype="*ST"),
+    ]
+    report = audit_security_event_history(rows)
+
+    assert report["error_count"] == 1
+    assert report["risk_warning_intervals"] == [
+        {
+            "security_code": "600000.SH", "state": "ST",
+            "valid_from": date(2026, 1, 5), "valid_to": date(2026, 3, 1),
+            "source_event_ids": ["a"], "temporal_precision": "effective_interval",
+            "initial_state_before_valid_from": "unknown",
+            "interval_end_basis": "next_transition",
+        },
+        {
+            "security_code": "600000.SH", "state": "*ST",
+            "valid_from": date(2026, 5, 1), "valid_to": None,
+            "source_event_ids": ["d"], "temporal_precision": "effective_interval",
+            "initial_state_before_valid_from": "unknown",
+            "interval_end_basis": "open_ended_until_new_evidence",
+        },
+    ]
+
+
+def test_explicit_end_date_closes_known_interval_without_inventing_following_state():
+    rows = [
+        event("a", "risk_warning_applied", date(2026, 1, 5),
+              event_subtype="ST", end_date=date(2026, 2, 1)),
+        event("b", "risk_warning_changed", date(2026, 3, 1), event_subtype="*ST"),
+    ]
+    report = audit_security_event_history(rows)
+
+    assert report["risk_warning_intervals"][0]["valid_to"] == date(2026, 2, 1)
+    assert report["risk_warning_intervals"][0]["interval_end_basis"] == "explicit_end_date_and_next_transition"
