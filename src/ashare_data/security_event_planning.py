@@ -97,8 +97,12 @@ def validate_cninfo_announcement_plan(plan: dict) -> dict:
     if plan_start > plan_end or isinstance(window_days, bool) or not isinstance(window_days, int) or not 1 <= window_days <= 7:
         raise ValueError("CNINFO plan date bounds/window_days are invalid")
     categories = plan.get("categories")
-    if not isinstance(categories, list) or not categories or len(set(categories)) != len(categories):
-        raise ValueError("CNINFO plan categories must be a unique non-empty list")
+    if (
+        not isinstance(categories, list) or not categories
+        or any(not isinstance(item, str) for item in categories)
+        or len(set(categories)) != len(categories)
+    ):
+        raise ValueError("CNINFO plan categories must be a unique non-empty string list")
     if set(categories) - set(CNINFO_CATEGORIES):
         raise ValueError("CNINFO plan contains unsupported categories")
     requests = plan.get("requests")
