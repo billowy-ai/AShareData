@@ -9,7 +9,9 @@ from typing import Any, Iterable, Mapping, Sequence
 def normalize_security_codes(values: Iterable[str]) -> tuple[str, ...]:
     result = []
     for value in values:
-        code = str(value).strip().upper()
+        if not isinstance(value, str):
+            raise TypeError("security codes must be strings")
+        code = value.strip().upper()
         if code and not code.startswith("#"):
             result.append(code)
     if not result:
@@ -79,6 +81,11 @@ def validate_financial_batch_checkpoint(
             raise ValueError("financial failed batch overlaps completed batches")
         if not isinstance(failed.get("error"), str) or not failed["error"]:
             raise ValueError("financial failed batch requires error")
-    if seen_codes != set(checkpoint.get("completed_security_codes", [])):
+    summary = checkpoint.get("completed_security_codes")
+    if not isinstance(summary, list) or any(not isinstance(code, str) for code in summary):
+        raise ValueError("financial checkpoint completed_security_codes must be a string list")
+    if len(set(summary)) != len(summary) or any(code not in universe_set for code in summary):
+        raise ValueError("financial checkpoint completed security summary is invalid")
+    if seen_codes != set(summary):
         raise ValueError("financial checkpoint completed security summary mismatch")
     return dict(checkpoint)
