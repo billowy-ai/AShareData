@@ -1406,7 +1406,7 @@ python scripts/collect_daily_bars.py \
     --stock-report data/reports/stock-daily-coverage.json \\
     --output data/reports/stock-daily-backfill-plan.json
   ```
-- 分批采集 CLI 汇总现已输出跨全部 checkpoint 批次的 `normalized_manifest_ids` / `normalized_manifest_paths`；单批次时额外保留旧版 `normalized_manifest_id` / `normalized_manifest_path` 兼容字段，多批次不再伪装成单一产物。
+- 分批采集 CLI 汇总现已输出跨全部 checkpoint 批次的 `normalized_manifest_ids` / `normalized_manifest_paths` 与实际 Parquet `normalized_data_paths`；单批次时额外保留 `normalized_manifest_id` / `normalized_manifest_path` / `normalized_data_path` 兼容字段，多批次不再伪装成单一产物。旧 checkpoint 缺少数据路径字段时按已记录的 batch run_id 确定性恢复路径。
 
 
 - 同步补充：`audit_index_daily_coverage(..., include_missing_dates=True)` 和 `audit_industry_daily_coverage(..., include_missing_dates=True)` 也可输出完整精确缺失日期，供后续指数/行业补采计划复用。补采计划 CLI 现已支持 `--domain stock|index|industry`；股票额外要求停复牌基准完整，指数/行业只要求交易日历基准完整。
