@@ -1,8 +1,6 @@
-batch_id: 2026-12-23-d03-resumable-batches-and-market-coverage
+batch_id: 2026-12-23-d03-ci-failure-fix
 branch: future
 scope:
-  - deterministic batched stock daily collection with checkpoint resume and failed-security isolation
-  - stock/index/industry coverage audit precedence and boundary validation
-  - unified market daily coverage acceptance report
-  - extend bounded TQCenter evidence plan to stock and index samples
-summary: "Validate the consolidated D03 batch before Windows TQCenter evidence collection."
+  - initialize source configuration before constructing daily collection request metadata
+  - align suspension-baseline coverage test with concrete-gap-first audit semantics
+summary: "Re-run consolidated CI after correcting both failures from Batch CI 51265933485."
