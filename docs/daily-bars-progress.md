@@ -1398,3 +1398,12 @@ python scripts/collect_daily_bars.py \
 - 计划保留证券代码、精确 missing_dates、仅合并自然日连续区间的 date_ranges、来源优先级、输入报告 SHA-256 和基准完整性证据。
 - 日历或停复牌基准未验证、缺少精确日期、计数不一致、存在越界行情时，计划生成会被拒绝；不允许从抽样 missing_samples 推断全量缺口。
 - 使用前提：覆盖审计调用方需启用 `include_missing_dates=True` 并将报告完整保存。当前真实数据源和 Windows TQCenter 数据尚未验收；本批离线测试尚待集中 CI。
+
+
+- 补采报告生成时，在调用 `audit_stock_daily_coverage(...)` 时设置 `include_missing_dates=True`；随后可执行：
+  ```bash
+  python scripts/plan_daily_bar_backfill.py \\
+    --stock-report data/reports/stock-daily-coverage.json \\
+    --output data/reports/stock-daily-backfill-plan.json
+  ```
+- 分批采集 CLI 汇总现已输出跨全部 checkpoint 批次的 `normalized_manifest_ids` / `normalized_manifest_paths`；单批次时额外保留旧版 `normalized_manifest_id` / `normalized_manifest_path` 兼容字段，多批次不再伪装成单一产物。
