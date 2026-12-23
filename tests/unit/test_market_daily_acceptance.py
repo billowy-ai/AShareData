@@ -11,12 +11,29 @@ def _report(path: Path, *, status="complete", mismatch=0, conflict=0, domain="st
         "row_count": 10,
         "counts": {"mismatch": mismatch, "coverage_gap": 0},
         "preferred_conflict_rows": conflict,
-        "coverage_audit": {"status": status, "calendar_baseline_complete": status != "calendar_baseline_unverified"},
+        "coverage_audit": {
+            "status": status,
+            "calendar_baseline_complete": status != "calendar_baseline_unverified",
+            "suspension_events_complete": status != "suspension_baseline_unverified",
+            "sources": {
+                "tqcenter": {
+                    "expected_rows": 10, "observed_rows": 10,
+                    "missing_rows": 0, "out_of_scope_rows": 0,
+                },
+            },
+        },
     }
     if domain == "industry":
         payload = {
             "status": status, "preferred_conflict_rows": conflict,
             "row_count": 10, "counts": {"mismatch": mismatch, "coverage_gap": 0},
+            "calendar_baseline_complete": status != "calendar_baseline_unverified",
+            "sources": {
+                "preferred": {
+                    "expected_rows": 10, "observed_rows": 10,
+                    "missing_rows": 0, "out_of_scope_rows": 0,
+                },
+            },
         }
     path.write_text(json.dumps(payload), encoding="utf-8")
     return path
@@ -77,7 +94,65 @@ def test_market_daily_acceptance_counts_missing_provider_as_coverage_gap(tmp_pat
     payload = {
         "row_count": 5, "counts": {"mismatch": 0, "coverage_gap": 2},
         "preferred_conflict_rows": 0,
-        "coverage_audit": {"status": "complete"},
+        "coverage_audit": {
+            "status": "complete", "calendar_baseline_complete": True,
+            "suspension_events_complete": True,
+            "sources": {
+                "tqcenter": {
+                    "expected_rows": 5, "observed_rows": 5,
+                    "missing_rows": 0, "out_of_scope_rows": 0,
+                },
+            },
+        },
     }
     path.write_text(json.dumps(payload), encoding="utf-8")
     assert build_market_daily_acceptance({"stock": path})["status"] == "coverage_gap"
+
+
+
+def test_market_daily_acceptance_detects_source_gap_even_if_summary_says_complete(tmp_path):
+    path = tmp_path / "inconsistent-stock.json"
+    payload = {
+        "row_count": 5, "counts": {"mismatch": 0, "coverage_gap": 0},
+        "preferred_conflict_rows": 0,
+        "coverage_audit": {
+            "status": "complete", "calendar_baseline_complete": True,
+            "suspension_events_complete": True,
+            "sources": {
+                "tqcenter": {
+                    "expected_rows": 5, "observed_rows": 4,
+                    "missing_rows": 1, "out_of_scope_rows": 0,
+                },
+            },
+        },
+    }
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    result = build_market_daily_acceptance({"stock": path})
+    assert result["status"] == "coverage_gap"
+    assert result["domains"]["stock"]["reported_status"] == "complete"
+    assert result["domains"]["stock"]["source_missing_rows"] == 1
+
+
+def test_market_daily_acceptance_does_not_trust_complete_when_calendar_is_unverified(tmp_path):
+    path = _report(tmp_path / "calendar-unverified.json")
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    payload["coverage_audit"]["calendar_baseline_complete"] = False
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    assert build_market_daily_acceptance({"stock": path})["status"] == "calendar_baseline_unverified"
+
+
+def test_market_daily_acceptance_requires_stock_suspension_baseline_flag(tmp_path):
+    path = _report(tmp_path / "suspension-unverified.json")
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    payload["coverage_audit"]["suspension_events_complete"] = False
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    assert build_market_daily_acceptance({"stock": path})["status"] == "suspension_baseline_unverified"
+
+
+def test_market_daily_acceptance_rejects_inconsistent_source_counts(tmp_path):
+    path = _report(tmp_path / "bad-counts.json")
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    payload["coverage_audit"]["sources"]["tqcenter"]["observed_rows"] = 9
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    with pytest.raises(ValueError, match="observed_rows"):
+        build_market_daily_acceptance({"stock": path})

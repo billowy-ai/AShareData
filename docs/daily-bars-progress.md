@@ -1364,3 +1364,12 @@ python scripts/collect_daily_bars.py \
 
 - 若 NORMALIZED Parquet 已经存在而 Manifest/Catalog/checkpoint 发布失败，批次执行器不再将该异常误判为数据源故障并拆分证券；它保留原批次 run_id，将该批次标记为 publication_incomplete 并记录失败证券，后续 --resume 以同一批次身份完成恢复。这样不会因拆分产生重复 RAW 采集和孤立父批次产物。
 - 离线测试已补充发布中断恢复、冲突 Parquet 拒绝、质量报告幂等和不同验证结果拒绝。尚未运行 pytest/CI；Windows TQCenter 真实数据未验收。
+
+
+### D03 统一行情验收门禁的证据一致性补强（2026-12-24）
+
+- 统一验收不再只相信上游报告的顶层 `status`；逐来源核验 `expected_rows / observed_rows / missing_rows / out_of_scope_rows`。
+- 任一来源存在缺失或越界记录，即使上游状态误标为 `complete`，统一状态仍为 `coverage_gap`。
+- 强制核验日历基准布尔值；股票报告还必须显式声明停复牌基准完整性。顶层状态与证据字段矛盾时，按证据降级为 baseline_unverified。
+- 来源计数必须满足 `observed_rows + missing_rows == expected_rows`，防止损坏或不一致报告通过门禁。
+- 新增离线回归测试覆盖错误 complete、日历/停复牌基准未验证和来源计数矛盾。该批测试代码已添加，尚未执行本地 pytest 或集中 CI；真实数据源覆盖仍待 Windows/本地验收。
