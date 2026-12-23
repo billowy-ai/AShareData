@@ -12,7 +12,10 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any
 
-try:\n    from scripts.plan_daily_bar_backfill import build_daily_bar_backfill_plan\nexcept ModuleNotFoundError:  # direct execution: python scripts/audit_daily_bar_backfill.py\n    from plan_daily_bar_backfill import build_daily_bar_backfill_plan
+try:
+    from scripts.plan_daily_bar_backfill import build_daily_bar_backfill_plan
+except ModuleNotFoundError:  # direct execution: python scripts/audit_daily_bar_backfill.py
+    from plan_daily_bar_backfill import build_daily_bar_backfill_plan
 
 
 def _identity(domain: str, task: dict[str, Any]) -> tuple[str, ...]:
