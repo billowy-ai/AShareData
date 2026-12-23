@@ -480,8 +480,11 @@ def main() -> None:
         if isinstance(item.get("normalized_manifest_path"), str)
     ]
     normalized_data_paths = [
-        item["normalized_data_path"] for item in published_batches
-        if isinstance(item.get("normalized_data_path"), str)
+        item.get("normalized_data_path") or str(
+            data_root / "normalized" / "market" / "stock_daily"
+            / args.source / f"{item['run_id']}.parquet"
+        )
+        for item in published_batches
     ]
     summary = {
         "source": args.source, "security_count": len(codes),
