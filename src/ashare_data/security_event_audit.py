@@ -139,6 +139,9 @@ def audit_security_event_history(
                 timeline_events.append((effective_date, None, event_ids, None))
                 continue
             event_type, subtype, end_date = next(iter(semantics))
+            if end_date is not None and end_date <= effective_date:
+                timeline_events.append((effective_date, None, event_ids, None))
+                continue
             if event_type == "risk_warning_removed":
                 state = "none"
             elif event_type == "risk_warning_applied":
