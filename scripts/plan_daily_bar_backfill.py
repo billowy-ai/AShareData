@@ -91,15 +91,33 @@ def build_daily_bar_backfill_plan(
         if not isinstance(security_rows, list):
             raise ValueError(f"{source_id} report lacks per-security coverage evidence")
         source_gap_total = 0
+        source_expected_total = 0
+        source_observed_total = 0
+        source_out_of_scope_total = 0
         for item in security_rows:
             if not isinstance(item, dict):
                 raise ValueError(f"{source_id} security coverage row must be an object")
             code = item.get("security_code")
             if not isinstance(code, str) or not code:
                 raise ValueError(f"{source_id} security coverage row has invalid security_code")
+            row_expected = item.get("expected_rows")
+            row_observed = item.get("observed_rows")
             row_missing = item.get("missing_rows")
-            if isinstance(row_missing, bool) or not isinstance(row_missing, int) or row_missing < 0:
-                raise ValueError(f"{source_id} {code} missing_rows must be a non-negative integer")
+            row_out_of_scope = item.get("out_of_scope_rows")
+            for label, value in (("expected_rows", row_expected), ("observed_rows", row_observed),
+                                 ("missing_rows", row_missing), ("out_of_scope_rows", row_out_of_scope)):
+                if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+                    raise ValueError(f"{source_id} {code} {label} must be a non-negative integer")
+            if row_observed + row_missing != row_expected:
+                raise ValueError(f"{source_id} {code} security coverage counts are inconsistent")
+            if row_out_of_scope:
+                raise ValueError(f"{source_id} {code} contains out-of-scope rows")
+            source_expected_total += row_expected
+            source_observed_total += row_observed
+            source_gap_total += row_missing
+            source_out_of_scope_total += row_out_of_scope
+            if source_id != target_source:
+                continue
             exact = item.get("missing_trade_dates")
             if not isinstance(exact, list):
                 raise ValueError(
@@ -109,12 +127,14 @@ def build_daily_bar_backfill_plan(
             parsed = [_date(value, label=f"{source_id} {code} missing_trade_dates") for value in exact]
             if parsed != sorted(set(parsed)) or len(parsed) != row_missing:
                 raise ValueError(f"{source_id} {code} exact missing dates do not match missing_rows")
-            source_gap_total += row_missing
-            if parsed and source_id == target_source:
+            if parsed:
                 gaps.setdefault(code, set()).update(parsed)
                 evidence_sources.setdefault(code, set()).add(source_id)
-        if source_gap_total != missing:
-            raise ValueError(f"{source_id} per-security missing rows do not match source summary")
+        if (
+            source_gap_total != missing or source_expected_total != expected
+            or source_observed_total != observed or source_out_of_scope_total != out_of_scope
+        ):
+            raise ValueError(f"{source_id} per-security coverage counts do not match source summary")
 
     tasks = []
     for code in sorted(gaps):
