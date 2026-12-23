@@ -128,7 +128,7 @@ def build_daily_bar_backfill_plan(
                 "expected": item.get("expected_rows"),
                 "observed": item.get("observed_rows"),
                 "missing": item.get("missing_rows"),
-                "out_of_scope": item.get("out_of_scope_rows"),
+                "out_of_scope": item.get("out_of_scope_rows", 0),
             }
             for label, value in counts.items():
                 if isinstance(value, bool) or not isinstance(value, int) or value < 0:
