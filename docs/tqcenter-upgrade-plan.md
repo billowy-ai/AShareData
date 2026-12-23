@@ -270,3 +270,10 @@ GitHub Actions 只跑离线代码/fixture/少量受控结构检查。TQCenter �
 - 限制每次最多 10 只证券、单请求日期跨度最多 15,000 天、单包最多 100 次调用；不自动重试、不自动发现全市场。
 - 新增 phase-1、phase-1B adjustment experiment、phase-2 company actions/share capital/financial 三份计划。
 - 尚未覆盖参数签名不明确的板块目录、涨跌停和市场统计接口；待本机签名/文档核实后添加计划，不猜测参数。
+
+
+### T1 股票与指数行情证据计划补充（2026-12-23）
+
+- `configs/tqcenter/evidence-phase-1.json` 已加入上证综指 `000001.SH` 与深证成指 `399001.SZ` 的未复权日线请求，与股票样本使用相同 `get_market_data` 原生接口。
+- 证据包会分别保留股票/指数响应的 DataFrame index、columns、dtypes 和原始记录；成交量/成交额单位必须分开核验，不能假设股票和指数单位一致。
+- 该计划仅是有界 Windows 取证请求，不代表接口已经真实运行或单位已确认。
