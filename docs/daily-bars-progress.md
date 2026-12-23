@@ -1361,4 +1361,6 @@ python scripts/collect_daily_bars.py \
 - Manifest 的 collected_at 取已持久化质量报告时间，确保恢复发布生成相同的内容寻址 Manifest。
 - 股票日线恢复时使用 RAW Manifest 的 collected_at 作为标准化记录 collected_at，避免重启后时间戳变化造成 Parquet 内容不一致。
 - 目标恢复顺序：RAW Manifest → NORMALIZED Parquet → Quality Report → Manifest 文件 → DuckDB Catalog → batch checkpoint。任一步中断后允许重跑，但任何内容冲突都必须停止并保留现场。
+
+- 若 NORMALIZED Parquet 已经存在而 Manifest/Catalog/checkpoint 发布失败，批次执行器不再将该异常误判为数据源故障并拆分证券；它保留原批次 run_id，将该批次标记为 publication_incomplete 并记录失败证券，后续 --resume 以同一批次身份完成恢复。这样不会因拆分产生重复 RAW 采集和孤立父批次产物。
 - 离线测试已补充发布中断恢复、冲突 Parquet 拒绝、质量报告幂等和不同验证结果拒绝。尚未运行 pytest/CI；Windows TQCenter 真实数据未验收。
