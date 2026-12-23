@@ -368,3 +368,46 @@ def test_industry_coverage_reports_gap_before_calendar_warning_and_rejects_dupli
             industry_ranges={identity: (date(2020, 1, 1), None)},
             calendar_baseline_complete=True,
         )
+
+
+
+def test_daily_bar_coverage_reports_per_security_missing_distribution():
+    from ashare_data.market_data_reconciliation import audit_stock_daily_coverage
+
+    day = date(2026, 1, 5)
+    report = audit_stock_daily_coverage(
+        {"tqcenter": [{"security_code": "600000.SH", "trade_date": day}]},
+        expected_trade_dates=[day],
+        security_ranges={
+            "600000.SH": (date(2020, 1, 1), None),
+            "000001.SZ": (date(2020, 1, 1), None),
+            "300750.SZ": (date(2020, 1, 1), None),
+        },
+        calendar_baseline_complete=True, suspension_events_complete=True,
+    )
+    source = report["sources"]["tqcenter"]
+    assert source["missing_security_count"] == 2
+    assert source["fully_missing_security_count"] == 2
+    by_code = {item["security_code"]: item for item in source["security_coverage"]}
+    assert by_code["600000.SH"]["coverage_ratio"] == 1.0
+    assert by_code["000001.SZ"]["coverage_ratio"] == 0.0
+    assert by_code["300750.SZ"]["missing_rows"] == 1
+    assert [item["security_code"] for item in source["worst_coverage_samples"]] == [
+        "000001.SZ", "300750.SZ",
+    ]
+
+
+def test_daily_bar_coverage_reports_partial_security_gap_separately():
+    from ashare_data.market_data_reconciliation import audit_stock_daily_coverage
+
+    days = [date(2026, 1, 5), date(2026, 1, 6)]
+    report = audit_stock_daily_coverage(
+        {"tqcenter": [{"security_code": "600000.SH", "trade_date": days[0]}]},
+        expected_trade_dates=days,
+        security_ranges={"600000.SH": (date(2020, 1, 1), None)},
+        calendar_baseline_complete=True, suspension_events_complete=True,
+    )
+    source = report["sources"]["tqcenter"]
+    assert source["missing_security_count"] == 1
+    assert source["fully_missing_security_count"] == 0
+    assert source["security_coverage"][0]["missing_rows"] == 1

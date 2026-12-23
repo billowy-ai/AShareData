@@ -176,11 +176,17 @@ def audit_stock_daily_coverage(
     if not expected:
         raise ValueError("calendar, security ranges and suspensions produce no expected daily bars")
 
+    expected_by_security: dict[str, int] = defaultdict(int)
+    for code, _day in expected:
+        expected_by_security[code] += 1
+
     source_reports = {}
     for source, rows in sorted(source_rows.items()):
         if source not in {"baostock", "akshare", "tqcenter", "preferred"}:
             raise ValueError(f"unsupported daily-bars source: {source}")
         observed = set()
+        observed_by_security: dict[str, int] = defaultdict(int)
+        out_of_scope_by_security: dict[str, int] = defaultdict(int)
         out_of_scope = []
         out_of_scope_count = 0
         for row in rows:
@@ -191,6 +197,7 @@ def audit_stock_daily_coverage(
                 raise ValueError("daily-bar coverage requires security_code and date trade_date")
             if code not in canonical_ranges or (code, day) not in expected:
                 out_of_scope_count += 1
+                out_of_scope_by_security[code] += 1
                 if len(out_of_scope) < sample_limit:
                     out_of_scope.append({"security_code": code, "trade_date": day.isoformat()})
                 continue
@@ -198,13 +205,40 @@ def audit_stock_daily_coverage(
             if key in observed:
                 raise ValueError(f"duplicate daily bar for {source}: {code} {day}")
             observed.add(key)
+            observed_by_security[code] += 1
         missing = expected - observed
+        security_coverage = []
+        for code in sorted(canonical_ranges):
+            expected_count = expected_by_security.get(code, 0)
+            observed_count = observed_by_security.get(code, 0)
+            missing_count = expected_count - observed_count
+            security_coverage.append({
+                "security_code": code,
+                "expected_rows": expected_count,
+                "observed_rows": observed_count,
+                "missing_rows": missing_count,
+                "out_of_scope_rows": out_of_scope_by_security.get(code, 0),
+                "coverage_ratio": round(observed_count / expected_count, 6) if expected_count else None,
+            })
+        missing_security_count = sum(item["missing_rows"] > 0 for item in security_coverage)
+        fully_missing_security_count = sum(
+            item["expected_rows"] > 0 and item["observed_rows"] == 0
+            for item in security_coverage
+        )
+        worst_coverage = sorted(
+            (item for item in security_coverage if item["missing_rows"] > 0),
+            key=lambda item: (-item["missing_rows"], item["coverage_ratio"], item["security_code"]),
+        )[:sample_limit]
         source_reports[source] = {
             "expected_rows": len(expected),
             "observed_rows": len(observed),
             "missing_rows": len(missing),
             "coverage_ratio": round(len(observed) / len(expected), 6),
             "out_of_scope_rows": out_of_scope_count,
+            "missing_security_count": missing_security_count,
+            "fully_missing_security_count": fully_missing_security_count,
+            "security_coverage": security_coverage,
+            "worst_coverage_samples": worst_coverage,
             "missing_samples": [
                 {"security_code": code, "trade_date": day.isoformat()}
                 for code, day in sorted(missing)[:sample_limit]
