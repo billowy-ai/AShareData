@@ -410,6 +410,7 @@ def main() -> None:
                     "raw_manifest_id": raw_result.manifest_id,
                     "normalized_manifest_id": manifest.manifest_id,
                     "normalized_manifest_path": str(manifest_path),
+                    "normalized_data_path": str(normalized_target),
                     "raw_row_count": raw_result.row_count,
                     "normalized_row_count": table.num_rows,
                     "quality_passed": report.passed,
@@ -478,6 +479,10 @@ def main() -> None:
         item["normalized_manifest_path"] for item in published_batches
         if isinstance(item.get("normalized_manifest_path"), str)
     ]
+    normalized_data_paths = [
+        item["normalized_data_path"] for item in published_batches
+        if isinstance(item.get("normalized_data_path"), str)
+    ]
     summary = {
         "source": args.source, "security_count": len(codes),
         "completed_security_count": len(completed),
@@ -496,6 +501,7 @@ def main() -> None:
         # invocations, so callers can consume every output after --resume.
         "normalized_manifest_ids": normalized_manifest_ids,
         "normalized_manifest_paths": normalized_manifest_paths,
+        "normalized_data_paths": normalized_data_paths,
         # Preserve the legacy singular fields for the common one-batch case.
         # Multi-batch runs must use the plural fields to avoid implying that
         # the entire universe lives in one Parquet file or manifest.
@@ -503,6 +509,9 @@ def main() -> None:
             "normalized_manifest_id": normalized_manifest_ids[0],
             "normalized_manifest_path": normalized_manifest_paths[0],
         } if len(normalized_manifest_ids) == 1 and len(normalized_manifest_paths) == 1 else {}),
+        **({
+            "normalized_data_path": normalized_data_paths[0],
+        } if len(normalized_data_paths) == 1 else {}),
         "checkpoint_path": str(checkpoint_path),
         "resume_enabled": args.resume,
         "adjustment": "none",
