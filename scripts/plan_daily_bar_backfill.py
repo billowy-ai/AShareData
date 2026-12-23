@@ -65,8 +65,11 @@ def build_daily_bar_backfill_plan(
     ):
         raise ValueError("source_priority must be a unique ordered subset of supported sources")
 
-    # Build a union of exact missing keys, then assign the preferred source.
-    # TQCenter remains first; alternate providers are explicitly fallbacks only.
+    # Plan repairs against preferred TQCenter observations. A "preferred"
+    # audit can be used when the report comes from the DERIVED dataset.
+    target_source = "tqcenter" if "tqcenter" in sources else "preferred"
+    if target_source not in sources:
+        raise ValueError("coverage report must include tqcenter or preferred source evidence")
     gaps: dict[str, set[date]] = {}
     evidence_sources: dict[str, set[str]] = {}
     for source_id, source_report in sources.items():
@@ -107,7 +110,7 @@ def build_daily_bar_backfill_plan(
             if parsed != sorted(set(parsed)) or len(parsed) != row_missing:
                 raise ValueError(f"{source_id} {code} exact missing dates do not match missing_rows")
             source_gap_total += row_missing
-            if parsed:
+            if parsed and source_id == target_source:
                 gaps.setdefault(code, set()).update(parsed)
                 evidence_sources.setdefault(code, set()).add(source_id)
         if source_gap_total != missing:
@@ -119,8 +122,8 @@ def build_daily_bar_backfill_plan(
         candidates = [source for source in source_priority if source in sources]
         tasks.append({
             "security_code": code,
-            "preferred_source": candidates[0] if candidates else source_priority[0],
-            "fallback_sources": candidates[1:],
+            "preferred_source": source_priority[0],
+            "fallback_sources": [source for source in candidates if source != source_priority[0]],
             "source_evidence": sorted(evidence_sources[code]),
             "missing_dates": [day.isoformat() for day in missing_days],
             "date_ranges": _ranges(missing_days),
