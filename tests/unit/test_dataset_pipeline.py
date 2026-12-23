@@ -61,10 +61,13 @@ def test_publish_recovers_after_parquet_was_written_before_manifest(tmp_path):
  data=tmp_path/"data"; target=data/"normalized"/"trade_calendar"/"recovery.parquet"
  target.parent.mkdir(parents=True)
  from ashare_data.storage.parquet import write_parquet
+ from ashare_data.quality import write_quality_report
  write_parquet(table,target)
+ write_quality_report(report,data/"quality_reports")
+ resumed_report=validator.validate_table("trade_calendar",table,run_id="calendar-recovery")
  with MetadataCatalog(tmp_path/"catalog.duckdb") as catalog:
   catalog.register_source_registry(load_source_registry(ROOT/"configs/sources/registry.yaml"))
-  manifest,path=publish_dataset(table,dataset_name="trade_calendar",path=target,data_root=data,manifest_root=tmp_path/"manifests",catalog=catalog,source_id="baostock",run_id="calendar-recovery",dataset_version="1.0.0",schema_registry_path=ROOT/"configs/schemas/registry.yaml",code_version="test",quality_report=report,min_date=date(2026,1,2),max_date=date(2026,1,2))
+  manifest,path=publish_dataset(table,dataset_name="trade_calendar",path=target,data_root=data,manifest_root=tmp_path/"manifests",catalog=catalog,source_id="baostock",run_id="calendar-recovery",dataset_version="1.0.0",schema_registry_path=ROOT/"configs/schemas/registry.yaml",code_version="test",quality_report=resumed_report,min_date=date(2026,1,2),max_date=date(2026,1,2))
   assert target.exists() and path.exists()
   assert catalog.list_manifests("trade_calendar")[0]["manifest_id"]==manifest.manifest_id
 

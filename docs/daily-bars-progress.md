@@ -1352,3 +1352,13 @@ python scripts/collect_daily_bars.py \
 - 已发布批次记录必须包含 run_id、非空证券清单和布尔型 quality_passed；同一证券不能在多个已发布批次中重复出现。
 - 对未通过质量校验的批次，先保留不可覆盖的质量报告，再进入二分隔离/单证券失败记录流程，避免只留下异常字符串而丢失具体质量检查项。
 - 本次仅提交代码和离线测试；尚未运行 pytest/CI，也未进行 Windows TQCenter 真实采集。恢复时如遇历史 checkpoint 校验失败，应先保留原文件并检查内容，不要直接删除或改写。
+
+
+### D03 发布中断恢复（2026-12-23）
+
+- NORMALIZED Parquet 已存在时，发布流程只在文件可读、Schema 一致且 Arrow 表内容完全一致的情况下复用；损坏或冲突文件拒绝覆盖。
+- 质量报告以验证结果为幂等键：仅 checked_at 不同且其余验证结果完全一致时复用原报告；检查项、样本或通过状态变化则拒绝复用。
+- Manifest 的 collected_at 取已持久化质量报告时间，确保恢复发布生成相同的内容寻址 Manifest。
+- 股票日线恢复时使用 RAW Manifest 的 collected_at 作为标准化记录 collected_at，避免重启后时间戳变化造成 Parquet 内容不一致。
+- 目标恢复顺序：RAW Manifest → NORMALIZED Parquet → Quality Report → Manifest 文件 → DuckDB Catalog → batch checkpoint。任一步中断后允许重跑，但任何内容冲突都必须停止并保留现场。
+- 离线测试已补充发布中断恢复、冲突 Parquet 拒绝、质量报告幂等和不同验证结果拒绝。尚未运行 pytest/CI；Windows TQCenter 真实数据未验收。

@@ -106,9 +106,11 @@ def test_validate_parquet_and_persist_immutable_report(tmp_path):
     target = write_quality_report(report, tmp_path / "reports")
     assert target.exists()
     assert '"passed": true' in target.read_text(encoding="utf-8")
-    with pytest.raises(FileExistsError, match="different content"):
-        changed = _validator().validate_table("stock_daily", table, run_id="parquet-run")
-        write_quality_report(changed, tmp_path / "reports")
+    changed = _validator().validate_table("stock_daily", table, run_id="parquet-run")
+    assert write_quality_report(changed, tmp_path / "reports") == target
+    different = _validator().validate_table("stock_daily", _table(invalid=True), run_id="parquet-run")
+    with pytest.raises(FileExistsError, match="different validation results"):
+        write_quality_report(different, tmp_path / "reports")
 
 
 def test_quality_validator_rejects_unknown_rule_dataset(tmp_path):

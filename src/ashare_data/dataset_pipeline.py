@@ -5,6 +5,7 @@ normalized rows and provides the shared Arrow/quality/Parquet/manifest/catalog
 publication path for local full collection and bounded CI samples.
 """
 from __future__ import annotations
+import json
 from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any, Iterable, Mapping
@@ -72,6 +73,11 @@ def publish_dataset(table:pa.Table,*,dataset_name:str,path:str|Path,data_root:st
     else:
         write_parquet(table,target)
     quality_path=write_quality_report(quality_report,root/"quality_reports")
+    # Reuse the immutable report's original check timestamp. A resumed
+    # validation may run later, but identical results must yield the same
+    # content-addressed manifest.
+    persisted_report=json.loads(quality_path.read_text(encoding="utf-8"))
+    manifest_collected_at=datetime.fromisoformat(persisted_report["checked_at"])
     files=[file_record(target,root=root,row_count=table.num_rows),
            file_record(quality_path,root=root)]
     manifest=build_manifest(dataset_name=dataset_name,dataset_version=dataset_version,
