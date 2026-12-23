@@ -57,7 +57,7 @@ def main() -> int:
     ))
     parser.add_argument("--report-type", choices=("announce_time", "tag_time"), default="announce_time")
     parser.add_argument("--tqcenter-callable")
-    parser.add_argument("--tqcenter-initialize-path", type=Path, default=ROOT / "scripts")
+    parser.add_argument("--tqcenter-initialize-path", type=Path, default=ROOT / "scripts" / "collect_tqcenter_financial_facts.py")
     parser.add_argument("--max-rows-per-security", type=int, default=10000)
     parser.add_argument("--data-root", type=Path, default=ROOT / "data")
     parser.add_argument("--raw-root", type=Path, default=ROOT / "data" / "raw")
@@ -91,6 +91,12 @@ def main() -> int:
         "report_type": args.report_type, "batch_size": batch_size,
         "max_rows_per_security": args.max_rows_per_security,
         "code_version": args.code_version,
+        "tqcenter_callable": args.tqcenter_callable,
+        "tqcenter_initialize_path": str(args.tqcenter_initialize_path.resolve()),
+        "data_root": str(args.data_root.resolve()),
+        "raw_root": str(args.raw_root.resolve()),
+        "manifest_root": str(args.manifest_root.resolve()),
+        "catalog_path": str(args.catalog_path.resolve()),
     })
     args.checkpoint.parent.mkdir(parents=True, exist_ok=True)
     if args.checkpoint.exists():
