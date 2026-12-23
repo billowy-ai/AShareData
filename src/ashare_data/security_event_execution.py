@@ -19,8 +19,12 @@ def validate_security_event_checkpoint(
     if checkpoint.get("plan_fingerprint") != fingerprint:
         raise ValueError("security-event checkpoint plan fingerprint mismatch")
     completed = checkpoint.get("completed_request_ids")
-    if not isinstance(completed, list) or len(set(completed)) != len(completed):
-        raise ValueError("security-event checkpoint completed IDs must be unique")
+    if (
+        not isinstance(completed, list)
+        or any(not isinstance(item, str) for item in completed)
+        or len(set(completed)) != len(completed)
+    ):
+        raise ValueError("security-event checkpoint completed IDs must be unique strings")
     allowed = set(request_ids)
     if any(not isinstance(item, str) or item not in allowed for item in completed):
         raise ValueError("security-event checkpoint contains request outside plan")
@@ -29,7 +33,7 @@ def validate_security_event_checkpoint(
         if not isinstance(failed, Mapping):
             raise ValueError("security-event failed_request must be an object or null")
         request_id = failed.get("request_id")
-        if request_id not in allowed or request_id in completed:
+        if not isinstance(request_id, str) or request_id not in allowed or request_id in completed:
             raise ValueError("security-event failed request is invalid or already completed")
         if not isinstance(failed.get("error"), str) or not failed["error"]:
             raise ValueError("security-event failed request requires error")
