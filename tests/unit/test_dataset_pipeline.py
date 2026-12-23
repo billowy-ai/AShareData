@@ -52,3 +52,32 @@ def test_index_constituent_snapshot_schema_and_quality_pipeline(tmp_path):
    quality_report=report,min_date=date(2026,12,18),max_date=date(2026,12,18))
   assert path.exists() and target.exists()
   assert manifest.layer=="NORMALIZED" and manifest.row_count==1
+
+
+def test_publish_recovers_after_parquet_was_written_before_manifest(tmp_path):
+ validator=QualityValidator(ROOT/"configs/schemas/registry.yaml",ROOT/"configs/quality/rules.yaml")
+ row={"market":"CN","trade_date":date(2026,1,2),"is_open":True,"source":"fixture","collected_at":datetime(2026,1,3,tzinfo=timezone.utc)}
+ table,report=build_dataset_table([row],dataset_name="trade_calendar",registry_path=ROOT/"configs/schemas/registry.yaml",validator=validator,run_id="calendar-recovery")
+ data=tmp_path/"data"; target=data/"normalized"/"trade_calendar"/"recovery.parquet"
+ target.parent.mkdir(parents=True)
+ from ashare_data.storage.parquet import write_parquet
+ write_parquet(table,target)
+ with MetadataCatalog(tmp_path/"catalog.duckdb") as catalog:
+  catalog.register_source_registry(load_source_registry(ROOT/"configs/sources/registry.yaml"))
+  manifest,path=publish_dataset(table,dataset_name="trade_calendar",path=target,data_root=data,manifest_root=tmp_path/"manifests",catalog=catalog,source_id="baostock",run_id="calendar-recovery",dataset_version="1.0.0",schema_registry_path=ROOT/"configs/schemas/registry.yaml",code_version="test",quality_report=report,min_date=date(2026,1,2),max_date=date(2026,1,2))
+  assert target.exists() and path.exists()
+  assert catalog.list_manifests("trade_calendar")[0]["manifest_id"]==manifest.manifest_id
+
+
+def test_publish_refuses_conflicting_existing_parquet(tmp_path):
+ validator=QualityValidator(ROOT/"configs/schemas/registry.yaml",ROOT/"configs/quality/rules.yaml")
+ rows=[{"market":"CN","trade_date":date(2026,1,2),"is_open":True,"source":"fixture","collected_at":datetime(2026,1,3,tzinfo=timezone.utc)}]
+ table,report=build_dataset_table(rows,dataset_name="trade_calendar",registry_path=ROOT/"configs/schemas/registry.yaml",validator=validator,run_id="calendar-conflict")
+ data=tmp_path/"data"; target=data/"normalized"/"trade_calendar"/"conflict.parquet"
+ target.parent.mkdir(parents=True)
+ from ashare_data.storage.parquet import write_parquet
+ write_parquet(table.slice(0,0),target)
+ with MetadataCatalog(tmp_path/"catalog.duckdb") as catalog:
+  catalog.register_source_registry(load_source_registry(ROOT/"configs/sources/registry.yaml"))
+  with pytest.raises(FileExistsError,match="conflicts"):
+   publish_dataset(table,dataset_name="trade_calendar",path=target,data_root=data,manifest_root=tmp_path/"manifests",catalog=catalog,source_id="baostock",run_id="calendar-conflict",dataset_version="1.0.0",schema_registry_path=ROOT/"configs/schemas/registry.yaml",code_version="test",quality_report=report)
