@@ -227,3 +227,24 @@ def test_financial_as_of_selects_equal_semantic_provenance_deterministically():
     cutoff = datetime(2026, 3, 2, tzinfo=timezone.utc)
     assert financial_facts_as_of(forward, cutoff)[0]["revision_id"] == "revision-a"
     assert financial_facts_as_of(reverse, cutoff)[0]["revision_id"] == "revision-a"
+
+
+
+def test_risk_warning_state_respects_explicit_end_date():
+ rows=normalize_security_events([
+  {"security_code":"600000.SH","event_type":"risk_warning_applied","event_subtype":"ST",
+   "announcement_date":"2026-01-01","effective_date":"2026-01-02","end_date":"2026-02-01","revision_id":"bounded"},
+ ],source="fixture",collected_at=NOW)
+ assert risk_warning_state_as_of(rows,"600000.SH",date(2026,1,15))=="ST"
+ assert risk_warning_state_as_of(rows,"600000.SH",date(2026,2,1)) is None
+
+
+def test_risk_warning_state_does_not_resolve_different_same_effective_date_events_by_announcement_order():
+ rows=normalize_security_events([
+  {"security_code":"600000.SH","event_type":"risk_warning_applied","event_subtype":"ST",
+   "announcement_date":"2026-01-01","effective_date":"2026-02-01","revision_id":"early"},
+  {"security_code":"600000.SH","event_type":"risk_warning_applied","event_subtype":"*ST",
+   "announcement_date":"2026-01-15","effective_date":"2026-02-01","revision_id":"later"},
+ ],source="fixture",collected_at=NOW)
+ with pytest.raises(ValueError,match="ambiguous risk-warning events"):
+  risk_warning_state_as_of(rows,"600000.SH",date(2026,2,2))
