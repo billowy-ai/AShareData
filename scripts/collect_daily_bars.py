@@ -396,14 +396,18 @@ def main() -> None:
         for batch in _batches(codes, args.batch_size):
             collect_and_publish(batch)
 
+    quality_failed_batch_count = sum(
+        1 for item in checkpoint["published_batches"] if not item.get("quality_passed", False)
+    )
     summary = {
         "source": args.source, "security_count": len(codes),
         "completed_security_count": len(completed),
         "failed_security_count": len(failed),
         "failed_securities": failed,
-        "quality_failed_batch_count": sum(
-            1 for item in checkpoint["published_batches"] if not item.get("quality_passed", False)
-        ),
+        # True only when every requested security was collected and every
+        # published batch passed validation; partial runs are not a pass.
+        "quality_passed": not failed and len(completed) == len(codes) and quality_failed_batch_count == 0,
+        "quality_failed_batch_count": quality_failed_batch_count,
         "raw_row_count_this_invocation": total_raw_rows,
         "normalized_row_count_this_invocation": total_normalized_rows,
         "published_manifest_ids_this_invocation": published,

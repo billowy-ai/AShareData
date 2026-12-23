@@ -655,6 +655,8 @@ def test_three_source_daily_bars_raw_to_parquet_and_derived_lineage_e2e(tmp_path
         collector_module.main()
         result = json.loads(capsys.readouterr().out)
         assert result["quality_passed"] is True
+        assert result["quality_failed_batch_count"] == 0
+        assert result["failed_security_count"] == 0
         assert result["raw_row_count"] == result["normalized_row_count"] == 1
         normalized_manifests[source] = result["normalized_manifest_id"]
         normalized_paths[source] = (
