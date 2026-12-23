@@ -492,13 +492,13 @@ def main() -> None:
         "raw_row_count_this_invocation": total_raw_rows,
         "normalized_row_count_this_invocation": total_normalized_rows,
         "published_manifest_ids_this_invocation": published,
-        // Durable publication references include batches completed by earlier
-        // invocations, so callers can consume every output after --resume.
+        # Durable publication references include batches completed by earlier
+        # invocations, so callers can consume every output after --resume.
         "normalized_manifest_ids": normalized_manifest_ids,
         "normalized_manifest_paths": normalized_manifest_paths,
-        // Preserve the legacy singular fields for the common one-batch case.
-        // Multi-batch runs must use the plural fields to avoid implying that
-        // the entire universe lives in one Parquet file or manifest.
+        # Preserve the legacy singular fields for the common one-batch case.
+        # Multi-batch runs must use the plural fields to avoid implying that
+        # the entire universe lives in one Parquet file or manifest.
         **({
             "normalized_manifest_id": normalized_manifest_ids[0],
             "normalized_manifest_path": normalized_manifest_paths[0],
