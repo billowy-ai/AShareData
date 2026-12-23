@@ -105,3 +105,59 @@ def test_backfill_plan_no_gaps_is_explicit(tmp_path):
     plan = build_daily_bar_backfill_plan(path)
     assert plan["status"] == "no_backfill_required"
     assert plan["tasks"] == []
+
+
+def test_index_backfill_plan_uses_exact_index_identity_and_calendar_only(tmp_path):
+    path = tmp_path / "index.json"
+    path.write_text(json.dumps({
+        "calendar_baseline_complete": True,
+        "sources": {
+            "tqcenter": {
+                "expected_rows": 2, "observed_rows": 1, "missing_rows": 1,
+                "out_of_scope_rows": 0,
+                "index_coverage": [{
+                    "index_code": "000001.SH", "expected_rows": 2,
+                    "observed_rows": 1, "missing_rows": 1, "out_of_scope_rows": 0,
+                    "missing_trade_dates": ["2026-01-08"],
+                }],
+            },
+        },
+    }), encoding="utf-8")
+    plan = build_daily_bar_backfill_plan(path, domain="index")
+    assert plan["status"] == "review_required"
+    assert plan["suspension_events_complete"] is None
+    assert plan["tasks"][0]["index_code"] == "000001.SH"
+    assert plan["tasks"][0]["missing_dates"] == ["2026-01-08"]
+
+
+def test_industry_backfill_plan_preserves_taxonomy_version_identity(tmp_path):
+    path = tmp_path / "industry.json"
+    path.write_text(json.dumps({
+        "calendar_baseline_complete": True,
+        "sources": {
+            "tqcenter": {
+                "expected_rows": 2, "observed_rows": 1, "missing_rows": 1,
+                "out_of_scope_rows": 0,
+                "industry_coverage": [{
+                    "classification_system": "sw",
+                    "classification_version": "2026",
+                    "industry_code": "I1",
+                    "expected_rows": 2, "observed_rows": 1,
+                    "missing_rows": 1, "out_of_scope_rows": 0,
+                    "missing_trade_dates": ["2026-01-08"],
+                }],
+            },
+        },
+    }), encoding="utf-8")
+    plan = build_daily_bar_backfill_plan(path, domain="industry")
+    task = plan["tasks"][0]
+    assert task["classification_system"] == "sw"
+    assert task["classification_version"] == "2026"
+    assert task["industry_code"] == "I1"
+    assert task["missing_dates"] == ["2026-01-08"]
+
+
+def test_backfill_plan_rejects_unknown_domain(tmp_path):
+    path = _report(tmp_path / "coverage.json")
+    with pytest.raises(ValueError, match="domain must be"):
+        build_daily_bar_backfill_plan(path, domain="fund")
