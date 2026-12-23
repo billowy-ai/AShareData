@@ -9,6 +9,7 @@ from collections import defaultdict
 from datetime import date, datetime, timezone
 from decimal import Decimal, InvalidOperation
 from typing import Any, Iterable, Mapping, Sequence
+from zoneinfo import ZoneInfo
 
 DEFAULT_SOURCE_PRIORITY = ("tqcenter", "akshare", "baostock", "efinance", "cninfo")
 
@@ -93,6 +94,10 @@ def reconcile_financial_facts_as_of(
             continue
         if not isinstance(row["source"], str) or not row["source"].strip():
             raise ValueError(f"financial fact {index} source must be non-empty")
+        if row["statement_type"] not in {"income", "balance", "cashflow"}:
+            raise ValueError(f"financial fact {index} has invalid statement_type")
+        if not isinstance(row["metric_code"], str) or not row["metric_code"].strip():
+            raise ValueError(f"financial fact {index} metric_code must be non-empty")
         _decimal(row.get("metric_value"))
         grouped[_logical_key(row)][row["source"]].append(row)
 
@@ -169,8 +174,10 @@ def reconcile_financial_facts_as_of(
             status = "supplemented"
         elif chosen_source != latest_by_source[0]["source"] and len(value_rows) > 0:
             status = "supplemented"
-        elif len(latest_by_source) > 1:
+        elif len(latest_by_source) > 1 and len(value_rows) == len(latest_by_source):
             status = "cross_checked"
+        elif len(latest_by_source) > 1:
+            status = "preferred"
         else:
             status = "single_source"
 
@@ -234,7 +241,7 @@ def audit_financial_facts(
                 "severity": "warning", "code": "missing_announcement_date",
                 "row_index": index, "security_code": row["security_code"],
             })
-        elif available.astimezone(__import__("zoneinfo").ZoneInfo("Asia/Shanghai")).date() < announcement:
+        elif available.astimezone(ZoneInfo("Asia/Shanghai")).date() < announcement:
             pit_violations += 1
             issues.append({
                 "severity": "error", "code": "available_before_announcement",
