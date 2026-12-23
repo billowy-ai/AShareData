@@ -97,12 +97,37 @@ def _source_config(args):
     return provider, columns, args.tqcenter_volume_unit or "share", args.tqcenter_turnover_unit or "10k_CNY"
 
 
+def _parse_security_codes(inline: str | None, file_path: str | None) -> tuple[str, ...]:
+    """Load a deterministic security universe from CLI text or a UTF-8 file.
+
+    Files accept one code per line or comma-separated codes; blank lines and
+    trailing # comments are ignored. Duplicate codes are rejected rather than
+    silently causing duplicate provider calls or duplicate daily bars.
+    """
+    if bool(inline) == bool(file_path):
+        raise ValueError("provide exactly one of --security-codes or --security-codes-file")
+    if file_path:
+        content = Path(file_path).read_text(encoding="utf-8-sig")
+        tokens = []
+        for line in content.splitlines():
+            tokens.extend(line.split("#", 1)[0].replace(",", " ").split())
+    else:
+        tokens = [item.strip() for item in inline.split(",") if item.strip()]
+    codes = tuple(item.strip().upper() for item in tokens if item.strip())
+    if not codes:
+        raise ValueError("security-code input contains no securities")
+    if len(codes) != len(set(codes)):
+        raise ValueError("security-code input contains duplicate securities")
+    return codes
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
         description="Collect unadjusted daily bars locally; publish RAW and NORMALIZED Parquet."
     )
     parser.add_argument("--source", choices=("baostock", "akshare", "tqcenter"), default="tqcenter")
-    parser.add_argument("--security-codes", required=True, help="Comma-separated CODE.SH/CODE.SZ/CODE.BJ")
+    parser.add_argument("--security-codes", help="Comma-separated CODE.SH/CODE.SZ/CODE.BJ")
+    parser.add_argument("--security-codes-file", help="UTF-8 file: one code per line or comma-separated; # comments supported")
     parser.add_argument("--start-date", required=True, help="Inclusive YYYY-MM-DD")
     parser.add_argument("--end-date", required=True, help="Inclusive YYYY-MM-DD")
     parser.add_argument("--data-root", default="data")
@@ -123,9 +148,10 @@ def main() -> None:
                         help="Native TQCenter defaults to 10k_CNY; required for a custom callable")
     args = parser.parse_args()
 
-    codes = tuple(code.strip().upper() for code in args.security_codes.split(",") if code.strip())
-    if not codes:
-        raise SystemExit("--security-codes must contain at least one code")
+    try:
+        codes = _parse_security_codes(args.security_codes, args.security_codes_file)
+    except (ValueError, OSError) as exc:
+        raise SystemExit(str(exc)) from exc
     start, end = date.fromisoformat(args.start_date), date.fromisoformat(args.end_date)
     if start > end:
         raise SystemExit("--start-date cannot be later than --end-date")
@@ -221,6 +247,8 @@ def main() -> None:
             parameters={
                 **dict(request.parameters),
                 "security_codes": list(codes),
+                "security_code_count": len(codes),
+                "security_code_input": "file" if args.security_codes_file else "inline",
                 "requested_start_date": start.isoformat(),
                 "requested_end_date": end.isoformat(),
                 "raw_manifest_id": raw_result.manifest_id,

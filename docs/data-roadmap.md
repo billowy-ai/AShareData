@@ -1578,3 +1578,10 @@ python scripts/collect_chinaclear_pledge.py \
 - D07 增加 `available_at` 与 `pit_usable`：指数成分有效区间有公告日或显式可见时间才可用于知识时点查询；仅有有效区间但缺少可见性证据的记录仍可用于 effective-date 查询，不进入 PIT-known 结果。
 - `members_known_as_of` 对无时区、公告日前可见时间和未来信息进行拒绝/排除。
 - Schema registry 当前版本为 1.16.0。
+
+
+### D02 / D03 Loop 开发批次（2026-12-23）
+
+- D02：停复牌事件发布 Manifest 增加机器可读的 `provider_coverage_claimed=false` 与人工审核证据模式标记，确保数据边界写入元数据而非仅输出到终端。
+- D03：股票日线采集 CLI 新增 `--security-codes-file`，支持全市场证券清单按行或逗号输入、UTF-8 BOM、空行和行内注释；重复代码会被拒绝，防止重复请求及重复行情记录。
+- 本批不改变 TQCenter 优先级、不调整单位假设、不将复权行情混入原始 stock_daily。真实 TQCenter Windows 采集仍待本地验证。

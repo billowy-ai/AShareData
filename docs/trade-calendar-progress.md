@@ -77,3 +77,9 @@ python scripts/collect_trade_calendar.py --market CN --start-date 2020-01-01 --e
 - 增加正式 QualityValidator 构表测试，覆盖保留来源记录标识和缺失标识拒绝。
 - D02 当前代码层已具备交易日历采集/覆盖健康报告，以及基于已审核 RAW 证据的停复牌事件发布路径；真实停复牌来源适配和历史完整性验收仍未完成。
 - 本批测试未执行，Actions 未触发。
+
+
+## D02 收尾检查（2026-12-23）
+
+- 停复牌发布 Manifest 的 parameters 显式写入 `provider_coverage_claimed=false` 和 `evidence_mode=human_reviewed_source_records`；避免仅在 CLI 输出中声明“不代表供应商覆盖”，而元数据没有持久化这一边界。
+- D02 代码收尾条件：交易日历覆盖健康报告、停复牌审核证据发布、RAW 父 Manifest 血缘、来源身份约束均具备；但自动停复牌来源和历史完整性仍是明确的外部验收缺口，因此 D02 不能标记为“真实数据完整验收通过”。

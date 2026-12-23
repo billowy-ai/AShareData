@@ -122,6 +122,8 @@ def main():
                 "approved_input": args.input.name,
                 "approved_event_count": len(bound),
                 "source_ids": sorted(evidence),
+                "provider_coverage_claimed": False,
+                "evidence_mode": "human_reviewed_source_records",
             },
         )
     print(json.dumps({
