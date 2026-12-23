@@ -83,7 +83,8 @@ def _validate_plan(plan: Any) -> tuple[str, dict[tuple[str, ...], set[str]]]:
     domain = plan.get("domain")
     if domain not in {"stock", "index", "industry"}:
         raise ValueError("backfill plan has an unsupported domain")
-    if plan.get("execution", {}).get("performed") is not False:
+    execution = plan.get("execution")
+    if not isinstance(execution, dict) or execution.get("performed") is not False:
         raise ValueError("backfill plan must be a review-only, non-executed plan")
     if plan.get("calendar_baseline_complete") is not True:
         raise ValueError("backfill plan lacks verified calendar baseline")
@@ -92,6 +93,7 @@ def _validate_plan(plan: Any) -> tuple[str, dict[tuple[str, ...], set[str]]]:
     priority = plan.get("source_priority")
     if (
         not isinstance(priority, list) or not priority
+        or any(not isinstance(item, str) for item in priority)
         or priority[0] != "tqcenter" or len(priority) != len(set(priority))
         or any(item not in SOURCE_PRIORITY for item in priority)
     ):
@@ -100,7 +102,11 @@ def _validate_plan(plan: Any) -> tuple[str, dict[tuple[str, ...], set[str]]]:
     if not isinstance(digest, str) or re.fullmatch(r"[0-9a-f]{64}", digest) is None:
         raise ValueError("backfill plan has an invalid input report SHA-256")
     tasks = plan.get("tasks")
-    if not isinstance(tasks, list) or plan.get("task_count") != len(tasks):
+    task_count = plan.get("task_count")
+    if (
+        not isinstance(tasks, list) or isinstance(task_count, bool)
+        or not isinstance(task_count, int) or task_count != len(tasks)
+    ):
         raise ValueError("backfill plan task_count does not match tasks")
     if plan.get("status") not in {"review_required", "no_backfill_required"}:
         raise ValueError("backfill plan has an invalid status")
@@ -125,7 +131,8 @@ def _validate_plan(plan: Any) -> tuple[str, dict[tuple[str, ...], set[str]]]:
         _validate_ranges(task.get("date_ranges"), dates, f"task {key}")
         original[key] = dates
         total += len(dates)
-    if plan.get("missing_date_count") != total:
+    missing_count = plan.get("missing_date_count")
+    if isinstance(missing_count, bool) or not isinstance(missing_count, int) or missing_count != total:
         raise ValueError("backfill plan missing_date_count does not match task evidence")
     return domain, original
 
@@ -173,7 +180,10 @@ def audit_daily_bar_backfill(plan_path: Path, coverage_report_path: Path) -> dic
         raise ValueError("post-collection coverage report must be a JSON object")
     conflicts = coverage_payload.get("preferred_conflict_rows")
     if conflicts is None:
-        conflicts = (coverage_payload.get("counts") or {}).get("preferred_conflict_rows", 0)
+        counts = coverage_payload.get("counts") or {}
+        if not isinstance(counts, dict):
+            raise ValueError("post-collection coverage report counts must be an object")
+        conflicts = counts.get("preferred_conflict_rows", 0)
     if isinstance(conflicts, bool) or not isinstance(conflicts, int) or conflicts < 0:
         raise ValueError("post-collection preferred_conflict_rows must be a non-negative integer")
 
