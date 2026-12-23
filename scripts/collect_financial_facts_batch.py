@@ -74,7 +74,7 @@ def main() -> int:
         parser.error("statement options are not used by TQCenter")
     codes = _read_codes(args.security_codes_file)
     default_batch_size = 10 if args.source == "tqcenter" else 50
-    batch_size = args.batch_size or default_batch_size
+    batch_size = default_batch_size if args.batch_size is None else args.batch_size
     if args.source == "tqcenter" and batch_size > 10:
         parser.error("TQCenter supports at most 10 securities per request")
     if args.max_rows_per_security < 1:
