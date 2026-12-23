@@ -16,10 +16,10 @@ def _report(path: Path, *, calendar=True, suspension=True):
                 "out_of_scope_rows": 0,
                 "security_coverage": [
                     {"security_code": "600000.SH", "expected_rows": 3,
-                     "observed_rows": 1, "missing_rows": 2,
+                     "observed_rows": 1, "missing_rows": 2, "out_of_scope_rows": 0,
                      "missing_trade_dates": ["2026-01-06", "2026-01-08"]},
                     {"security_code": "000001.SZ", "expected_rows": 1,
-                     "observed_rows": 1, "missing_rows": 0,
+                     "observed_rows": 1, "missing_rows": 0, "out_of_scope_rows": 0,
                      "missing_trade_dates": []},
                 ],
             },
@@ -28,7 +28,7 @@ def _report(path: Path, *, calendar=True, suspension=True):
                 "out_of_scope_rows": 0,
                 "security_coverage": [
                     {"security_code": "600000.SH", "expected_rows": 3,
-                     "observed_rows": 2, "missing_rows": 1,
+                     "observed_rows": 2, "missing_rows": 1, "out_of_scope_rows": 0,
                      "missing_trade_dates": ["2026-01-08"]},
                     {"security_code": "000001.SZ", "expected_rows": 1,
                      "observed_rows": 1, "missing_rows": 0,
