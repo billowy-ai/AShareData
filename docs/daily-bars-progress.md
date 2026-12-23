@@ -1387,3 +1387,14 @@ python scripts/collect_daily_bars.py \
 
 
 - 指数和行业日线覆盖审计同步输出逐指数/逐行业 expected、observed、missing、out-of-scope 及覆盖率，并汇总完全缺失对象数量；三类行情覆盖报告现在均可直接定位缺失证券/指数/行业，而不只提供市场总缺口。
+
+
+
+### D03 行情异常诊断与补采计划（2026-12-24）
+
+- 新增 `include_missing_dates=True` 覆盖审计选项：按证券输出完整、精确的缺失交易日列表。默认关闭，避免全市场长历史报告体积膨胀。
+- 新增 `scripts/plan_daily_bar_backfill.py`：读取股票日线覆盖报告，生成只供人工审核的 JSON 补采计划；不会调用 TQCenter、AKShare 或 BaoStock。
+- 补采目标以 TQCenter 主源覆盖为准；AKShare/BaoStock 仅作为可用回退来源。若输入是 DERIVED preferred 覆盖报告，也可使用 `preferred` 作为缺口证据。
+- 计划保留证券代码、精确 missing_dates、仅合并自然日连续区间的 date_ranges、来源优先级、输入报告 SHA-256 和基准完整性证据。
+- 日历或停复牌基准未验证、缺少精确日期、计数不一致、存在越界行情时，计划生成会被拒绝；不允许从抽样 missing_samples 推断全量缺口。
+- 使用前提：覆盖审计调用方需启用 `include_missing_dates=True` 并将报告完整保存。当前真实数据源和 Windows TQCenter 数据尚未验收；本批离线测试尚待集中 CI。
