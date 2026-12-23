@@ -1323,3 +1323,24 @@ python scripts/collect_daily_bars.py \
 - 复用既有 `tqcenter_evidence_collector.py`，扩充 phase-1 计划，新增 `000001.SH`、`399001.SZ` 两个指数日线样本；与既有五只股票样本并行留存完整原始 DataFrame 结构。
 - 证据审阅时分别核对股票/指数的 OHLCV/Amount 字段、日期索引、数据类型、成交量与成交额单位。离线代码不推断单位，也不将 TQCenter ForwardFactor 用作未复权行情标准化依据。
 - Windows 本地取证仍待用户执行并回传证据包。
+
+### D03 股票/指数/行业统一覆盖验收入口（2026-12-23）
+
+新增 `scripts/audit_market_daily_coverage.py`，将现有三个独立审计报告汇总为单一验收门禁。该入口不重新计算行情、不修改上游数据，只读取报告并记录输入文件 SHA-256，避免不同报告被误认为同一版本。
+
+命令示例：
+
+    python scripts/audit_market_daily_coverage.py \
+      --stock-report data/reports/stock-daily-coverage.json \
+      --index-report data/reports/index-daily-coverage.json \
+      --industry-report data/reports/industry-daily-coverage.json \
+      --output data/reports/market-daily-acceptance.json
+
+统一状态优先级：
+1. `coverage_gap`：任一数据域存在预期行情缺失或越界记录。
+2. `source_conflict`：存在跨源数值不一致或 preferred 字段冲突。
+3. `calendar_baseline_unverified`：交易日历覆盖基准未通过。
+4. `suspension_baseline_unverified`：股票停复牌基准未通过。
+5. `complete`：所有提供的数据域均完整且无冲突。
+
+至少提供一个数据域报告；没有提供的领域不会被默认视为通过。该汇总结果不替代原始分域报告，也不意味着 TQCenter/AKShare/BaoStock 的真实历史覆盖已验收。
