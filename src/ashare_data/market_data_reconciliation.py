@@ -212,10 +212,15 @@ def audit_stock_daily_coverage(
             "out_of_scope_samples": out_of_scope,
         }
     has_gaps = any(item["missing_rows"] or item["out_of_scope_rows"] for item in source_reports.values())
+    # Report observed data defects before baseline-certainty warnings. A
+    # missing bar is a concrete gap even when the suspension history is
+    # incomplete; the baseline flags below still explain why the expected set
+    # may need refinement, but must not mask an observed coverage failure.
     status = (
-        "calendar_baseline_unverified" if not calendar_baseline_complete
-        else ("suspension_baseline_unverified" if not suspension_events_complete
-              else ("coverage_gap" if has_gaps else "complete"))
+        "coverage_gap" if has_gaps
+        else ("calendar_baseline_unverified" if not calendar_baseline_complete
+              else ("suspension_baseline_unverified" if not suspension_events_complete
+                    else "complete"))
     )
     return {
         "report_version": "1.0.0",
