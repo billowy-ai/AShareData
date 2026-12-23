@@ -275,7 +275,8 @@ def audit_financial_facts(
         })
 
     selected = reconcile_financial_facts_as_of(
-        rows, as_of or datetime.now(timezone.utc), source_priority=source_priority,
+        rows, as_of or datetime.max.replace(tzinfo=timezone.utc),
+        source_priority=source_priority,
     )
     conflict_count = sum(row["reconciliation_status"] == "conflict" for row in selected)
     for row in selected:
