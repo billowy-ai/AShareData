@@ -254,7 +254,9 @@ def test_daily_bar_coverage_does_not_exclude_known_suspension_without_complete_b
         }],
         suspension_events_complete=False,
     )
-    assert report["status"] == "suspension_baseline_unverified"
+    # The observed missing bar is a concrete coverage gap. The incomplete
+    # suspension baseline remains separately visible in the report.
+    assert report["status"] == "coverage_gap"
     assert report["suspended_security_date_pairs"] == 0
     assert report["expected_security_date_pairs"] == 2
     assert report["sources"]["preferred"]["missing_rows"] == 1

@@ -230,6 +230,7 @@ def main() -> None:
 
     if args.batch_size < 1:
         raise SystemExit("--batch-size must be positive")
+    collector, columns, volume_unit, turnover_unit = _source_config(args)
     provider_identity = args.tqcenter_callable or "native-tqcenter"
     request_parameters = {
         "adjustment": "none", "collection_mode": "local",
@@ -239,7 +240,6 @@ def main() -> None:
         "volume_unit": volume_unit, "turnover_unit": turnover_unit,
         "max_rows": args.max_rows,
     }
-    collector, columns, volume_unit, turnover_unit = _source_config(args)
     registry = CollectorRegistry()
     registry.register(collector)
 
