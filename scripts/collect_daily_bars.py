@@ -469,6 +469,15 @@ def main() -> None:
     normalized_row_count = sum(
         int(item.get("normalized_row_count", 0)) for item in checkpoint["published_batches"]
     )
+    published_batches = checkpoint["published_batches"]
+    normalized_manifest_ids = [
+        item["normalized_manifest_id"] for item in published_batches
+        if isinstance(item.get("normalized_manifest_id"), str)
+    ]
+    normalized_manifest_paths = [
+        item["normalized_manifest_path"] for item in published_batches
+        if isinstance(item.get("normalized_manifest_path"), str)
+    ]
     summary = {
         "source": args.source, "security_count": len(codes),
         "completed_security_count": len(completed),
@@ -483,6 +492,17 @@ def main() -> None:
         "raw_row_count_this_invocation": total_raw_rows,
         "normalized_row_count_this_invocation": total_normalized_rows,
         "published_manifest_ids_this_invocation": published,
+        // Durable publication references include batches completed by earlier
+        // invocations, so callers can consume every output after --resume.
+        "normalized_manifest_ids": normalized_manifest_ids,
+        "normalized_manifest_paths": normalized_manifest_paths,
+        // Preserve the legacy singular fields for the common one-batch case.
+        // Multi-batch runs must use the plural fields to avoid implying that
+        // the entire universe lives in one Parquet file or manifest.
+        **({
+            "normalized_manifest_id": normalized_manifest_ids[0],
+            "normalized_manifest_path": normalized_manifest_paths[0],
+        } if len(normalized_manifest_ids) == 1 and len(normalized_manifest_paths) == 1 else {}),
         "checkpoint_path": str(checkpoint_path),
         "resume_enabled": args.resume,
         "adjustment": "none",
