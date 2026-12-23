@@ -137,7 +137,7 @@ def test_audit_reports_unknown_expected_security_and_conflict():
 def test_audit_rejects_duplicate_fact_revision_and_invalid_pit_order():
     row = fact("tqcenter", "100")
     invalid = dict(row)
-    invalid["available_at"] = datetime(2026, 3, 30, tzinfo=timezone.utc)
+    invalid["available_at"] = datetime(2026, 3, 29, tzinfo=timezone.utc)
     report = audit_financial_facts([row, row, invalid], as_of=AS_OF)
 
     assert report["pit_violation_count"] == 1
@@ -152,3 +152,15 @@ def test_reconciliation_rejects_naive_as_of_and_missing_required_provenance():
     row.pop("revision_id")
     with pytest.raises(ValueError, match="missing required fields"):
         reconcile_financial_facts_as_of([row], AS_OF)
+
+
+
+def test_future_financial_rows_do_not_count_as_known_as_of_security_coverage():
+    future = fact("tqcenter", "100", available="2026-06-01T00:00:00+00:00")
+    report = audit_financial_facts(
+        [future], expected_security_codes=["600000.SH"], as_of=AS_OF,
+    )
+
+    assert report["unobserved_expected_security_codes"] == ["600000.SH"]
+    assert report["future_row_count_excluded_at_cutoff"] == 1
+    assert report["selected_fact_count"] == 0
