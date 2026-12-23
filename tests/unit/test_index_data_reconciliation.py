@@ -113,3 +113,20 @@ def test_index_coverage_reports_missing_distribution_by_index():
     by_code = {item["index_code"]: item for item in source["index_coverage"]}
     assert by_code["000001.SH"]["coverage_ratio"] == 1.0
     assert by_code["399001.SZ"]["coverage_ratio"] == 0.0
+
+
+def test_index_coverage_can_emit_exact_missing_trade_dates():
+    from datetime import date
+    from ashare_data.index_data_reconciliation import audit_index_daily_coverage
+
+    days = [date(2026, 1, 5), date(2026, 1, 6), date(2026, 1, 8)]
+    report = audit_index_daily_coverage(
+        {"tqcenter": [{"index_code": "000001.SH", "trade_date": days[0]}]},
+        expected_trade_dates=days,
+        index_ranges={"000001.SH": (date(1991, 1, 1), None)},
+        calendar_baseline_complete=True,
+        include_missing_dates=True,
+    )
+    item = report["sources"]["tqcenter"]["index_coverage"][0]
+    assert item["missing_rows"] == 2
+    assert item["missing_trade_dates"] == ["2026-01-06", "2026-01-08"]
