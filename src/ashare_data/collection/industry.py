@@ -429,10 +429,16 @@ def audit_industry_daily_coverage(
     if not expected:
         raise ValueError("no expected industry/date pairs in the requested range")
 
+    expected_by_industry: dict[tuple[str, str, str], int] = defaultdict(int)
+    for system, version, code, _day in expected:
+        expected_by_industry[(system, version, code)] += 1
+
     reports = {}
     any_missing = any_out = False
     for source, rows in source_rows.items():
         seen, out = set(), []
+        seen_by_industry: dict[tuple[str, str, str], int] = defaultdict(int)
+        out_by_industry: dict[tuple[str, str, str], int] = defaultdict(int)
         for row in rows:
             key = (
                 row.get("classification_system"), row.get("classification_version"),
@@ -443,15 +449,42 @@ def audit_industry_daily_coverage(
             if key in seen:
                 raise ValueError(f"duplicate industry daily row for {source}: {key}")
             seen.add(key)
+            identity = key[:3]
             if key not in expected:
                 out.append(key)
+                out_by_industry[identity] += 1
+            else:
+                seen_by_industry[identity] += 1
         missing = expected - seen
+        industry_coverage = []
+        for identity in sorted(industry_ranges):
+            expected_count = expected_by_industry.get(identity, 0)
+            observed_count = seen_by_industry.get(identity, 0)
+            missing_count = expected_count - observed_count
+            industry_coverage.append({
+                "classification_system": identity[0],
+                "classification_version": identity[1],
+                "industry_code": identity[2],
+                "expected_rows": expected_count,
+                "observed_rows": observed_count,
+                "missing_rows": missing_count,
+                "out_of_scope_rows": out_by_industry.get(identity, 0),
+                "coverage_ratio": round(observed_count / expected_count, 8) if expected_count else None,
+            })
+        missing_industry_count = sum(item["missing_rows"] > 0 for item in industry_coverage)
+        fully_missing_industry_count = sum(
+            item["expected_rows"] > 0 and item["observed_rows"] == 0
+            for item in industry_coverage
+        )
         any_missing = any_missing or bool(missing)
         any_out = any_out or bool(out)
         reports[source] = {
             "expected_rows": len(expected), "observed_rows": len(seen),
             "missing_rows": len(missing), "out_of_scope_rows": len(out),
             "coverage_ratio": round((len(expected)-len(missing))/len(expected), 8),
+            "missing_industry_count": missing_industry_count,
+            "fully_missing_industry_count": fully_missing_industry_count,
+            "industry_coverage": industry_coverage,
             "missing_samples": [
                 {"classification_system":a,"classification_version":b,"industry_code":c,"trade_date":d.isoformat()}
                 for a,b,c,d in sorted(missing)[:sample_limit]

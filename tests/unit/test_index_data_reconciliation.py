@@ -91,3 +91,25 @@ def test_index_coverage_rejects_unsupported_source():
             index_ranges={"000001.SH": (date(2020, 1, 1), None)},
             calendar_baseline_complete=True,
         )
+
+
+
+def test_index_coverage_reports_missing_distribution_by_index():
+    from ashare_data.index_data_reconciliation import audit_index_daily_coverage
+
+    day = date(2026, 12, 14)
+    report = audit_index_daily_coverage(
+        {"tqcenter": [{"index_code": "000001.SH", "trade_date": day}]},
+        expected_trade_dates=[day],
+        index_ranges={
+            "000001.SH": (date(2020, 1, 1), None),
+            "399001.SZ": (date(2020, 1, 1), None),
+        },
+        calendar_baseline_complete=True,
+    )
+    source = report["sources"]["tqcenter"]
+    assert source["missing_index_count"] == 1
+    assert source["fully_missing_index_count"] == 1
+    by_code = {item["index_code"]: item for item in source["index_coverage"]}
+    assert by_code["000001.SH"]["coverage_ratio"] == 1.0
+    assert by_code["399001.SZ"]["coverage_ratio"] == 0.0

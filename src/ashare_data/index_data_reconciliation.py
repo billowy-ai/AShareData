@@ -152,6 +152,10 @@ def audit_index_daily_coverage(
     if not expected:
         raise ValueError("no expected index/date pairs in the requested range")
 
+    expected_by_index: dict[str, int] = defaultdict(int)
+    for code, _day in expected:
+        expected_by_index[code] += 1
+
     source_reports = {}
     any_missing = False
     any_out_of_scope = False
@@ -159,6 +163,8 @@ def audit_index_daily_coverage(
         if source not in _SUPPORTED_SOURCES | {"preferred"}:
             raise ValueError(f"unsupported index-daily coverage source: {source}")
         seen = set()
+        seen_by_index: dict[str, int] = defaultdict(int)
+        out_of_scope_by_index: dict[str, int] = defaultdict(int)
         out_of_scope = []
         for row in rows:
             if not isinstance(row, Mapping):
@@ -172,7 +178,28 @@ def audit_index_daily_coverage(
             seen.add(pair)
             if pair not in expected:
                 out_of_scope.append(pair)
+                out_of_scope_by_index[code] += 1
+            else:
+                seen_by_index[code] += 1
         missing = expected - seen
+        index_coverage = []
+        for code in sorted(index_ranges):
+            expected_count = expected_by_index.get(code, 0)
+            observed_count = seen_by_index.get(code, 0)
+            missing_count = expected_count - observed_count
+            index_coverage.append({
+                "index_code": code,
+                "expected_rows": expected_count,
+                "observed_rows": observed_count,
+                "missing_rows": missing_count,
+                "out_of_scope_rows": out_of_scope_by_index.get(code, 0),
+                "coverage_ratio": round(observed_count / expected_count, 8) if expected_count else None,
+            })
+        missing_index_count = sum(item["missing_rows"] > 0 for item in index_coverage)
+        fully_missing_index_count = sum(
+            item["expected_rows"] > 0 and item["observed_rows"] == 0
+            for item in index_coverage
+        )
         any_missing = any_missing or bool(missing)
         any_out_of_scope = any_out_of_scope or bool(out_of_scope)
         source_reports[source] = {
@@ -181,6 +208,9 @@ def audit_index_daily_coverage(
             "missing_rows": len(missing),
             "out_of_scope_rows": len(out_of_scope),
             "coverage_ratio": round((len(expected)-len(missing))/len(expected), 8),
+            "missing_index_count": missing_index_count,
+            "fully_missing_index_count": fully_missing_index_count,
+            "index_coverage": index_coverage,
             "missing_samples": [
                 {"index_code": code, "trade_date": day.isoformat()}
                 for code, day in sorted(missing)[:sample_limit]

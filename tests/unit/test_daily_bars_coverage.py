@@ -411,3 +411,30 @@ def test_daily_bar_coverage_reports_partial_security_gap_separately():
     assert source["missing_security_count"] == 1
     assert source["fully_missing_security_count"] == 0
     assert source["security_coverage"][0]["missing_rows"] == 1
+
+
+
+def test_industry_coverage_reports_missing_distribution_by_industry():
+    from ashare_data.collection.industry import audit_industry_daily_coverage
+
+    day = date(2026, 1, 5)
+    bank = ("sw", "2026", "I1")
+    computer = ("sw", "2026", "I2")
+    report = audit_industry_daily_coverage(
+        {"tqcenter": [{
+            "classification_system": "sw", "classification_version": "2026",
+            "industry_code": "I1", "trade_date": day,
+        }]},
+        expected_trade_dates=[day],
+        industry_ranges={
+            bank: (date(2020, 1, 1), None),
+            computer: (date(2020, 1, 1), None),
+        },
+        calendar_baseline_complete=True,
+    )
+    source = report["sources"]["tqcenter"]
+    assert source["missing_industry_count"] == 1
+    assert source["fully_missing_industry_count"] == 1
+    by_code = {item["industry_code"]: item for item in source["industry_coverage"]}
+    assert by_code["I1"]["coverage_ratio"] == 1.0
+    assert by_code["I2"]["coverage_ratio"] == 0.0
