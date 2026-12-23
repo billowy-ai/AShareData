@@ -163,13 +163,49 @@ def _load_checkpoint(path: Path, *, resume: bool, fingerprint: str,
         state = json.loads(path.read_text(encoding="utf-8"))
         if state.get("fingerprint") != fingerprint or state.get("security_codes") != list(codes):
             raise ValueError("checkpoint does not match this source/universe/date/unit request")
-        if not isinstance(state.get("completed_codes"), list) or not isinstance(state.get("failed_codes"), dict):
+        if state.get("version") != 1:
+            raise ValueError("checkpoint has an unsupported version")
+        completed_codes = state.get("completed_codes")
+        failed_codes = state.get("failed_codes")
+        published_batches = state.get("published_batches")
+        attempts = state.get("attempts")
+        if (
+            not isinstance(completed_codes, list)
+            or any(not isinstance(code, str) for code in completed_codes)
+            or len(completed_codes) != len(set(completed_codes))
+            or not isinstance(failed_codes, dict)
+            or not isinstance(published_batches, list)
+            or not isinstance(attempts, list)
+        ):
             raise ValueError("checkpoint has an invalid state structure")
         allowed = set(codes)
-        if not set(state["completed_codes"]).issubset(allowed) or not set(state["failed_codes"]).issubset(allowed):
+        completed_set = set(completed_codes)
+        failed_set = set(failed_codes)
+        if not completed_set.issubset(allowed) or not failed_set.issubset(allowed):
             raise ValueError("checkpoint contains securities outside the requested universe")
-        if set(state["completed_codes"]) & set(state["failed_codes"]):
+        if completed_set & failed_set:
             raise ValueError("checkpoint marks a security both completed and failed")
+        for code, failure in failed_codes.items():
+            if not isinstance(failure, dict) or not isinstance(failure.get("error_type"), str) or not isinstance(failure.get("error"), str):
+                raise ValueError(f"checkpoint has an invalid failure record for {code}")
+        published_codes = []
+        for batch in published_batches:
+            if (
+                not isinstance(batch, dict)
+                or not isinstance(batch.get("run_id"), str)
+                or not isinstance(batch.get("security_codes"), list)
+                or not batch["security_codes"]
+                or any(not isinstance(code, str) for code in batch["security_codes"])
+                or not isinstance(batch.get("quality_passed"), bool)
+            ):
+                raise ValueError("checkpoint has an invalid published batch record")
+            published_codes.extend(batch["security_codes"])
+        if len(published_codes) != len(set(published_codes)):
+            raise ValueError("checkpoint contains duplicate published securities")
+        if not set(published_codes).issubset(allowed) or set(published_codes) != completed_set:
+            raise ValueError("checkpoint published batches do not match completed securities")
+        if any(not isinstance(item, dict) for item in attempts):
+            raise ValueError("checkpoint has invalid attempt records")
         return state
     if resume:
         raise ValueError(f"--resume requested but checkpoint does not exist: {path}")

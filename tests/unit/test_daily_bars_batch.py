@@ -77,6 +77,45 @@ def test_checkpoint_rejects_state_for_another_universe(tmp_path):
         _load_checkpoint(path, resume=True, fingerprint=_fingerprint(), codes=codes)
 
 
+@pytest.mark.parametrize(
+    ("mutate", "message"),
+    [
+        (lambda state: state.update(completed_codes=["600000.SH", "600000.SH"]), "invalid state structure"),
+        (lambda state: state.update(completed_codes=["600000.SH"], failed_codes={"600000.SH": {"error_type": "TimeoutError", "error": "x"}}), "both completed and failed"),
+        (lambda state: state.update(failed_codes={"000001.SZ": {"error_type": 1, "error": "x"}}), "invalid failure record"),
+        (lambda state: state.update(published_batches=[{"run_id": "batch", "security_codes": ["600000.SH"], "quality_passed": True}]), "do not match completed securities"),
+        (lambda state: state.update(published_batches=[{"run_id": "batch", "security_codes": ["600000.SH"], "quality_passed": "yes"}]), "invalid published batch record"),
+        (lambda state: state.update(version=2), "unsupported version"),
+    ],
+)
+def test_checkpoint_rejects_corrupt_or_inconsistent_state(tmp_path, mutate, message):
+    path = tmp_path / "checkpoint.json"
+    codes = ("600000.SH", "000001.SZ")
+    state = _load_checkpoint(path, resume=False, fingerprint=_fingerprint(), codes=codes)
+    mutate(state)
+    _write_checkpoint(path, state)
+    with pytest.raises(ValueError, match=message):
+        _load_checkpoint(path, resume=True, fingerprint=_fingerprint(), codes=codes)
+
+
+def test_checkpoint_accepts_consistent_published_and_failed_state(tmp_path):
+    path = tmp_path / "checkpoint.json"
+    codes = ("600000.SH", "000001.SZ")
+    state = _load_checkpoint(path, resume=False, fingerprint=_fingerprint(), codes=codes)
+    state["completed_codes"] = ["600000.SH"]
+    state["published_batches"] = [{
+        "run_id": "batch-a", "security_codes": ["600000.SH"],
+        "quality_passed": True,
+    }]
+    state["failed_codes"] = {
+        "000001.SZ": {"error_type": "TimeoutError", "error": "timeout"},
+    }
+    _write_checkpoint(path, state)
+    restored = _load_checkpoint(path, resume=True, fingerprint=_fingerprint(), codes=codes)
+    assert restored["completed_codes"] == ["600000.SH"]
+    assert set(restored["failed_codes"]) == {"000001.SZ"}
+
+
 def test_checkpoint_fingerprint_covers_provider_and_row_limit():
     baseline = _checkpoint_fingerprint(
         source="tqcenter", codes=("600000.SH",), start=date(2020, 1, 1),
