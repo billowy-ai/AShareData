@@ -143,7 +143,7 @@ def build_daily_bar_backfill_plan(
             exact = item.get("missing_trade_dates")
             if not isinstance(exact, list):
                 raise ValueError(
-                    f"{source_id} {identity} lacks exact missing_trade_dates; "
+                    f"{source_id} {identity} lacks exact missing dates (missing_trade_dates); "
                     "rerun coverage audit with detailed missing-date evidence"
                 )
             parsed = [_date(value, label=f"{source_id} {identity} missing_trade_dates") for value in exact]
