@@ -115,6 +115,7 @@ def audit_index_daily_coverage(
     index_ranges: Mapping[str, tuple[date, date | None]],
     calendar_baseline_complete: bool,
     sample_limit: int = 20,
+    include_missing_dates: bool = False,
 ) -> dict[str, Any]:
     """Audit index/date pairs; unlike stocks, no suspension events excuse missing index bars."""
     if not source_rows:
@@ -123,6 +124,8 @@ def audit_index_daily_coverage(
         raise ValueError("sample_limit must be positive")
     if not isinstance(calendar_baseline_complete, bool):
         raise TypeError("calendar_baseline_complete must be boolean")
+    if not isinstance(include_missing_dates, bool):
+        raise TypeError("include_missing_dates must be boolean")
     requested_dates = list(expected_trade_dates)
     if not requested_dates or any(type(day) is not date for day in requested_dates):
         raise ValueError("expected_trade_dates must contain valid trading dates")
@@ -187,14 +190,20 @@ def audit_index_daily_coverage(
             expected_count = expected_by_index.get(code, 0)
             observed_count = seen_by_index.get(code, 0)
             missing_count = expected_count - observed_count
-            index_coverage.append({
+            index_item = {
                 "index_code": code,
                 "expected_rows": expected_count,
                 "observed_rows": observed_count,
                 "missing_rows": missing_count,
                 "out_of_scope_rows": out_of_scope_by_index.get(code, 0),
                 "coverage_ratio": round(observed_count / expected_count, 8) if expected_count else None,
-            })
+            }
+            if include_missing_dates:
+                index_item["missing_trade_dates"] = [
+                    day.isoformat() for missing_code, day in sorted(missing)
+                    if missing_code == code
+                ]
+            index_coverage.append(index_item)
         missing_index_count = sum(item["missing_rows"] > 0 for item in index_coverage)
         fully_missing_index_count = sum(
             item["expected_rows"] > 0 and item["observed_rows"] == 0
