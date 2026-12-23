@@ -1,6 +1,8 @@
-batch_id: 2026-12-23-collector-schema-version-regression-guard
+batch_id: 2026-12-23-d03-resumable-batches-and-market-coverage
 branch: future
 scope:
-  - test all collection scripts for stale hardcoded schema registry versions
-  - require collector scripts to resolve the current schema version dynamically
-summary: "Prevent schema version drift in future collectors."
+  - deterministic batched stock daily collection with checkpoint resume and failed-security isolation
+  - stock/index/industry coverage audit precedence and boundary validation
+  - unified market daily coverage acceptance report
+  - extend bounded TQCenter evidence plan to stock and index samples
+summary: "Validate the consolidated D03 batch before Windows TQCenter evidence collection."
