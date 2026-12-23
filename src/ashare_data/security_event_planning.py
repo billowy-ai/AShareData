@@ -154,7 +154,14 @@ def validate_cninfo_announcement_plan(plan: dict) -> dict:
         combinations.add(combination)
     if plan.get("security_count") != len(securities) or plan.get("window_count") != len(windows):
         raise ValueError("CNINFO plan security/window summary mismatch")
-    expected_count = len(securities) * len(categories) * len(windows)
-    if len(combinations) != expected_count:
-        raise ValueError("CNINFO plan is missing a security/category/window combination")
+    expected_combinations = {
+        (code, category, window_start, window_end)
+        for code in securities
+        for category in categories
+        for window_start, window_end in windows
+    }
+    if combinations != expected_combinations:
+        raise ValueError("CNINFO plan is missing or duplicates a security/category/window combination")
+    if plan.get("coverage_complete") is not False:
+        raise ValueError("CNINFO query plan must not claim historical coverage completeness")
     return plan
