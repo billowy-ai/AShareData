@@ -344,3 +344,25 @@ def test_daily_bar_coverage_rejects_duplicate_expected_calendar_dates():
             security_ranges={"600000.SH": (date(2026, 1, 2), None)},
             calendar_baseline_complete=True, suspension_events_complete=True,
         )
+
+
+
+def test_industry_coverage_reports_gap_before_calendar_warning_and_rejects_duplicate_dates():
+    from ashare_data.collection.industry import audit_industry_daily_coverage
+
+    identity = ("sw", "2026", "I1")
+    report = audit_industry_daily_coverage(
+        {"tqcenter": []}, expected_trade_dates=[date(2026, 1, 5)],
+        industry_ranges={identity: (date(2020, 1, 1), None)},
+        calendar_baseline_complete=False,
+    )
+    assert report["status"] == "coverage_gap"
+    assert report["sources"]["tqcenter"]["missing_rows"] == 1
+
+    with pytest.raises(ValueError, match="contains duplicates"):
+        audit_industry_daily_coverage(
+            {"tqcenter": []},
+            expected_trade_dates=[date(2026, 1, 5), date(2026, 1, 5)],
+            industry_ranges={identity: (date(2020, 1, 1), None)},
+            calendar_baseline_complete=True,
+        )

@@ -54,3 +54,40 @@ def test_index_daily_reconciliation_single_source_is_explicit():
 def test_index_daily_reconciliation_rejects_all_empty_sources():
     with pytest.raises(ValueError, match="no normalized index-daily observations"):
         reconcile_index_daily_sources({"baostock":[], "akshare":[]})
+
+
+
+def test_index_coverage_reports_observed_gap_before_calendar_warning():
+    from ashare_data.index_data_reconciliation import audit_index_daily_coverage
+
+    report = audit_index_daily_coverage(
+        {"tqcenter": []},
+        expected_trade_dates=[date(2026, 12, 14)],
+        index_ranges={"000001.SH": (date(2020, 1, 1), None)},
+        calendar_baseline_complete=False,
+    )
+    assert report["status"] == "coverage_gap"
+    assert report["sources"]["tqcenter"]["missing_rows"] == 1
+
+
+def test_index_coverage_rejects_duplicate_calendar_dates():
+    from ashare_data.index_data_reconciliation import audit_index_daily_coverage
+
+    with pytest.raises(ValueError, match="contains duplicates"):
+        audit_index_daily_coverage(
+            {"tqcenter": [{"index_code": "000001.SH", "trade_date": date(2026, 12, 14)}]},
+            expected_trade_dates=[date(2026, 12, 14), date(2026, 12, 14)],
+            index_ranges={"000001.SH": (date(2020, 1, 1), None)},
+            calendar_baseline_complete=True,
+        )
+
+
+def test_index_coverage_rejects_unsupported_source():
+    from ashare_data.index_data_reconciliation import audit_index_daily_coverage
+
+    with pytest.raises(ValueError, match="unsupported"):
+        audit_index_daily_coverage(
+            {"unknown": []}, expected_trade_dates=[date(2026, 12, 14)],
+            index_ranges={"000001.SH": (date(2020, 1, 1), None)},
+            calendar_baseline_complete=True,
+        )

@@ -121,13 +121,18 @@ def audit_index_daily_coverage(
         raise ValueError("at least one index-daily source is required")
     if isinstance(sample_limit, bool) or not isinstance(sample_limit, int) or sample_limit < 1:
         raise ValueError("sample_limit must be positive")
-    dates = sorted(set(expected_trade_dates))
-    if not dates or any(type(day) is not date for day in dates):
+    if not isinstance(calendar_baseline_complete, bool):
+        raise TypeError("calendar_baseline_complete must be boolean")
+    requested_dates = list(expected_trade_dates)
+    if not requested_dates or any(type(day) is not date for day in requested_dates):
         raise ValueError("expected_trade_dates must contain valid trading dates")
+    if len(requested_dates) != len(set(requested_dates)):
+        raise ValueError("expected_trade_dates contains duplicates")
+    dates = sorted(requested_dates)
     if not index_ranges:
         raise ValueError("index_ranges must be non-empty")
     for code, bounds in index_ranges.items():
-        if not isinstance(code, str) or "." not in code or len(bounds) != 2:
+        if not isinstance(code, str) or "." not in code or not isinstance(bounds, (tuple, list)) or len(bounds) != 2:
             raise ValueError("index_ranges must map canonical index codes to (valid_from, valid_to)")
         base, exchange = code.rsplit(".", 1)
         if security_code(base, exchange) != code:
@@ -151,9 +156,13 @@ def audit_index_daily_coverage(
     any_missing = False
     any_out_of_scope = False
     for source, rows in source_rows.items():
+        if source not in _SUPPORTED_SOURCES | {"preferred"}:
+            raise ValueError(f"unsupported index-daily coverage source: {source}")
         seen = set()
         out_of_scope = []
         for row in rows:
+            if not isinstance(row, Mapping):
+                raise TypeError("index-daily coverage rows must be mappings")
             code, day = row.get("index_code"), row.get("trade_date")
             if not isinstance(code, str) or type(day) is not date:
                 raise ValueError(f"{source} rows require index_code and date trade_date")
@@ -181,10 +190,10 @@ def audit_index_daily_coverage(
                 for code, day in sorted(out_of_scope)[:sample_limit]
             ],
         }
-    if not calendar_baseline_complete:
-        status = "calendar_baseline_unverified"
-    elif any_missing or any_out_of_scope:
+    if any_missing or any_out_of_scope:
         status = "coverage_gap"
+    elif not calendar_baseline_complete:
+        status = "calendar_baseline_unverified"
     else:
         status = "complete"
     return {

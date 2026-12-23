@@ -405,9 +405,14 @@ def audit_industry_daily_coverage(
         raise ValueError("industry source rows and industry_ranges must be non-empty")
     if isinstance(sample_limit, bool) or not isinstance(sample_limit, int) or sample_limit < 1:
         raise ValueError("sample_limit must be positive")
-    dates = sorted(set(expected_trade_dates))
-    if not dates or any(type(day) is not date for day in dates):
+    if not isinstance(calendar_baseline_complete, bool):
+        raise TypeError("calendar_baseline_complete must be boolean")
+    requested_dates = list(expected_trade_dates)
+    if not requested_dates or any(type(day) is not date for day in requested_dates):
         raise ValueError("expected_trade_dates must contain valid dates")
+    if len(requested_dates) != len(set(requested_dates)):
+        raise ValueError("expected_trade_dates contains duplicates")
+    dates = sorted(requested_dates)
     expected = set()
     for identity, bounds in industry_ranges.items():
         if len(identity) != 3 or not all(isinstance(item, str) and item for item in identity):
@@ -456,8 +461,9 @@ def audit_industry_daily_coverage(
                 for a,b,c,d in sorted(out)[:sample_limit]
             ],
         }
-    status = "calendar_baseline_unverified" if not calendar_baseline_complete else (
-        "coverage_gap" if any_missing or any_out else "complete"
+    status = (
+        "coverage_gap" if any_missing or any_out
+        else ("calendar_baseline_unverified" if not calendar_baseline_complete else "complete")
     )
     return {
         "status": status, "expected_industry_date_pairs": len(expected),
