@@ -70,7 +70,7 @@ def build_daily_bar_backfill_plan(
     gaps: dict[str, set[date]] = {}
     evidence_sources: dict[str, set[str]] = {}
     for source_id, source_report in sources.items():
-        if source_id not in SOURCE_PRIORITY or not isinstance(source_report, dict):
+        if source_id not in {*SOURCE_PRIORITY, "preferred"} or not isinstance(source_report, dict):
             raise ValueError(f"unsupported or malformed source coverage: {source_id!r}")
         expected = source_report.get("expected_rows")
         observed = source_report.get("observed_rows")
