@@ -252,8 +252,17 @@ def write_quality_report(report: QualityReport, root: str | Path) -> Path:
         try:
             os.link(temp_path, target)
         except FileExistsError:
-            if target.read_text(encoding="utf-8") != encoded:
-                raise FileExistsError(f"quality report already exists with different content: {target}")
+            try:
+                existing = json.loads(target.read_text(encoding="utf-8"))
+                requested = report.to_dict()
+                # checked_at is execution metadata; the report is reusable
+                # only when every substantive validation result is identical.
+                existing.pop("checked_at", None)
+                requested.pop("checked_at", None)
+            except (OSError, json.JSONDecodeError, AttributeError) as exc:
+                raise FileExistsError(f"existing quality report is unreadable: {target}") from exc
+            if existing != requested:
+                raise FileExistsError(f"quality report already exists with different validation results: {target}")
     finally:
         temp_path.unlink(missing_ok=True)
     return target

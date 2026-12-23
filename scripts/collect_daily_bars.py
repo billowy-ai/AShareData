@@ -29,7 +29,7 @@ from ashare_data.collection.engine import CollectionEngine
 from ashare_data.collection.protocol import CollectionRequest, CollectorRegistry
 from ashare_data.dataset_pipeline import build_dataset_table, publish_dataset
 from ashare_data.market_data import normalize_stock_daily
-from ashare_data.metadata import MetadataCatalog
+from ashare_data.metadata import MetadataCatalog, read_manifest
 from ashare_data.quality.validator import QualityValidator, write_quality_report
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -283,7 +283,6 @@ def main() -> None:
     manifest_root = Path(args.manifest_root).resolve()
     catalog_path = Path(args.catalog_path).resolve()
     raw_root = data_root / "raw"
-    collected_at = datetime.now(timezone.utc)
     fingerprint = _checkpoint_fingerprint(
         source=args.source, codes=codes, start=start, end=end, columns=columns,
         volume_unit=volume_unit, turnover_unit=turnover_unit,
@@ -336,6 +335,9 @@ def main() -> None:
             )
             try:
                 raw_result = engine.run(request)
+                # Use the immutable RAW manifest timestamp so a resumed
+                # process rebuilds byte-for-byte equivalent normalized rows.
+                batch_collected_at = read_manifest(raw_result.manifest_path).collected_at
                 raw_by_code: dict[str, list[dict[str, Any]]] = defaultdict(list)
                 with raw_result.raw_file.open("r", encoding="utf-8") as stream:
                     for line in stream:
@@ -349,7 +351,7 @@ def main() -> None:
                 for code in pending:
                     normalized.extend(normalize_stock_daily(
                         raw_by_code[code], security=code, source=args.source,
-                        collected_at=collected_at, start_date=start, end_date=end,
+                        collected_at=batch_collected_at, start_date=start, end_date=end,
                         columns=columns, volume_unit=volume_unit,
                         turnover_unit=turnover_unit, adjustment="none",
                     ))
