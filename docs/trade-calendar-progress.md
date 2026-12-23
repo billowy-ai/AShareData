@@ -83,3 +83,10 @@ python scripts/collect_trade_calendar.py --market CN --start-date 2020-01-01 --e
 
 - 停复牌发布 Manifest 的 parameters 显式写入 `provider_coverage_claimed=false` 和 `evidence_mode=human_reviewed_source_records`；避免仅在 CLI 输出中声明“不代表供应商覆盖”，而元数据没有持久化这一边界。
 - D02 代码收尾条件：交易日历覆盖健康报告、停复牌审核证据发布、RAW 父 Manifest 血缘、来源身份约束均具备；但自动停复牌来源和历史完整性仍是明确的外部验收缺口，因此 D02 不能标记为“真实数据完整验收通过”。
+
+
+## D02 收尾边界更新（2026-12-23）
+
+- 停复牌发布 Manifest 已将 `provider_coverage_claimed=false` 和 `evidence_mode=human_reviewed_source_records` 持久化到 parameters。
+- D02 的代码发布闭环已具备；D02 的真实数据验收仍未完成。由于没有经过验证的全历史停复牌自动采集来源，不能把“事件发布入口可用”表述为“停复牌数据完整”。
+- 交易日历完整性必须以来源覆盖报告为准；缺失日期保持 unknown，不得推断休市。

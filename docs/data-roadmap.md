@@ -1585,3 +1585,10 @@ python scripts/collect_chinaclear_pledge.py \
 - D02：停复牌事件发布 Manifest 增加机器可读的 `provider_coverage_claimed=false` 与人工审核证据模式标记，确保数据边界写入元数据而非仅输出到终端。
 - D03：股票日线采集 CLI 新增 `--security-codes-file`，支持全市场证券清单按行或逗号输入、UTF-8 BOM、空行和行内注释；重复代码会被拒绝，防止重复请求及重复行情记录。
 - 本批不改变 TQCenter 优先级、不调整单位假设、不将复权行情混入原始 stock_daily。真实 TQCenter Windows 采集仍待本地验证。
+
+
+### D02 / D03 2026-12-23 补充验收口径
+
+- D02：停复牌事件 Manifest 固化 `provider_coverage_claimed=false` 与人工审核证据模式；真实停复牌自动采集和历史完整性仍未通过验收。
+- D03：股票日线采集支持证券清单文件输入；日线覆盖审计将具体缺失行情置于基准不确定告警之前报告，同时保留日历和停复牌基准状态。
+- D03 的未复权 `stock_daily` 是事实层；TQCenter > AKShare > BaoStock 的逐字段选择仅生成 DERIVED preferred 数据，不修改源数据。

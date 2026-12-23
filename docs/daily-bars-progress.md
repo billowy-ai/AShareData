@@ -1254,3 +1254,24 @@ python scripts/build_preferred_index_daily.py \
 ```
 
 输出 index_daily_preferred 为 DERIVED 数据集，按字段优先级补全并保留冲突，不修改来源原始数据。
+
+
+### D03 集中 Loop 批次（2026-12-23）
+
+- 股票日线采集 CLI 支持从证券清单文件读取全市场/分批证券代码：`--security-codes-file`；支持 UTF-8 BOM、逐行/逗号分隔、空行和注释，重复代码会在请求前拒绝。
+- 证券清单来源建议使用 D01 已验收的 A 股证券主数据导出，明确保留证券代码与交易所后缀；不要直接把 B 股或非股票证券混入 stock_daily。
+- RAW 与 NORMALIZED Manifest 参数记录证券数量、请求区间、未复权口径和 RAW 父 Manifest；原始行情依旧按来源独立保存。
+- 覆盖审计状态优先报告已观察到的 coverage_gap，再报告日历/停复牌基准未验证，避免基准不完整掩盖真实缺失行情；两个基准完整性布尔值仍独立保留在报告中。
+- 本批新增离线测试但尚未执行；未触发 Actions、未运行 TQCenter Windows 客户端。
+
+全市场证券清单文件示例：
+
+```bash
+python scripts/collect_daily_bars.py \
+  --source tqcenter \
+  --security-codes-file data/input/a_share_security_codes.txt \
+  --start-date 2010-01-01 --end-date 2026-12-23 \
+  --run-id tqcenter-stock-daily-2010-2026
+```
+
+建议先使用少量证券和短日期区间做 Windows 原生验证，确认实际字段映射、成交量单位、成交额单位、复权口径后，再扩大日期和证券范围。TQCenter 仍是首选来源；AKShare/BaoStock 用于补充和独立对账，不静默覆盖 TQCenter 原始记录。
