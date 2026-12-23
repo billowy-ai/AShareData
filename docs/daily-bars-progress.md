@@ -1484,3 +1484,13 @@ python scripts/audit_daily_bar_backfill.py \
 - 股票补采已有“计划 → Windows 命令 → 人工执行 → 新覆盖报告 → 精确复核”的闭环工具链。
 - 补采命令生成不等于命令已经在 Windows 执行；TQCenter 的本地接口、成交量/成交额单位、真实历史覆盖、停复牌基准及补采后的 Parquet 合并策略仍需本地验收。
 - Batch CI #73 曾在 compileall 阶段因审计脚本导入语句的转义换行错误失败，已修复；该轮完整测试未执行。随后新增补采命令渲染与复核加固，本批需重新跑集中 CI。
+
+
+#### 多批次补采 Parquet 汇总
+
+- 新增 `scripts/merge_daily_bar_batches.py`：将同一数据源多次补采产生的 NORMALIZED `stock_daily` Parquet 合并为一个新的、不可变的 NORMALIZED 数据集。
+- 每个输入 Parquet 必须提供对应的已注册父 Manifest；父 Manifest 必须属于相同 source_id、数据集为 `stock_daily` 且质量状态 passed。
+- 合并按证券代码、交易日排序；跨批次重复键直接报错，不做静默去重或覆盖。
+- 合并后的 Manifest 记录所有父 Manifest、输入文件、批次数量和操作类型，保持 RAW → NORMALIZED 批次 → 汇总 NORMALIZED 的 lineage。
+- 合并完成后，可将汇总后的各源 Parquet 和对应 Manifest ID 分别传给 `build_preferred_daily_bars.py`，生成 TQCenter-first preferred DERIVED 数据集。
+- 该工具不修复数据、不自动解决冲突；若某次补采重复覆盖了已有证券/日期，需要先审查批次内容，再决定是否重建输入批次。
