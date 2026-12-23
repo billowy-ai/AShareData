@@ -456,3 +456,23 @@ def test_daily_bar_coverage_can_emit_exact_missing_trade_dates_for_backfill():
     item = report["sources"]["tqcenter"]["security_coverage"][0]
     assert item["missing_rows"] == 2
     assert item["missing_trade_dates"] == ["2026-01-06", "2026-01-08"]
+
+
+def test_industry_coverage_can_emit_exact_missing_trade_dates():
+    from ashare_data.collection.industry import audit_industry_daily_coverage
+
+    identity = ("sw", "2026", "I1")
+    days = [date(2026, 1, 5), date(2026, 1, 6), date(2026, 1, 8)]
+    report = audit_industry_daily_coverage(
+        {"tqcenter": [{
+            "classification_system": "sw", "classification_version": "2026",
+            "industry_code": "I1", "trade_date": days[0],
+        }]},
+        expected_trade_dates=days,
+        industry_ranges={identity: (date(2020, 1, 1), None)},
+        calendar_baseline_complete=True,
+        include_missing_dates=True,
+    )
+    item = report["sources"]["tqcenter"]["industry_coverage"][0]
+    assert item["missing_rows"] == 2
+    assert item["missing_trade_dates"] == ["2026-01-06", "2026-01-08"]
