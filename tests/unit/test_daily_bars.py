@@ -659,10 +659,8 @@ def test_three_source_daily_bars_raw_to_parquet_and_derived_lineage_e2e(tmp_path
         assert result["failed_security_count"] == 0
         assert result["raw_row_count"] == result["normalized_row_count"] == 1
         normalized_manifests[source] = result["normalized_manifest_id"]
-        normalized_paths[source] = (
-            data_root / "normalized/market/stock_daily" / source
-            / f"daily-e2e-{source}.parquet"
-        )
+        assert result["normalized_manifest_ids"] == [result["normalized_manifest_id"]]
+        normalized_paths[source] = Path(result["normalized_manifest_path"])
         assert normalized_paths[source].is_file()
         parquet_rows = pq.read_table(normalized_paths[source]).to_pylist()
         assert parquet_rows[0]["volume"] == 1200
