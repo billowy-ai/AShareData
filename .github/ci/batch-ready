@@ -2,3 +2,4 @@ D03 stock/index/industry backfill plans and daily collection summary path valida
 D03 post-backfill incremental coverage audit and legacy coverage compatibility
 D03 complete backfill plan-render-execute-review handoff and hardened audit validation
 D03 stock backfill PowerShell handoff and lineage-safe multi-batch normalized consolidation
+D05 security-event evidence audit, PIT risk-state intervals, and offline CLI
