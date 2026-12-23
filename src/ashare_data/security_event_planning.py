@@ -89,12 +89,27 @@ def plan_cninfo_announcement_queries(
 def validate_cninfo_announcement_plan(plan: dict) -> dict:
     if not isinstance(plan, dict) or plan.get("plan_version") != 1:
         raise ValueError("unsupported CNINFO announcement plan version")
+    if plan.get("source") != "cninfo" or plan.get("execution_status") != "not_executed":
+        raise ValueError("CNINFO plan source or initial execution status is invalid")
+    plan_start = date.fromisoformat(plan["start_date"])
+    plan_end = date.fromisoformat(plan["end_date"])
+    window_days = plan.get("window_days")
+    if plan_start > plan_end or isinstance(window_days, bool) or not isinstance(window_days, int) or not 1 <= window_days <= 7:
+        raise ValueError("CNINFO plan date bounds/window_days are invalid")
+    categories = plan.get("categories")
+    if not isinstance(categories, list) or not categories or len(set(categories)) != len(categories):
+        raise ValueError("CNINFO plan categories must be a unique non-empty list")
+    if set(categories) - set(CNINFO_CATEGORIES):
+        raise ValueError("CNINFO plan contains unsupported categories")
     requests = plan.get("requests")
     if not isinstance(requests, list) or not requests:
         raise ValueError("CNINFO plan requests must be a non-empty list")
     if plan.get("request_count") != len(requests):
         raise ValueError("CNINFO plan request_count mismatch")
     seen = set()
+    securities = set()
+    windows = set()
+    combinations = set()
     for item in requests:
         if not isinstance(item, dict):
             raise ValueError("CNINFO plan request must be an object")
@@ -102,17 +117,40 @@ def validate_cninfo_announcement_plan(plan: dict) -> dict:
         if not isinstance(request_id, str) or not request_id or request_id in seen:
             raise ValueError("CNINFO plan contains invalid/duplicate request_id")
         seen.add(request_id)
+        code = item.get("security_code")
+        if not isinstance(code, str) or "." not in code:
+            raise ValueError("CNINFO plan request requires canonical security_code")
+        base, exchange = code.rsplit(".", 1)
+        if security_code(base, exchange) != code:
+            raise ValueError("CNINFO plan security_code is not canonical")
         start = date.fromisoformat(item["start_date"])
         end = date.fromisoformat(item["end_date"])
-        if start > end or (end - start).days > 6:
-            raise ValueError("CNINFO plan contains a query window longer than 7 calendar days")
-        if item.get("category") not in CNINFO_CATEGORIES:
-            raise ValueError("CNINFO plan contains unsupported category")
+        if (
+            start > end or (end - start).days >= window_days
+            or start < plan_start or end > plan_end
+        ):
+            raise ValueError("CNINFO plan contains a query window outside declared bounds")
+        category = item.get("category")
+        if category not in categories:
+            raise ValueError("CNINFO plan contains category outside declared categories")
         if item.get("max_rows") != 30 or item.get("page_limit") != 1:
             raise ValueError("CNINFO plan query limits do not match bounded collector")
+        if item.get("truncation_requires_refinement") is not True:
+            raise ValueError("CNINFO plan must require refinement when truncated")
         expected = hashlib.sha256("|".join((
-            item["security_code"], item["category"], item["start_date"], item["end_date"],
+            code, category, item["start_date"], item["end_date"],
         )).encode("utf-8")).hexdigest()[:20]
         if request_id != expected or item.get("run_id") != f"cninfo-event-{expected}":
             raise ValueError("CNINFO plan request identity mismatch")
+        securities.add(code)
+        windows.add((item["start_date"], item["end_date"]))
+        combination = (code, category, item["start_date"], item["end_date"])
+        if combination in combinations:
+            raise ValueError("CNINFO plan repeats a security/category/date query")
+        combinations.add(combination)
+    if plan.get("security_count") != len(securities) or plan.get("window_count") != len(windows):
+        raise ValueError("CNINFO plan security/window summary mismatch")
+    expected_count = len(securities) * len(categories) * len(windows)
+    if len(combinations) != expected_count:
+        raise ValueError("CNINFO plan is missing a security/category/window combination")
     return plan
