@@ -112,6 +112,7 @@ def audit_stock_daily_coverage(
     suspension_events: Iterable[Mapping[str, Any]] = (),
     suspension_events_complete: bool = False,
     sample_limit: int = 20,
+    include_missing_dates: bool = False,
 ) -> dict[str, Any]:
     """Audit missing bars against an explicit calendar and PIT security ranges.
 
@@ -122,6 +123,8 @@ def audit_stock_daily_coverage(
         raise TypeError("calendar_baseline_complete must be boolean")
     if not isinstance(suspension_events_complete, bool):
         raise TypeError("suspension_events_complete must be boolean")
+    if not isinstance(include_missing_dates, bool):
+        raise TypeError("include_missing_dates must be boolean")
     if isinstance(sample_limit, bool) or not isinstance(sample_limit, int) or sample_limit < 1:
         raise ValueError("sample_limit must be a positive integer")
     days = list(expected_trade_dates)
@@ -212,14 +215,20 @@ def audit_stock_daily_coverage(
             expected_count = expected_by_security.get(code, 0)
             observed_count = observed_by_security.get(code, 0)
             missing_count = expected_count - observed_count
-            security_coverage.append({
+            security_item = {
                 "security_code": code,
                 "expected_rows": expected_count,
                 "observed_rows": observed_count,
                 "missing_rows": missing_count,
                 "out_of_scope_rows": out_of_scope_by_security.get(code, 0),
                 "coverage_ratio": round(observed_count / expected_count, 6) if expected_count else None,
-            })
+            }
+            if include_missing_dates:
+                security_item["missing_trade_dates"] = [
+                    day.isoformat() for missing_code, day in sorted(missing)
+                    if missing_code == code
+                ]
+            security_coverage.append(security_item)
         missing_security_count = sum(item["missing_rows"] > 0 for item in security_coverage)
         fully_missing_security_count = sum(
             item["expected_rows"] > 0 and item["observed_rows"] == 0
