@@ -1,6 +1,1 @@
-batch_id: 2026-12-23-d03-ci-failure-fix
-branch: future
-scope:
-  - initialize source configuration before constructing daily collection request metadata
-  - align suspension-baseline coverage test with concrete-gap-first audit semantics
-summary: "Re-run consolidated CI after correcting both failures from Batch CI 51265933485."
+D03 publication recovery batch validation
