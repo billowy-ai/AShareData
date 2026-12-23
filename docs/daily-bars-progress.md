@@ -1393,7 +1393,7 @@ python scripts/collect_daily_bars.py \
 ### D03 行情异常诊断与补采计划（2026-12-24）
 
 - 新增 `include_missing_dates=True` 覆盖审计选项：按证券输出完整、精确的缺失交易日列表。默认关闭，避免全市场长历史报告体积膨胀。
-- 新增 `scripts/plan_daily_bar_backfill.py`：读取股票日线覆盖报告，生成只供人工审核的 JSON 补采计划；不会调用 TQCenter、AKShare 或 BaoStock。
+- 新增 `scripts/plan_daily_bar_backfill.py`：读取股票、指数或行业日线覆盖报告，生成只供人工审核的 JSON 补采计划；不会调用 TQCenter、AKShare 或 BaoStock。
 - 补采目标以 TQCenter 主源覆盖为准；AKShare/BaoStock 仅作为可用回退来源。若输入是 DERIVED preferred 覆盖报告，也可使用 `preferred` 作为缺口证据。
 - 计划保留证券代码、精确 missing_dates、仅合并自然日连续区间的 date_ranges、来源优先级、输入报告 SHA-256 和基准完整性证据。
 - 日历或停复牌基准未验证、缺少精确日期、计数不一致、存在越界行情时，计划生成会被拒绝；不允许从抽样 missing_samples 推断全量缺口。
@@ -1409,6 +1409,19 @@ python scripts/collect_daily_bars.py \
 - 分批采集 CLI 汇总现已输出跨全部 checkpoint 批次的 `normalized_manifest_ids` / `normalized_manifest_paths`；单批次时额外保留旧版 `normalized_manifest_id` / `normalized_manifest_path` 兼容字段，多批次不再伪装成单一产物。
 
 
-- 同步补充：`audit_index_daily_coverage(..., include_missing_dates=True)` 和 `audit_industry_daily_coverage(..., include_missing_dates=True)` 也可输出完整精确缺失日期，供后续指数/行业补采计划复用。当前 `plan_daily_bar_backfill.py` 首版仅处理股票日线；指数和行业计划入口仍待扩展。
+- 同步补充：`audit_index_daily_coverage(..., include_missing_dates=True)` 和 `audit_industry_daily_coverage(..., include_missing_dates=True)` 也可输出完整精确缺失日期，供后续指数/行业补采计划复用。补采计划 CLI 现已支持 `--domain stock|index|industry`；股票额外要求停复牌基准完整，指数/行业只要求交易日历基准完整。
 - OHLC 高低价包络、价格/成交量/成交额非负检查已由现有 NORMALIZED 质量规则和 `normalize_stock_daily` 覆盖；本轮不重复造轮子，也不擅自增加涨跌幅阈值规则。
 - 本轮集中 CI 首次失败于汇总代码中的 Python 注释语法（误写为 JS 风格注释），已修复；待新一轮 CI 对完整批次重新验证。
+
+
+指数与行业补采计划示例：
+
+```bash
+python scripts/plan_daily_bar_backfill.py --report data/reports/index-daily-coverage.json \
+  --domain index --output data/reports/index-daily-backfill-plan.json
+
+python scripts/plan_daily_bar_backfill.py --report data/reports/industry-daily-coverage.json \
+  --domain industry --output data/reports/industry-daily-backfill-plan.json
+```
+
+三类覆盖审计均需启用 `include_missing_dates=True` 才能生成精确补采计划。补采任务仍需人工审核后再由 Windows 本地采集程序执行；当前 CLI 不自动请求任何外部数据源。
