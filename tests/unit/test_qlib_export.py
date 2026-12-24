@@ -275,3 +275,31 @@ def test_qlib_provider_readback_requires_exact_dates_and_all_fields():
     bad[1]["close"] = Decimal("12")
     with pytest.raises(ValueError, match="value mismatch"):
         validate_provider_rows(expected, bad, symbol="SH600000")
+
+
+def test_qlib_qfq_requires_exact_adjustment_coverage():
+    import pytest
+    from scripts.export_qlib_csv import _validate_adjustment_coverage
+
+    audit = {
+        "status": "complete", "source_coverage_verified": True,
+        "expected_start_date": "2020-01-01", "covered_through_date": "2026-12-31",
+        "covered_symbols": ["SH600000"], "missing_security_count": 0,
+        "missing_factor_count": 0, "conflict_count": 0, "unknown_terms_count": 0,
+    }
+    _validate_adjustment_coverage(
+        audit, symbols=["SH600000"], export_start=date(2020, 1, 1),
+        export_end=date(2026, 12, 31),
+    )
+    with pytest.raises(ValueError, match="through the export end date"):
+        _validate_adjustment_coverage(
+            {**audit, "covered_through_date": "2026-12-30"},
+            symbols=["SH600000"], export_start=date(2020, 1, 1),
+            export_end=date(2026, 12, 31),
+        )
+    with pytest.raises(ValueError, match="unknown corporate-action terms"):
+        _validate_adjustment_coverage(
+            {**audit, "unknown_terms_count": 1},
+            symbols=["SH600000"], export_start=date(2020, 1, 1),
+            export_end=date(2026, 12, 31),
+        )

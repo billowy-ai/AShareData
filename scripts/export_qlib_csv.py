@@ -179,10 +179,27 @@ def _validate_lifecycle_coverage(audit: dict, *, symbols: list[str], export_star
     if not isinstance(reported, list) or sorted(set(reported)) != symbols or len(reported) != len(symbols):
         raise ValueError("lifecycle audit security universe does not exactly match the Qlib export")
 
+def _validate_adjustment_coverage(audit: dict, *, symbols: list[str], export_start: date, export_end: date) -> None:
+    """Require adjustment-factor completeness evidence for every exported security."""
+    if audit.get("status") != "complete" or audit.get("source_coverage_verified") is not True:
+        raise ValueError("QFQ export requires verified complete adjustment-factor coverage")
+    if audit.get("expected_start_date") != export_start.isoformat():
+        raise ValueError("adjustment audit start date does not match the export range")
+    if audit.get("covered_through_date") is None or audit.get("covered_through_date") < export_end.isoformat():
+        raise ValueError("adjustment audit does not cover through the export end date")
+    if audit.get("missing_security_count") != 0 or audit.get("missing_factor_count") != 0:
+        raise ValueError("adjustment audit contains missing security/factor coverage")
+    if audit.get("conflict_count") != 0 or audit.get("unknown_terms_count") != 0:
+        raise ValueError("adjustment audit contains conflicts or unknown corporate-action terms")
+    reported = audit.get("covered_symbols")
+    if not isinstance(reported, list) or sorted(set(reported)) != symbols or len(reported) != len(symbols):
+        raise ValueError("adjustment audit security universe does not exactly match the Qlib export")
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--stock-daily-manifest", required=True)
     parser.add_argument("--adjustment-manifest")
+    parser.add_argument("--adjustment-audit-json", help="Verified adjustment-factor coverage audit for the exact export universe and range")
     parser.add_argument("--coverage-audit-json", required=True,
                         help="Complete preferred-bar coverage audit for the exact export range")
     parser.add_argument("--lifecycle-audit-json", required=True,
@@ -204,8 +221,10 @@ def main():
             raise SystemExit("--adjustment-manifest is required for qfq mode")
         if not args.factor_coverage_verified:
             raise SystemExit("qfq export requires --factor-coverage-verified after full corporate-action validation")
-    elif args.adjustment_manifest or args.factor_coverage_verified:
-        raise SystemExit("adjustment manifest and factor-coverage assertion are only valid in qfq mode")
+        if not args.adjustment_audit_json:
+            raise SystemExit("--adjustment-audit-json is required for qfq export")
+    elif args.adjustment_manifest or args.adjustment_audit_json or args.factor_coverage_verified:
+        raise SystemExit("adjustment manifest/audit and factor-coverage assertion are only valid in qfq mode")
 
     start = date.fromisoformat(args.start_date) if args.start_date else None
     end = date.fromisoformat(args.end_date) if args.end_date else None
@@ -221,6 +240,12 @@ def main():
         raise SystemExit(f"lifecycle audit JSON does not exist: {lifecycle_path}")
     lifecycle_raw = lifecycle_path.read_bytes()
     lifecycle_audit = json.loads(lifecycle_raw.decode("utf-8"))
+    adjustment_audit = None
+    if args.price_mode == "qfq":
+        adjustment_audit_path = Path(args.adjustment_audit_json)
+        if not adjustment_audit_path.is_file():
+            raise SystemExit(f"adjustment audit JSON does not exist: {adjustment_audit_path}")
+        adjustment_audit = json.loads(adjustment_audit_path.read_text(encoding="utf-8"))
     if "coverage_audit" in coverage_audit:
         coverage_audit = coverage_audit["coverage_audit"]
     preferred_coverage = coverage_audit.get("sources", {}).get("preferred")
@@ -252,6 +277,9 @@ def main():
     export_symbols = sorted({_symbol(row["security_code"]) for row in stock_rows})
     _validate_lifecycle_coverage(lifecycle_audit, symbols=export_symbols,
                                  export_start=export_start, export_end=export_end)
+    if adjustment_audit is not None:
+        _validate_adjustment_coverage(adjustment_audit, symbols=export_symbols,
+                                      export_start=export_start, export_end=export_end)
     factors = _factor_map(adjustment_rows, export_start) if adjustment_rows else {}
 
     grouped = {}

@@ -50,6 +50,7 @@ qfq 模式额外要求公司行为因子 manifest 和覆盖核验声明：
 python scripts/export_qlib_csv.py `
   --stock-daily-manifest <manifest-id> `
   --adjustment-manifest <adjustment-factor-manifest-id> `
+  --adjustment-audit-json <exact-range-adjustment-coverage-audit.json> `
   --factor-coverage-verified `
   --coverage-audit-json <exact-range-market-daily-coverage-audit.json> `
   --lifecycle-audit-json <exact-range-lifecycle-audit.json> `
@@ -80,6 +81,10 @@ python scripts/validate_qlib_provider.py `
 
 每次导出使用全新的版本目录；脚本拒绝覆盖非空目录。生产导出建议传入 `--code-version`，或设置 `ASHAREDATA_CODE_VERSION` 为不可变 Git SHA/构建版本。
 
+## 复权因子审计 JSON 契约
+
+QFQ 导出还必须传入 `--adjustment-audit-json`。报告要求 `status=complete`、`source_coverage_verified=true`，`expected_start_date` 与导出起始日一致，`covered_through_date` 不早于导出结束日，`covered_symbols` 与导出证券集合完全一致，并且 `missing_security_count`、`missing_factor_count`、`conflict_count`、`unknown_terms_count` 均为 0。该报告必须由复权因子上游覆盖审计生成；单独传入 `--factor-coverage-verified` 不再足以绕过缺失报告。
+
 ## 生命周期审计 JSON 契约
 
 Qlib CSV 导出必须传入 `--lifecycle-audit-json`。报告必须针对相同的导出起止日期和完全相同的 Qlib 证券代码集合，并包含：`status=complete`、`source_coverage_verified=true`、`missing_security_count=0`、`conflict_count=0`、`unknown_interval_count=0`、`covered_symbols`。`covered_symbols` 使用 `SH600000/SZ000001/BJ...` 格式，必须与 CSV 文件名证券集合完全一致。来源覆盖声明应来自已经核验的生命周期来源范围；不能因未观察到退市事件就推断证券在整个区间持续有效。
@@ -89,7 +94,7 @@ Qlib CSV 导出必须传入 `--lifecycle-audit-json`。报告必须针对相同�
 | 项目 | 状态 | 说明 |
 |---|---|---|
 | CSV 导出代码 | 已实现 | 依赖 quality-passed preferred manifest、行情覆盖审计和生命周期审计 |
-| QFQ 历史窗口处理 | 已实现，待真实样本核验 | 包含导出结束日之后的公司行为 |
+| QFQ 历史窗口处理 | 已实现，待真实样本核验 | 要求独立复权覆盖审计；因子方向与统一 adjustment_multiplier 口径一致 |
 | CSV 输入审计 | 已实现 | 含 manifest 哈希核验 |
 | 官方 BIN 转换入口 | 已实现 | 调用用户本机 Qlib 官方脚本 |
 | BIN 输出结构审计 | 已实现 | calendar、instruments、7 个 feature bins、hash |
