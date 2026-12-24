@@ -33,8 +33,21 @@ def validate_conversion_lineage(qlib_dir: Path, csv_dir: Path) -> dict:
         raise ValueError("Qlib conversion manifest is not marked completed")
     input_audit = conversion.get("input_audit") or {}
     output_audit = conversion.get("output_audit") or {}
+    # Re-run the converter input audit so CSV bytes/counts are checked against
+    # the export manifest, not merely against the manifest file hash.
+    from scripts.convert_qlib_csv_to_bin import validate_qlib_csv_inputs
+    current_csv_audit = validate_qlib_csv_inputs(csv_dir)
     if input_audit.get("export_manifest_sha256") != _sha256(export_path):
         raise ValueError("Qlib conversion input lineage does not match the current CSV export manifest")
+    if (input_audit.get("instrument_count") != current_csv_audit.get("instrument_count")
+            or input_audit.get("row_count") != current_csv_audit.get("row_count")
+            or input_audit.get("instruments") != current_csv_audit.get("instruments")):
+        raise ValueError("Qlib conversion input audit does not match the current validated CSV files")
+    expected_feature_count = input_audit.get("instrument_count", 0) * len(FIELDS)
+    if output_audit.get("feature_bin_count") != expected_feature_count:
+        raise ValueError("Qlib conversion manifest has an incomplete feature BIN inventory")
+    if len(output_audit.get("feature_files", [])) != expected_feature_count:
+        raise ValueError("Qlib conversion manifest feature BIN list is incomplete")
     if input_audit.get("instrument_count") != output_audit.get("instrument_rows"):
         raise ValueError("Qlib conversion instrument count differs between input and output audits")
     if input_audit.get("calendar_date_count") != output_audit.get("calendar_rows"):
