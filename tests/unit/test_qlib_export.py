@@ -326,18 +326,39 @@ def test_qlib_factor_map_ignores_unrelated_market_wide_adjustment_rows():
 def test_qlib_provider_lineage_rejects_changed_csv_or_bin_outputs(tmp_path):
     import hashlib
     import json
+    import struct
     import pytest
-    from scripts.validate_qlib_provider import validate_conversion_lineage
+    from scripts.validate_qlib_provider import FIELDS, validate_conversion_lineage
 
     csv_dir = tmp_path / "csv"
     qlib_dir = tmp_path / "qlib"
-    feature_dir = qlib_dir / "features" / "SH600000"
     csv_dir.mkdir()
+    feature_dir = qlib_dir / "features" / "SH600000"
     feature_dir.mkdir(parents=True)
+    csv_file = csv_dir / "SH600000.csv"
+    _write_csv(csv_file, [[
+        "2026-01-05", "10", "11", "9", "10.5", "100", "1000", "1",
+    ]])
+
+    sha = lambda path: hashlib.sha256(path.read_bytes()).hexdigest()
     export_manifest = csv_dir / "qlib_export_manifest.json"
-    export_manifest.write_text('{"format":"qlib_csv"}', encoding="utf-8")
-    feature = feature_dir / "$open.day.bin"
-    feature.write_bytes(b"feature")
+    export_manifest.write_text(json.dumps({
+        "format": "qlib_csv", "symbols": 1, "rows": 1,
+        "start_date": "2026-01-05", "end_date": "2026-01-05",
+        "files": [{
+            "symbol": "SH600000", "file": "SH600000.csv",
+            "row_count": 1, "sha256": sha(csv_file),
+        }],
+    }), encoding="utf-8")
+
+    feature_files = []
+    for field in FIELDS:
+        feature = feature_dir / f"${field}.day.bin"
+        feature.write_bytes(struct.pack("<ff", 0.0, 10.0))
+        feature_files.append({
+            "file": f"features/SH600000/${field}.day.bin",
+            "size_bytes": feature.stat().st_size, "sha256": sha(feature),
+        })
     calendar = qlib_dir / "calendars" / "day.txt"
     calendar.parent.mkdir()
     calendar.write_text("2026-01-05\\n", encoding="utf-8")
@@ -345,19 +366,16 @@ def test_qlib_provider_lineage_rejects_changed_csv_or_bin_outputs(tmp_path):
     instruments.parent.mkdir()
     instruments.write_text("SH600000 2026-01-05 2026-01-05\\n", encoding="utf-8")
 
-    sha = lambda path: hashlib.sha256(path.read_bytes()).hexdigest()
     conversion = {
         "status": "completed",
         "input_audit": {
             "export_manifest_sha256": sha(export_manifest),
-            "instrument_count": 1, "row_count": 1, "calendar_date_count": 1, "instruments": ["SH600000"],
+            "instrument_count": 1, "row_count": 1,
+            "calendar_date_count": 1, "instruments": ["SH600000"],
         },
         "output_audit": {
-            "instrument_rows": 1, "calendar_rows": 1, "feature_bin_count": 1,
-            "feature_files": [{
-                "file": "features/SH600000/$open.day.bin",
-                "size_bytes": feature.stat().st_size, "sha256": sha(feature),
-            }],
+            "instrument_rows": 1, "calendar_rows": 1,
+            "feature_bin_count": len(FIELDS), "feature_files": feature_files,
             "calendar_sha256": sha(calendar), "instruments_sha256": sha(instruments),
         },
     }
@@ -365,9 +383,9 @@ def test_qlib_provider_lineage_rejects_changed_csv_or_bin_outputs(tmp_path):
         json.dumps(conversion), encoding="utf-8",
     )
     result = validate_conversion_lineage(qlib_dir, csv_dir)
-    assert result["feature_bin_count"] == 1
+    assert result["feature_bin_count"] == len(FIELDS)
     assert result["instrument_count"] == 1
 
-    feature.write_bytes(b"tampered")
+    (feature_dir / "$open.day.bin").write_bytes(b"tampered")
     with pytest.raises(ValueError, match="BIN output integrity"):
         validate_conversion_lineage(qlib_dir, csv_dir)
