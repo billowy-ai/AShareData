@@ -9,3 +9,5 @@ D06 TQCenter-first multi-source financial PIT reconciliation, resumable batch co
 D07 index/industry membership PIT and expected-grid audit; D05 deterministic plan validation fix.
 
 D07 CI repair: empty provider snapshots require an explicit expected grid; validate industry date intervals before taxonomy metadata.
+
+D07 CI repair: reject empty snapshots without declared coverage grid and prioritize invalid interval diagnostics.

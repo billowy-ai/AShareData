@@ -53,6 +53,9 @@ def normalize_industry_members(records:Iterable[Mapping[str,Any]],*,source:str,m
     """Normalize source-effective intervals; keep taxonomy versions PIT-distinct."""
     rows=[]; seen=set()
     for raw in records:
+        # Validate the source-effective interval before taxonomy metadata so malformed
+        # dates are reported consistently, even when classification fields are absent.
+        start,end=_interval(raw)
         system=str(raw.get("classification_system","")).strip()
         version=str(raw.get("classification_version","")).strip()
         industry=str(raw.get("industry_code","")).strip(); member=raw.get("member_code")
@@ -60,7 +63,7 @@ def normalize_industry_members(records:Iterable[Mapping[str,Any]],*,source:str,m
             raise ValueError("classification_system, classification_version and industry_code are required")
         if not isinstance(member,str) or "." not in member: raise ValueError("member_code must be canonical security code")
         base,exchange=member.rsplit(".",1); member=security_code(base,exchange)
-        start,end=_interval(raw); key=(system,version,industry,member,start)
+        key=(system,version,industry,member,start)
         if key in seen: raise ValueError("duplicate industry membership interval")
         seen.add(key); announcement_date=optional_date(raw.get("announcement_date"))
         available_at=_pit_availability(raw,announcement_date)

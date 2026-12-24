@@ -56,6 +56,12 @@ def reconcile_index_constituent_snapshots(
     """Compare exact-date snapshots; never infer membership validity dates."""
     ratio = Decimal(str(large_change_ratio))
     if not ratio.is_finite() or ratio < 0: raise ValueError("large_change_ratio must be finite and non-negative")
+    if (expected_index_codes is None) != (expected_snapshot_dates is None):
+        raise ValueError("expected_index_codes and expected_snapshot_dates must be supplied together")
+    # Materialize once so generators can be checked and then normalized safely.
+    source_rows = {source: list(rows) for source, rows in source_rows.items()}
+    if expected_index_codes is None and any(not rows for rows in source_rows.values()):
+        raise ValueError("no constituent rows; empty provider snapshots require an explicit expected grid")
     grouped = _normalized_rows(source_rows)
     sources = sorted(source_rows)
     comparisons, coverage, temporal = [], [], []
@@ -92,8 +98,6 @@ def reconcile_index_constituent_snapshots(
             )
         )
         comparisons.append({"index_code":index_code,"snapshot_date":snap.isoformat(),"comparison_status":status,"source_ids":observed,"missing_source_ids":missing,"source_coverage_ratio":str(Decimal(len(observed))/Decimal(len(sources))),"member_counts":counts,"union_member_count":len(union),"intersection_member_count":len(intersection),"symmetric_difference_count":len(union)-len(intersection),"membership_mismatch":membership_mismatch,"source_differences":diffs,"comparable_weight_differences":weight_diffs})
-    if (expected_index_codes is None) != (expected_snapshot_dates is None):
-        raise ValueError("expected_index_codes and expected_snapshot_dates must be supplied together")
     expected_grid = []
     if expected_index_codes is not None:
         index_codes = tuple(expected_index_codes)
