@@ -7,3 +7,5 @@ D05 CNINFO historical announcement plan, checkpointed execution, reviewed PIT ev
 D06 TQCenter-first multi-source financial PIT reconciliation, resumable batch collection and coverage audit
 
 D07 index/industry membership PIT and expected-grid audit; D05 deterministic plan validation fix.
+
+D07 CI repair: empty provider snapshots require an explicit expected grid; validate industry date intervals before taxonomy metadata.
