@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import hashlib
 import json
 import math
 from datetime import date, datetime
@@ -11,6 +12,50 @@ from decimal import Decimal
 from pathlib import Path
 
 FIELDS = ("open", "high", "low", "close", "volume", "money", "factor")
+
+
+def _sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def validate_conversion_lineage(qlib_dir: Path, csv_dir: Path) -> dict:
+    """Bind DataProvider readback to the exact CSV export and BIN conversion."""
+    conversion_path = qlib_dir / "asharedata_conversion_manifest.json"
+    export_path = csv_dir / "qlib_export_manifest.json"
+    if not conversion_path.is_file() or not export_path.is_file():
+        raise ValueError("Qlib conversion and CSV export manifests are both required for readback")
+    conversion = json.loads(conversion_path.read_text(encoding="utf-8"))
+    if conversion.get("status") != "completed":
+        raise ValueError("Qlib conversion manifest is not marked completed")
+    input_audit = conversion.get("input_audit") or {}
+    output_audit = conversion.get("output_audit") or {}
+    if input_audit.get("export_manifest_sha256") != _sha256(export_path):
+        raise ValueError("Qlib conversion input lineage does not match the current CSV export manifest")
+    if input_audit.get("instrument_count") != output_audit.get("instrument_rows"):
+        raise ValueError("Qlib conversion instrument count differs between input and output audits")
+    if input_audit.get("calendar_date_count") != output_audit.get("calendar_rows"):
+        raise ValueError("Qlib conversion calendar count differs between input and output audits")
+    for item in output_audit.get("feature_files", []):
+        path = qlib_dir / item["file"]
+        if not path.is_file() or path.stat().st_size != item.get("size_bytes") or _sha256(path) != item.get("sha256"):
+            raise ValueError(f"Qlib BIN output integrity check failed: {item.get('file')}")
+    calendar = qlib_dir / "calendars" / "day.txt"
+    instruments = qlib_dir / "instruments" / "all.txt"
+    if not calendar.is_file() or _sha256(calendar) != output_audit.get("calendar_sha256"):
+        raise ValueError("Qlib calendar does not match the conversion manifest")
+    if not instruments.is_file() or _sha256(instruments) != output_audit.get("instruments_sha256"):
+        raise ValueError("Qlib instruments file does not match the conversion manifest")
+    return {
+        "conversion_manifest_sha256": _sha256(conversion_path),
+        "export_manifest_sha256": _sha256(export_path),
+        "feature_bin_count": len(output_audit.get("feature_files", [])),
+        "instrument_count": input_audit.get("instrument_count"),
+        "calendar_date_count": input_audit.get("calendar_date_count"),
+    }
 
 
 def read_csv_rows(path: Path) -> list[dict]:
@@ -108,6 +153,11 @@ def main() -> None:
     except ImportError as exc:
         raise SystemExit("Qlib must be installed in the selected Python environment") from exc
 
+    try:
+        lineage = validate_conversion_lineage(args.qlib_dir, args.csv_dir)
+    except (OSError, ValueError, KeyError, json.JSONDecodeError) as exc:
+        raise SystemExit(str(exc)) from exc
+
     qlib.init(provider_uri=str(args.qlib_dir.resolve()), region=REG_CN)
     reports = []
     for path in sorted(args.csv_dir.glob("*.csv")):
@@ -131,6 +181,7 @@ def main() -> None:
         "status": "passed", "instrument_count": len(reports),
         "row_count": sum(item["row_count"] for item in reports),
         "fields": list(FIELDS), "reports": reports,
+        "lineage": lineage,
         "provider_uri": str(args.qlib_dir.resolve()),
         "csv_dir": str(args.csv_dir.resolve()),
     }
