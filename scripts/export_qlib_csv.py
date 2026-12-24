@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
-"""Export audited stock_daily_preferred data to Qlib-compatible CSV files."""
+"""Export audited stock_daily_preferred data to versioned Qlib CSV files."""
 from __future__ import annotations
 
 import argparse
 import csv
 import hashlib
 import json
-from datetime import date
-from decimal import Decimal, InvalidOperation
+import os
+import subprocess
+from datetime import date, datetime, timezone
+from decimal import Decimal
 from pathlib import Path
 
 import pyarrow.parquet as pq
@@ -15,6 +17,30 @@ import pyarrow.parquet as pq
 from ashare_data.metadata import MetadataCatalog
 
 FIELDS = ("open", "high", "low", "close", "volume", "money", "factor")
+
+
+def _sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _code_version(explicit: str | None) -> str:
+    if explicit:
+        return explicit
+    configured = os.environ.get("ASHAREDATA_CODE_VERSION")
+    if configured:
+        return configured
+    try:
+        result = subprocess.run(
+            ["git", "rev-parse", "HEAD"], check=True, capture_output=True,
+            text=True, timeout=5,
+        )
+        return result.stdout.strip() or "unknown"
+    except (OSError, subprocess.SubprocessError):
+        return "unknown"
 
 
 def _read_manifest_rows(catalog, data_root: Path, dataset: str, manifest_id: str):
@@ -41,16 +67,10 @@ def _select_export_rows(rows, start: date | None, end: date | None, *, allow_con
     export_end = end or max(row["trade_date"] for row in rows)
     if export_start > export_end:
         raise ValueError("export start date cannot be later than end date")
-    selected = [
-        row for row in rows
-        if export_start <= row["trade_date"] <= export_end
-    ]
+    selected = [row for row in rows if export_start <= row["trade_date"] <= export_end]
     if not selected:
         raise ValueError("no preferred stock bars in requested export range")
-    conflicts = [
-        row for row in selected
-        if row.get("reconciliation_status") == "conflict"
-    ]
+    conflicts = [row for row in selected if row.get("reconciliation_status") == "conflict"]
     if conflicts and not allow_conflicts:
         raise ValueError(
             f"preferred daily dataset contains {len(conflicts)} conflict rows "
@@ -65,14 +85,21 @@ def _symbol(code: str) -> str:
     exchange = exchange.upper()
     if exchange not in {"SH", "SZ", "BJ"}:
         raise ValueError(f"unsupported Qlib CN exchange suffix: {exchange}")
+    if len(base) != 6 or not base.isdigit():
+        raise ValueError(f"invalid A-share security code: {code}")
     return f"{exchange}{base}"
 
 
-def _factor_map(rows, start: date, end: date):
+def _factor_map(rows, start: date, end: date | None = None):
+    """Keep every action after the first exported date, including actions after end.
+
+    QFQ values for historical bars depend on later ex-dates. Truncating the
+    adjustment events at the export end date silently produces stale factors.
+    """
     events = {}
     for row in rows:
         code, ex_date = row["security_code"], row["ex_date"]
-        if not start <= ex_date <= end:
+        if ex_date < start:
             continue
         key = (code, ex_date)
         if key in events:
@@ -124,6 +151,7 @@ def main():
     parser.add_argument("--allow-conflicts", action="store_true")
     parser.add_argument("--start-date")
     parser.add_argument("--end-date")
+    parser.add_argument("--code-version", help="Source revision or immutable build identifier")
     parser.add_argument("--data-root", type=Path, default=Path("data"))
     parser.add_argument("--catalog-path", type=Path, default=Path("metadata/catalog.duckdb"))
     parser.add_argument("--output-dir", type=Path, required=True)
@@ -144,7 +172,8 @@ def main():
     coverage_path = Path(args.coverage_audit_json)
     if not coverage_path.is_file():
         raise SystemExit(f"coverage audit JSON does not exist: {coverage_path}")
-    coverage_audit = json.loads(coverage_path.read_text(encoding="utf-8"))
+    coverage_raw = coverage_path.read_bytes()
+    coverage_audit = json.loads(coverage_raw.decode("utf-8"))
     if "coverage_audit" in coverage_audit:
         coverage_audit = coverage_audit["coverage_audit"]
     preferred_coverage = coverage_audit.get("sources", {}).get("preferred")
@@ -155,7 +184,6 @@ def main():
     output_dir = args.output_dir
     if output_dir.exists() and any(output_dir.iterdir()):
         raise SystemExit("output directory must be empty; use a new versioned directory")
-    output_dir.mkdir(parents=True, exist_ok=True)
 
     with MetadataCatalog(args.catalog_path) as catalog:
         stock_rows = _read_manifest_rows(
@@ -173,7 +201,7 @@ def main():
     if (preferred_coverage.get("observed_rows") != len(stock_rows)
             or preferred_coverage.get("expected_rows") != len(stock_rows)):
         raise ValueError("coverage audit row count does not match the exact preferred-bar export range")
-    factors = _factor_map(adjustment_rows, export_start, export_end) if adjustment_rows else {}
+    factors = _factor_map(adjustment_rows, export_start) if adjustment_rows else {}
 
     grouped = {}
     seen = set()
@@ -185,14 +213,14 @@ def main():
         seen.add(key)
         symbol = _symbol(code)
         grouped.setdefault(symbol, []).append({
-            "_security_code": code,
-            "date": day.isoformat(),
+            "_security_code": code, "date": day.isoformat(),
             "open": row.get("open"), "high": row.get("high"),
             "low": row.get("low"), "close": row.get("close"),
             "volume": row.get("volume"), "money": row.get("turnover"),
             "factor": Decimal("1"),
         })
 
+    output_dir.mkdir(parents=True, exist_ok=True)
     files = []
     for symbol, rows in sorted(grouped.items()):
         rows.sort(key=lambda row: row["date"])
@@ -200,10 +228,7 @@ def main():
         code = rows[0]["_security_code"]
         for row in rows:
             day = date.fromisoformat(row["date"])
-            factor = (
-                _qlib_factor(code, day, first_date, factors)
-                if args.price_mode == "qfq" else Decimal("1")
-            )
+            factor = _qlib_factor(code, day, first_date, factors) if args.price_mode == "qfq" else Decimal("1")
             if args.price_mode == "qfq":
                 for field in ("open", "high", "low", "close"):
                     row[field] = _adjusted_value(row[field], factor)
@@ -219,19 +244,23 @@ def main():
                     key: (format(value, "f") if isinstance(value, Decimal) else value)
                     for key, value in row.items()
                 })
-        digest = hashlib.sha256(path.read_bytes()).hexdigest()
         files.append({
             "symbol": symbol, "file": path.name, "row_count": len(rows),
-            "sha256": digest,
+            "sha256": _sha256(path),
         })
 
     manifest = {
         "format": "qlib_csv",
+        "manifest_version": "1.1.0",
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "code_version": _code_version(args.code_version),
         "price_mode": args.price_mode,
         "stock_daily_manifest_id": args.stock_daily_manifest,
         "adjustment_manifest_id": args.adjustment_manifest,
         "factor_coverage_verified": bool(args.factor_coverage_verified),
+        "adjustment_event_rows_loaded": len(adjustment_rows),
         "coverage_audit_status": coverage_audit.get("status"),
+        "coverage_audit_sha256": hashlib.sha256(coverage_raw).hexdigest(),
         "coverage_audit_expected_rows": preferred_coverage.get("expected_rows"),
         "allow_conflict_rows": bool(args.allow_conflicts),
         "conflict_rows_in_export_range": conflict_count,

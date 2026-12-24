@@ -1,0 +1,86 @@
+# D09 — Qlib 研究数据出口进度
+
+## 本轮交付范围
+
+D09 当前执行口径为 Qlib 数据出口闭环：从已发布的 `stock_daily_preferred` Parquet manifest 导出按证券拆分的 Qlib CSV，再调用用户本机 Qlib 仓库中的官方 `scripts/dump_bin.py` 转换为 BIN。此任务不把 Alpha158/191 因子计算、财务/股东/行业因子研究算法提前混入数据出口；这些属于后续研究数据生产任务，必须建立在相应上游数据和 PIT 口径验收之后。
+
+## 已有能力
+
+- CSV 导出仅读取质量状态为 `passed` 的 preferred daily manifest。
+- 要求提供完整的行情覆盖审计；范围内冲突默认阻断，显式 override 时在导出 manifest 留痕。
+- 支持 raw 和 qfq 两种导出口径；qfq 必须提供 adjustment manifest，并显式声明复权因子历史覆盖已经核验。
+- CSV 按 Qlib CN 命名规则生成 `SH600000/SZ000001/BJ...` 文件。
+- 官方 Qlib `dump_bin.py` 包装器，不复制或重写 Qlib 转换逻辑。
+
+## 本轮强化
+
+1. 修复 QFQ 历史窗口边界：复权因子计算保留导出起始日之后的全部公司行为，包括导出结束日之后的除权事件。历史 QFQ 价格需要后续公司行为信息，不能只截取导出区间内的事件。
+2. CSV manifest 增加版本号、UTC 生成时间、代码版本、输入 manifest ID、覆盖审计 SHA-256、公司行为行数、证券/行数和逐文件 SHA-256。
+3. BIN 转换前验证 CSV 列、证券代码、日期顺序、OHLC 关系、数值有限性、成交量/金额非负、factor 正值。
+4. 若 CSV 目录含导出 manifest，转换前逐文件校验 SHA-256、行数、证券集合、日期范围及总行数，防止 CSV 被修改后继续转换。
+5. BIN 转换后验证 calendar 日期与 CSV 日期并集一致、`instruments/all.txt` 与输入证券集合一致、每只证券恰好具备 7 个日频字段 BIN，并检查二进制文件尺寸、起始索引和 SHA-256。
+6. 生成转换 manifest，记录输入审计、输出审计、Qlib 路径、转换脚本路径、生成时间和 BIN 文件校验值。
+
+## 使用方式
+
+先生成行情覆盖审计 JSON，再导出 CSV：
+
+```powershell
+$env:PYTHONPATH = "src"
+python scripts/export_qlib_csv.py `
+  --stock-daily-manifest <quality-passed-stock-daily-preferred-manifest-id> `
+  --coverage-audit-json <exact-range-market-daily-coverage-audit.json> `
+  --price-mode raw `
+  --start-date 2015-01-01 --end-date 2026-12-31 `
+  --output-dir data/derived/qlib/csv/v1
+```
+
+qfq 模式额外要求公司行为因子 manifest 和覆盖核验声明：
+
+```powershell
+python scripts/export_qlib_csv.py `
+  --stock-daily-manifest <manifest-id> `
+  --adjustment-manifest <adjustment-factor-manifest-id> `
+  --factor-coverage-verified `
+  --coverage-audit-json <exact-range-market-daily-coverage-audit.json> `
+  --price-mode qfq `
+  --output-dir data/derived/qlib/csv/qfq-v1
+```
+
+再指定本机 Qlib checkout 执行官方 BIN 转换：
+
+```powershell
+python scripts/convert_qlib_csv_to_bin.py `
+  --qlib-root D:\\workspace\\qlib `
+  --csv-dir data/derived/qlib/csv/v1 `
+  --qlib-dir data/derived/qlib/bin/v1
+```
+
+每次导出使用全新的版本目录；脚本拒绝覆盖非空目录。生产导出建议传入 `--code-version`，或设置 `ASHAREDATA_CODE_VERSION` 为不可变 Git SHA/构建版本。
+
+## 验收边界
+
+| 项目 | 状态 | 说明 |
+|---|---|---|
+| CSV 导出代码 | 已实现 | 依赖 quality-passed preferred manifest 和覆盖审计 |
+| QFQ 历史窗口处理 | 已实现，待真实样本核验 | 包含导出结束日之后的公司行为 |
+| CSV 输入审计 | 已实现 | 含 manifest 哈希核验 |
+| 官方 BIN 转换入口 | 已实现 | 调用用户本机 Qlib 官方脚本 |
+| BIN 输出结构审计 | 已实现 | calendar、instruments、7 个 feature bins、hash |
+| 自动化离线测试 | 本轮加入 | CI 运行后确认结果 |
+| Windows CSV→BIN 实际转换 | 待用户本机验证 | ChatGPT 环境无法启动用户 Windows Qlib |
+| Qlib DataProvider 实际读取/数值对齐 | 待用户本机验证 | 需要真实 CSV/BIN 小样本 |
+| Alpha158/191 与扩展因子计算 | 不属于本轮 Qlib 出口 | 后续研究数据生产阶段单独建设 |
+
+## Windows 最小验收数据包
+
+先用 2–3 只证券覆盖沪市、深市、北交所（若当前数据范围含北交所），选择至少 20 个交易日，并尽量包含一次除权事件。交付：
+
+- `qlib_export_manifest.json`
+- 2–3 个证券 CSV
+- `asharedata_conversion_manifest.json`
+- Qlib 的 `calendars/day.txt`、`instruments/all.txt`
+- 任意一只证券 7 个 `*.day.bin` 文件
+- Qlib DataProvider 对 open/close/volume/factor 的读取结果与 CSV 对照
+
+真实覆盖、复权因子完整性和 Qlib 读取数值一致性，必须以该数据包验收；代码通过 CI 不等同于这些外部验收已完成。

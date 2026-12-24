@@ -1,19 +1,30 @@
 #!/usr/bin/env python3
-"""Run the official Qlib dump_bin converter on an exported CSV directory."""
+"""Validate Qlib CSV and invoke the official Qlib dump_bin converter."""
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
+import math
+import struct
 import subprocess
 import sys
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 
+def _sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
 def validate_qlib_csv_inputs(csv_dir: Path) -> dict:
-    """Validate exported per-instrument CSVs before invoking Qlib's converter."""
+    """Validate every CSV row and, when present, its export manifest hashes."""
     import csv
     import re
-    from datetime import date
     from decimal import Decimal, InvalidOperation
 
     if not csv_dir.is_dir():
@@ -23,9 +34,7 @@ def validate_qlib_csv_inputs(csv_dir: Path) -> dict:
         raise ValueError("CSV directory must contain per-instrument .csv files")
 
     required = ("date", "open", "high", "low", "close", "volume", "money", "factor")
-    instruments = set()
-    total_rows = 0
-    all_dates = set()
+    instruments, total_rows, all_dates, file_audits = set(), 0, set(), []
     for path in paths:
         symbol = path.stem
         if not re.fullmatch(r"(?:SH|SZ|BJ)\d{6}", symbol):
@@ -33,9 +42,7 @@ def validate_qlib_csv_inputs(csv_dir: Path) -> dict:
         if symbol in instruments:
             raise ValueError(f"duplicate Qlib instrument: {symbol}")
         instruments.add(symbol)
-
-        previous_day = None
-        row_count = 0
+        previous_day, row_count = None, 0
         with path.open("r", newline="", encoding="utf-8-sig") as stream:
             reader = csv.DictReader(stream)
             if tuple(reader.fieldnames or ()) != required:
@@ -46,9 +53,7 @@ def validate_qlib_csv_inputs(csv_dir: Path) -> dict:
                 except (TypeError, ValueError) as exc:
                     raise ValueError(f"{path.name}:{line_number} has invalid ISO date") from exc
                 if previous_day is not None and day <= previous_day:
-                    raise ValueError(
-                        f"{path.name}:{line_number} dates must be strictly increasing and unique"
-                    )
+                    raise ValueError(f"{path.name}:{line_number} dates must be strictly increasing and unique")
                 previous_day = day
                 all_dates.add(day)
                 values = {}
@@ -77,14 +82,100 @@ def validate_qlib_csv_inputs(csv_dir: Path) -> dict:
         if row_count == 0:
             raise ValueError(f"{path.name} contains no data rows")
         total_rows += row_count
+        file_audits.append({"symbol": symbol, "file": path.name, "row_count": row_count, "sha256": _sha256(path)})
 
-    return {
-        "instrument_count": len(instruments),
-        "row_count": total_rows,
+    audit = {
+        "instrument_count": len(instruments), "row_count": total_rows,
         "calendar_date_count": len(all_dates),
-        "start_date": min(all_dates).isoformat(),
-        "end_date": max(all_dates).isoformat(),
-        "instruments": sorted(instruments),
+        "start_date": min(all_dates).isoformat(), "end_date": max(all_dates).isoformat(),
+        "calendar_dates": sorted(day.isoformat() for day in all_dates),
+        "instruments": sorted(instruments), "files": file_audits,
+    }
+    manifest_path = csv_dir / "qlib_export_manifest.json"
+    if manifest_path.is_file():
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        if manifest.get("format") != "qlib_csv":
+            raise ValueError("Qlib export manifest format is invalid")
+        if manifest.get("symbols") != audit["instrument_count"] or manifest.get("rows") != total_rows:
+            raise ValueError("Qlib export manifest counts do not match CSV inputs")
+        if manifest.get("start_date") != audit["start_date"] or manifest.get("end_date") != audit["end_date"]:
+            raise ValueError("Qlib export manifest date range does not match CSV inputs")
+        declared = {item.get("symbol"): item for item in manifest.get("files", []) if isinstance(item, dict)}
+        actual = {item["symbol"]: item for item in file_audits}
+        if set(declared) != set(actual):
+            raise ValueError("Qlib export manifest instruments do not match CSV inputs")
+        for symbol, item in actual.items():
+            expected = declared[symbol]
+            if expected.get("file") != item["file"] or expected.get("row_count") != item["row_count"] or expected.get("sha256") != item["sha256"]:
+                raise ValueError(f"Qlib export manifest integrity check failed for {symbol}")
+        audit["export_manifest_sha256"] = _sha256(manifest_path)
+        audit["export_code_version"] = manifest.get("code_version", "unknown")
+        audit["price_mode"] = manifest.get("price_mode")
+    return audit
+
+
+def validate_qlib_bin_outputs(qlib_dir: Path, input_audit: dict) -> dict:
+    """Check Qlib calendar, instrument universe, and all expected daily feature files."""
+    calendar = qlib_dir / "calendars" / "day.txt"
+    instruments = qlib_dir / "instruments" / "all.txt"
+    features = qlib_dir / "features"
+    if not calendar.is_file() or not instruments.is_file() or not features.is_dir():
+        raise RuntimeError("Qlib conversion finished without required calendar/instruments/features outputs")
+
+    calendar_dates = [line.strip() for line in calendar.read_text(encoding="utf-8").splitlines() if line.strip()]
+    try:
+        parsed_calendar = [date.fromisoformat(item) for item in calendar_dates]
+    except ValueError as exc:
+        raise RuntimeError("Qlib day calendar contains a non-ISO date") from exc
+    if not parsed_calendar or parsed_calendar != sorted(set(parsed_calendar)):
+        raise RuntimeError("Qlib day calendar must be non-empty, sorted and unique")
+    expected_dates = input_audit.get("calendar_dates")
+    if expected_dates is not None and calendar_dates != expected_dates:
+        raise RuntimeError("Qlib day calendar does not match the union of CSV input dates")
+
+    instrument_lines = [line.strip() for line in instruments.read_text(encoding="utf-8").splitlines() if line.strip()]
+    declared_instruments = {line.split()[0] for line in instrument_lines}
+    expected_instruments = set(input_audit["instruments"])
+    if declared_instruments != expected_instruments:
+        raise RuntimeError(
+            "Qlib all.txt instruments do not match CSV inputs: "
+            f"missing={sorted(expected_instruments - declared_instruments)}, "
+            f"unexpected={sorted(declared_instruments - expected_instruments)}"
+        )
+
+    actual_instruments = {path.name for path in features.iterdir() if path.is_dir()}
+    if actual_instruments != expected_instruments:
+        raise RuntimeError(
+            "Qlib feature instrument directories do not match CSV inputs: "
+            f"missing={sorted(expected_instruments - actual_instruments)}, "
+            f"unexpected={sorted(actual_instruments - expected_instruments)}"
+        )
+    expected_names = {f"${name}.day.bin" for name in ("open", "high", "low", "close", "volume", "money", "factor")}
+    output_files = []
+    for instrument in sorted(expected_instruments):
+        paths = sorted((features / instrument).glob("*.day.bin"))
+        actual_names = {path.name for path in paths}
+        if actual_names != expected_names:
+            raise RuntimeError(
+                f"Qlib feature set mismatch for {instrument}: "
+                f"missing={sorted(expected_names - actual_names)}, unexpected={sorted(actual_names - expected_names)}"
+            )
+        for path in paths:
+            if path.stat().st_size < 8 or path.stat().st_size % 4:
+                raise RuntimeError(f"Qlib feature binary is empty or malformed: {path}")
+            with path.open("rb") as stream:
+                start_index = struct.unpack("<f", stream.read(4))[0]
+            if not math.isfinite(start_index) or start_index < 0:
+                raise RuntimeError(f"Qlib feature binary has an invalid start index: {path}")
+            output_files.append({"file": str(path.relative_to(qlib_dir)), "size_bytes": path.stat().st_size, "sha256": _sha256(path)})
+
+    expected_count = len(expected_instruments) * len(expected_names)
+    if len(output_files) != expected_count:
+        raise RuntimeError(f"Qlib feature binary count mismatch: expected {expected_count}, got {len(output_files)}")
+    return {
+        "calendar_rows": len(calendar_dates), "instrument_rows": len(instrument_lines),
+        "feature_bin_count": len(output_files), "feature_files": output_files,
+        "calendar_sha256": _sha256(calendar), "instruments_sha256": _sha256(instruments),
     }
 
 
@@ -102,7 +193,7 @@ def main():
         raise SystemExit(f"Qlib dump_bin.py not found: {converter}")
     try:
         input_audit = validate_qlib_csv_inputs(args.csv_dir)
-    except ValueError as exc:
+    except (OSError, ValueError, json.JSONDecodeError) as exc:
         raise SystemExit(str(exc)) from exc
     if args.qlib_dir.exists() and any(args.qlib_dir.iterdir()):
         raise SystemExit("Qlib output directory must be empty; use a versioned destination")
@@ -120,41 +211,13 @@ def main():
     if completed.returncode:
         raise SystemExit(completed.returncode)
 
-    calendar = args.qlib_dir / "calendars" / "day.txt"
-    instruments = args.qlib_dir / "instruments" / "all.txt"
-    features = args.qlib_dir / "features"
-    if not calendar.is_file() or not instruments.is_file() or not features.is_dir():
-        raise RuntimeError("Qlib conversion finished without required calendar/instruments/features outputs")
-    feature_files = list(features.rglob("*.day.bin"))
-    if not feature_files:
-        raise RuntimeError("Qlib conversion produced no daily feature .bin files")
-    expected_instruments = set(input_audit["instruments"])
-    actual_instruments = {path.name for path in features.iterdir() if path.is_dir()}
-    if actual_instruments != expected_instruments:
-        raise RuntimeError(
-            "Qlib feature instrument directories do not match CSV inputs: "
-            f"missing={sorted(expected_instruments - actual_instruments)}, "
-            f"unexpected={sorted(actual_instruments - expected_instruments)}"
-        )
-    expected_feature_names = {f"${name}.day.bin" for name in ("open", "high", "low", "close", "volume", "money", "factor")}
-    for instrument in sorted(expected_instruments):
-        actual_names = {path.name for path in (features / instrument).glob("*.day.bin")}
-        if actual_names != expected_feature_names:
-            raise RuntimeError(
-                f"Qlib feature set mismatch for {instrument}: "
-                f"missing={sorted(expected_feature_names - actual_names)}, "
-                f"unexpected={sorted(actual_names - expected_feature_names)}"
-            )
+    output_audit = validate_qlib_bin_outputs(args.qlib_dir, input_audit)
     report = {
-        "status": "completed",
-        "input_audit": input_audit,
+        "status": "completed", "generated_at": datetime.now(timezone.utc).isoformat(),
+        "input_audit": input_audit, "output_audit": output_audit,
         "qlib_root": str(args.qlib_root.resolve()),
-        "csv_dir": str(args.csv_dir.resolve()),
-        "qlib_dir": str(args.qlib_dir.resolve()),
+        "csv_dir": str(args.csv_dir.resolve()), "qlib_dir": str(args.qlib_dir.resolve()),
         "converter": str(converter.resolve()),
-        "feature_bin_count": len(feature_files),
-        "calendar_rows": sum(1 for _ in calendar.open(encoding="utf-8")),
-        "instrument_rows": sum(1 for _ in instruments.open(encoding="utf-8")),
     }
     (args.qlib_dir / "asharedata_conversion_manifest.json").write_text(
         json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8",
