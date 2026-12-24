@@ -198,6 +198,14 @@ def main():
     stock_rows, export_start, export_end, conflict_count = _select_export_rows(
         stock_rows, start, end, allow_conflicts=args.allow_conflicts,
     )
+    if coverage_audit.get("expected_start_date") != export_start.isoformat():
+        raise ValueError("coverage audit start date does not match the exact preferred-bar export range")
+    if coverage_audit.get("expected_end_date") != export_end.isoformat():
+        raise ValueError("coverage audit end date does not match the exact preferred-bar export range")
+    if coverage_audit.get("calendar_baseline_complete") is not True:
+        raise ValueError("Qlib export requires a verified complete trading-calendar baseline")
+    if coverage_audit.get("suspension_events_complete") is not True:
+        raise ValueError("Qlib export requires a verified complete suspension-event baseline")
     if (preferred_coverage.get("observed_rows") != len(stock_rows)
             or preferred_coverage.get("expected_rows") != len(stock_rows)):
         raise ValueError("coverage audit row count does not match the exact preferred-bar export range")
