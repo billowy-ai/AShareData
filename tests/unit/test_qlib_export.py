@@ -303,3 +303,21 @@ def test_qlib_qfq_requires_exact_adjustment_coverage():
             symbols=["SH600000"], export_start=date(2020, 1, 1),
             export_end=date(2026, 12, 31),
         )
+
+
+def test_qlib_factor_map_ignores_unrelated_market_wide_adjustment_rows():
+    import pytest
+    from scripts.export_qlib_csv import _factor_map, _qfq_factor
+
+    rows = [
+        {"security_code": "600000.SH", "ex_date": date(2026, 2, 1), "adjustment_factor": Decimal("2")},
+        # Duplicate event in a different security is irrelevant to this export.
+        {"security_code": "000001.SZ", "ex_date": date(2026, 2, 1), "adjustment_factor": Decimal("1.5")},
+        {"security_code": "000001.SZ", "ex_date": date(2026, 2, 1), "adjustment_factor": Decimal("1.6")},
+    ]
+    factors = _factor_map(rows, date(2026, 1, 1), security_codes={"600000.SH"})
+    assert _qfq_factor("600000.SH", date(2026, 1, 1), factors) == Decimal("0.5")
+    assert "000001.SZ" not in factors
+
+    with pytest.raises(ValueError, match="duplicate adjustment factor event"):
+        _factor_map(rows, date(2026, 1, 1), security_codes={"600000.SH", "000001.SZ"})
