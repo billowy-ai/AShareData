@@ -331,7 +331,7 @@ def main():
 
     manifest = {
         "format": "qlib_csv",
-        "manifest_version": "1.1.0",
+        "manifest_version": "1.2.0",
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "code_version": _code_version(args.code_version),
         "price_mode": args.price_mode,
@@ -341,6 +341,10 @@ def main():
         "adjustment_event_rows_loaded": len(adjustment_rows),
         "coverage_audit_status": coverage_audit.get("status"),
         "coverage_audit_sha256": hashlib.sha256(coverage_raw).hexdigest(),
+        "lifecycle_audit_status": lifecycle_audit.get("status"),
+        "lifecycle_audit_sha256": hashlib.sha256(lifecycle_raw).hexdigest(),
+        "adjustment_audit_status": adjustment_audit.get("status") if adjustment_audit else None,
+        "adjustment_audit_sha256": hashlib.sha256(adjustment_audit_path.read_bytes()).hexdigest() if adjustment_audit_path else None,
         "coverage_audit_expected_rows": preferred_coverage.get("expected_rows"),
         "allow_conflict_rows": bool(args.allow_conflicts),
         "conflict_rows_in_export_range": conflict_count,
@@ -349,7 +353,7 @@ def main():
         "symbols": len(files),
         "rows": sum(item["row_count"] for item in files),
         "files": files,
-        "required_fields": ["open", "high", "low", "close", "volume", "factor"],
+        "required_fields": ["open", "high", "low", "close", "volume", "money", "factor"],
     }
     (output_dir / "qlib_export_manifest.json").write_text(
         json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8",
