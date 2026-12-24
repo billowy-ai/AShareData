@@ -321,3 +321,53 @@ def test_qlib_factor_map_ignores_unrelated_market_wide_adjustment_rows():
 
     with pytest.raises(ValueError, match="duplicate adjustment factor event"):
         _factor_map(rows, date(2026, 1, 1), security_codes={"600000.SH", "000001.SZ"})
+
+
+def test_qlib_provider_lineage_rejects_changed_csv_or_bin_outputs(tmp_path):
+    import hashlib
+    import json
+    import pytest
+    from scripts.validate_qlib_provider import validate_conversion_lineage
+
+    csv_dir = tmp_path / "csv"
+    qlib_dir = tmp_path / "qlib"
+    feature_dir = qlib_dir / "features" / "SH600000"
+    csv_dir.mkdir()
+    feature_dir.mkdir(parents=True)
+    export_manifest = csv_dir / "qlib_export_manifest.json"
+    export_manifest.write_text('{"format":"qlib_csv"}', encoding="utf-8")
+    feature = feature_dir / "$open.day.bin"
+    feature.write_bytes(b"feature")
+    calendar = qlib_dir / "calendars" / "day.txt"
+    calendar.parent.mkdir()
+    calendar.write_text("2026-01-05\\n", encoding="utf-8")
+    instruments = qlib_dir / "instruments" / "all.txt"
+    instruments.parent.mkdir()
+    instruments.write_text("SH600000 2026-01-05 2026-01-05\\n", encoding="utf-8")
+
+    sha = lambda path: hashlib.sha256(path.read_bytes()).hexdigest()
+    conversion = {
+        "status": "completed",
+        "input_audit": {
+            "export_manifest_sha256": sha(export_manifest),
+            "instrument_count": 1, "calendar_date_count": 1,
+        },
+        "output_audit": {
+            "instrument_rows": 1, "calendar_rows": 1,
+            "feature_files": [{
+                "file": "features/SH600000/$open.day.bin",
+                "size_bytes": feature.stat().st_size, "sha256": sha(feature),
+            }],
+            "calendar_sha256": sha(calendar), "instruments_sha256": sha(instruments),
+        },
+    }
+    (qlib_dir / "asharedata_conversion_manifest.json").write_text(
+        json.dumps(conversion), encoding="utf-8",
+    )
+    result = validate_conversion_lineage(qlib_dir, csv_dir)
+    assert result["feature_bin_count"] == 1
+    assert result["instrument_count"] == 1
+
+    feature.write_bytes(b"tampered")
+    with pytest.raises(ValueError, match="BIN output integrity"):
+        validate_conversion_lineage(qlib_dir, csv_dir)
