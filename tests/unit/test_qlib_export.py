@@ -249,3 +249,29 @@ def test_qlib_export_lifecycle_gate_requires_exact_universe_and_verified_sources
             symbols=["SH600000", "SZ000001"],
             export_start=date(2020, 1, 1), export_end=date(2026, 12, 31),
         )
+
+
+
+def test_qlib_provider_readback_requires_exact_dates_and_all_fields():
+    import pytest
+    from scripts.validate_qlib_provider import FIELDS, validate_provider_rows
+
+    expected = [{
+        "date": date(2026, 1, 5),
+        **{field: Decimal("10.0") for field in FIELDS},
+    }, {
+        "date": date(2026, 1, 6),
+        **{field: Decimal("11.0") for field in FIELDS},
+    }]
+    actual = [dict(row) for row in expected]
+    result = validate_provider_rows(expected, actual, symbol="SH600000")
+    assert result["row_count"] == 2
+    assert result["max_absolute_error"] == "0"
+
+    with pytest.raises(ValueError, match="date mismatch"):
+        validate_provider_rows(expected, actual[:1], symbol="SH600000")
+
+    bad = [dict(row) for row in actual]
+    bad[1]["close"] = Decimal("12")
+    with pytest.raises(ValueError, match="value mismatch"):
+        validate_provider_rows(expected, bad, symbol="SH600000")

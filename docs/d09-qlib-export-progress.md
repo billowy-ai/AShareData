@@ -66,6 +66,18 @@ python scripts/convert_qlib_csv_to_bin.py `
   --qlib-dir data/derived/qlib/bin/v1
 ```
 
+
+BIN 结构检查通过后，使用同一 Python 环境从 Qlib DataProvider 读回，并与 CSV 的日期和 7 个字段逐项比较：
+
+```powershell
+python scripts/validate_qlib_provider.py `
+  --qlib-dir data/derived/qlib/bin/v1 `
+  --csv-dir data/derived/qlib/csv/v1 `
+  --output data/derived/qlib/bin/v1/qlib_provider_readback.json
+```
+
+默认数值容差为绝对误差 `1e-5`、相对误差 `1e-6`；日期集合必须完全一致，任何字段缺失、空值或超差都会失败。该脚本需要在已安装 Qlib 的 Python 环境执行。
+
 每次导出使用全新的版本目录；脚本拒绝覆盖非空目录。生产导出建议传入 `--code-version`，或设置 `ASHAREDATA_CODE_VERSION` 为不可变 Git SHA/构建版本。
 
 ## 生命周期审计 JSON 契约
@@ -83,7 +95,7 @@ Qlib CSV 导出必须传入 `--lifecycle-audit-json`。报告必须针对相同�
 | BIN 输出结构审计 | 已实现 | calendar、instruments、7 个 feature bins、hash |
 | 自动化离线测试 | 本轮加入 | 生命周期报告范围/证券集合/来源核验门禁已加入，待集中 CI |
 | Windows CSV→BIN 实际转换 | 待用户本机验证 | ChatGPT 环境无法启动用户 Windows Qlib |
-| Qlib DataProvider 实际读取/数值对齐 | 待用户本机验证 | 需要真实 CSV/BIN 小样本 |
+| Qlib DataProvider 实际读取/数值对齐 | 校验脚本已实现，待用户本机验证 | `validate_qlib_provider.py` 逐证券/日期/字段对账 |
 | Alpha158/191 与扩展因子计算 | 不属于本轮 Qlib 出口 | 后续研究数据生产阶段单独建设 |
 
 ## Windows 最小验收数据包
@@ -95,6 +107,6 @@ Qlib CSV 导出必须传入 `--lifecycle-audit-json`。报告必须针对相同�
 - `asharedata_conversion_manifest.json`
 - Qlib 的 `calendars/day.txt`、`instruments/all.txt`
 - 任意一只证券 7 个 `*.day.bin` 文件
-- Qlib DataProvider 对 open/close/volume/factor 的读取结果与 CSV 对照
+- `qlib_provider_readback.json`（open/high/low/close/volume/money/factor 全字段读回对账）
 
 真实覆盖、复权因子完整性和 Qlib 读取数值一致性，必须以该数据包验收；代码通过 CI 不等同于这些外部验收已完成。
