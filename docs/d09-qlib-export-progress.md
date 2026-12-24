@@ -121,5 +121,5 @@ Qlib CSV 导出必须传入 `--lifecycle-audit-json`。报告必须针对相同�
 
 - 调整因子 manifest 按市场全量存储是允许的；Qlib 导出计算只取本次 CSV 中实际出现的 `security_code`，避免无关证券的重复记录或异常记录阻断局部导出。
 - 导出证券自身仍执行 ex-date 唯一性、因子有限且为正的校验。
-- DataProvider readback 不再只对比 CSV 与 Qlib 查询结果：先验证转换 manifest 引用的 CSV export manifest SHA-256，再验证转换 manifest 中记录的 calendar、`instruments/all.txt` 和所有 feature BIN 文件哈希/尺寸。
+- DataProvider readback 不再只对比 CSV 与 Qlib 查询结果：先重新执行 CSV 输入审计（逐文件核对导出 manifest 哈希、行数和证券集合），再验证转换 manifest 引用的 CSV export manifest SHA-256、输入证券/行数，以及转换 manifest 中记录的 calendar、`instruments/all.txt` 和完整 7×证券数 feature BIN 文件哈希/尺寸。
 - 因此，readback 报告现在会附带 conversion manifest 与 export manifest 的 SHA-256、证券数、日历日期数和 BIN 数量。该链路仍需在 Windows + 官方 Qlib 环境执行真实验收。
