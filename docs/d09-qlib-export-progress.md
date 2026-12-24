@@ -77,7 +77,7 @@ python scripts/validate_qlib_provider.py `
   --output data/derived/qlib/bin/v1/qlib_provider_readback.json
 ```
 
-默认数值容差为绝对误差 `1e-5`、相对误差 `1e-6`；日期集合必须完全一致，任何字段缺失、空值或超差都会失败。该脚本需要在已安装 Qlib 的 Python 环境执行。
+默认数值容差为绝对误差 `1e-5`、相对误差 `1e-6`；日期集合必须完全一致，任何字段缺失、空值或超差都会失败。读回前还会校验 CSV 导出 manifest 与 BIN 转换 manifest 的 SHA-256 绑定，并重新核验 calendar、instruments 和每个 feature BIN 文件，避免拿旧 BIN 或被修改的 BIN 对账。该脚本需要在已安装 Qlib 的 Python 环境执行。
 
 每次导出使用全新的版本目录；脚本拒绝覆盖非空目录。生产导出建议传入 `--code-version`，或设置 `ASHAREDATA_CODE_VERSION` 为不可变 Git SHA/构建版本。
 
@@ -115,3 +115,11 @@ Qlib CSV 导出必须传入 `--lifecycle-audit-json`。报告必须针对相同�
 - `qlib_provider_readback.json`（open/high/low/close/volume/money/factor 全字段读回对账）
 
 真实覆盖、复权因子完整性和 Qlib 读取数值一致性，必须以该数据包验收；代码通过 CI 不等同于这些外部验收已完成。
+
+
+## 本轮补强：调整因子范围与端到端制品血缘
+
+- 调整因子 manifest 按市场全量存储是允许的；Qlib 导出计算只取本次 CSV 中实际出现的 `security_code`，避免无关证券的重复记录或异常记录阻断局部导出。
+- 导出证券自身仍执行 ex-date 唯一性、因子有限且为正的校验。
+- DataProvider readback 不再只对比 CSV 与 Qlib 查询结果：先验证转换 manifest 引用的 CSV export manifest SHA-256，再验证转换 manifest 中记录的 calendar、`instruments/all.txt` 和所有 feature BIN 文件哈希/尺寸。
+- 因此，readback 报告现在会附带 conversion manifest 与 export manifest 的 SHA-256、证券数、日历日期数和 BIN 数量。该链路仍需在 Windows + 官方 Qlib 环境执行真实验收。
