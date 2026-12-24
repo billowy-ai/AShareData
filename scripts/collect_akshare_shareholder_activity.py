@@ -9,6 +9,8 @@ from ashare_data.collection.engine import CollectionEngine
 from ashare_data.collection.protocol import CollectionRequest,CollectorRegistry
 from ashare_data.metadata import MetadataCatalog
 from ashare_data.metadata.source_registry import load_source_registry
+from ashare_data.quality.validator import QualityValidator
+from ashare_data.shareholder_market_activity import build_akshare_market_activity_table, publish_akshare_market_activity_dataset
 
 ROOT=Path(__file__).resolve().parents[1]
 
@@ -23,6 +25,7 @@ def main():
     p.add_argument("--change-types",default="新进,增加,不变,减少")
     p.add_argument("--max-total-rows",type=int,default=1000000)
     p.add_argument("--run-id",required=True)
+    p.add_argument("--data-root",type=Path,default=ROOT/"data")
     p.add_argument("--raw-root",type=Path,default=ROOT/"data"/"raw")
     p.add_argument("--manifest-root",type=Path,default=ROOT/"metadata"/"manifests")
     p.add_argument("--catalog-path",type=Path,default=ROOT/"metadata"/"catalog.duckdb")
@@ -62,12 +65,28 @@ def main():
             collectors=collectors,code_version=a.code_version,
         )
         result=engine.run(request)
+        raw_rows=[json.loads(line) for line in result.raw_file.read_text(encoding="utf-8").splitlines() if line.strip()]
+        if not raw_rows:
+            print(json.dumps({"status":"no_source_rows","raw_manifest_id":result.manifest_id},ensure_ascii=False,indent=2))
+            return 0
+        schema=ROOT/"configs"/"schemas"/"registry.yaml"
+        validator=QualityValidator(schema,ROOT/"configs"/"quality"/"rules.yaml")
+        table,report=build_akshare_market_activity_table(
+            raw_rows,registry_path=schema,validator=validator,run_id=a.run_id,
+        )
+        manifest,manifest_path=publish_akshare_market_activity_dataset(
+            table,data_root=a.data_root,manifest_root=a.manifest_root,catalog=catalog,
+            run_id=a.run_id,schema_registry_path=schema,code_version=a.code_version,
+            quality_report=report,raw_manifest_id=result.manifest_id,
+        )
     print(json.dumps({
-        "status":"completed","dataset":"raw_shareholder_activity_raw",
+        "status":"completed","dataset":"shareholder_market_activity",
         "source_id":"akshare","event_types":event_types,"report_dates":report_dates,
-        "row_count":result.row_count,"manifest_id":result.manifest_id,
-        "raw_file":str(result.raw_file),
+        "raw_row_count":result.row_count,"normalized_row_count":table.num_rows,
+        "raw_manifest_id":result.manifest_id,"normalized_manifest_id":manifest.manifest_id,
+        "manifest_path":str(manifest_path),"quality_passed":report.passed,
     },ensure_ascii=False,indent=2))
+    return 0
 
 
 if __name__=="__main__": main()
