@@ -90,7 +90,7 @@ def _symbol(code: str) -> str:
     return f"{exchange}{base}"
 
 
-def _factor_map(rows, start: date, end: date | None = None):
+def _factor_map(rows, start: date, end: date | None = None, *, security_codes: set[str] | None = None):
     """Keep every action after the first exported date, including actions after end.
 
     QFQ values for historical bars depend on later ex-dates. Truncating the
@@ -99,6 +99,10 @@ def _factor_map(rows, start: date, end: date | None = None):
     events = {}
     for row in rows:
         code, ex_date = row["security_code"], row["ex_date"]
+        # Adjustment manifests are market-wide; unrelated securities must not
+        # affect duplicate detection or block an export for a narrower universe.
+        if security_codes is not None and code not in security_codes:
+            continue
         if ex_date < start:
             continue
         key = (code, ex_date)
@@ -281,7 +285,9 @@ def main():
     if adjustment_audit is not None:
         _validate_adjustment_coverage(adjustment_audit, symbols=export_symbols,
                                       export_start=export_start, export_end=export_end)
-    factors = _factor_map(adjustment_rows, export_start) if adjustment_rows else {}
+    export_security_codes = {row["security_code"] for row in stock_rows}
+    factors = (_factor_map(adjustment_rows, export_start, security_codes=export_security_codes)
+               if adjustment_rows else {})
 
     grouped = {}
     seen = set()
