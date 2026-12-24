@@ -361,10 +361,10 @@ def test_qlib_provider_lineage_rejects_changed_csv_or_bin_outputs(tmp_path):
         })
     calendar = qlib_dir / "calendars" / "day.txt"
     calendar.parent.mkdir()
-    calendar.write_text("2026-01-05\\n", encoding="utf-8")
+    calendar.write_text("2026-01-05\n", encoding="utf-8")
     instruments = qlib_dir / "instruments" / "all.txt"
     instruments.parent.mkdir()
-    instruments.write_text("SH600000 2026-01-05 2026-01-05\\n", encoding="utf-8")
+    instruments.write_text("SH600000 2026-01-05 2026-01-05\n", encoding="utf-8")
 
     conversion = {
         "status": "completed",
