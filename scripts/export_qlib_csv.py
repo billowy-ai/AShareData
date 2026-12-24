@@ -241,6 +241,7 @@ def main():
     lifecycle_raw = lifecycle_path.read_bytes()
     lifecycle_audit = json.loads(lifecycle_raw.decode("utf-8"))
     adjustment_audit = None
+    adjustment_audit_path = None
     if args.price_mode == "qfq":
         adjustment_audit_path = Path(args.adjustment_audit_json)
         if not adjustment_audit_path.is_file():
