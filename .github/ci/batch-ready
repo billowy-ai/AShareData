@@ -12,3 +12,4 @@ D07 CI repair: empty provider snapshots require an explicit expected grid; valid
 
 D07 CI repair: reject empty snapshots without declared coverage grid and prioritize invalid interval diagnostics.
 D08 shareholder activity batch
+D08 CI repair: schema registry version assertions follow the active registry contract.
