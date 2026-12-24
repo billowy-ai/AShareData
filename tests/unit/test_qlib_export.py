@@ -144,3 +144,47 @@ def test_qlib_csv_manifest_hash_mismatch_is_rejected(tmp_path):
     (tmp_path/"qlib_export_manifest.json").write_text(json.dumps(manifest),encoding="utf-8")
     with pytest.raises(ValueError,match="integrity check failed"):
         validate_qlib_csv_inputs(tmp_path)
+
+
+def test_qlib_bin_audit_rejects_truncated_feature_for_instrument(tmp_path):
+    import struct
+    import pytest
+    from scripts.convert_qlib_csv_to_bin import validate_qlib_bin_outputs
+
+    qlib = tmp_path / "qlib"
+    (qlib / "calendars").mkdir(parents=True)
+    (qlib / "instruments").mkdir()
+    feature_dir = qlib / "features" / "SH600000"
+    feature_dir.mkdir(parents=True)
+    (qlib / "calendars" / "day.txt").write_text("2026-01-05\\n2026-01-06\\n", encoding="utf-8")
+    (qlib / "instruments" / "all.txt").write_text("SH600000 2026-01-05 2026-01-06\\n", encoding="utf-8")
+    for field in ("open", "high", "low", "close", "volume", "money", "factor"):
+        (feature_dir / f"${field}.day.bin").write_bytes(struct.pack("<ff", 0.0, 10.0))
+    audit = {
+        "instruments": ["SH600000"], "calendar_dates": ["2026-01-05", "2026-01-06"],
+        "files": [{"symbol": "SH600000", "row_count": 2, "first_date": "2026-01-05", "last_date": "2026-01-06"}],
+    }
+    with pytest.raises(RuntimeError, match="row count mismatch"):
+        validate_qlib_bin_outputs(qlib, audit)
+
+
+def test_qlib_bin_audit_rejects_instrument_interval_mismatch(tmp_path):
+    import struct
+    import pytest
+    from scripts.convert_qlib_csv_to_bin import validate_qlib_bin_outputs
+
+    qlib = tmp_path / "qlib"
+    (qlib / "calendars").mkdir(parents=True)
+    (qlib / "instruments").mkdir()
+    feature_dir = qlib / "features" / "SZ000001"
+    feature_dir.mkdir(parents=True)
+    (qlib / "calendars" / "day.txt").write_text("2026-01-05\\n2026-01-06\\n", encoding="utf-8")
+    (qlib / "instruments" / "all.txt").write_text("SZ000001 2026-01-05 2026-01-05\\n", encoding="utf-8")
+    for field in ("open", "high", "low", "close", "volume", "money", "factor"):
+        (feature_dir / f"${field}.day.bin").write_bytes(struct.pack("<fff", 0.0, 10.0, 11.0))
+    audit = {
+        "instruments": ["SZ000001"], "calendar_dates": ["2026-01-05", "2026-01-06"],
+        "files": [{"symbol": "SZ000001", "row_count": 2, "first_date": "2026-01-05", "last_date": "2026-01-06"}],
+    }
+    with pytest.raises(RuntimeError, match="interval mismatch"):
+        validate_qlib_bin_outputs(qlib, audit)

@@ -42,7 +42,7 @@ def validate_qlib_csv_inputs(csv_dir: Path) -> dict:
         if symbol in instruments:
             raise ValueError(f"duplicate Qlib instrument: {symbol}")
         instruments.add(symbol)
-        previous_day, row_count = None, 0
+        previous_day, first_day, row_count = None, None, 0
         with path.open("r", newline="", encoding="utf-8-sig") as stream:
             reader = csv.DictReader(stream)
             if tuple(reader.fieldnames or ()) != required:
@@ -54,6 +54,8 @@ def validate_qlib_csv_inputs(csv_dir: Path) -> dict:
                     raise ValueError(f"{path.name}:{line_number} has invalid ISO date") from exc
                 if previous_day is not None and day <= previous_day:
                     raise ValueError(f"{path.name}:{line_number} dates must be strictly increasing and unique")
+                if first_day is None:
+                    first_day = day
                 previous_day = day
                 all_dates.add(day)
                 values = {}
@@ -82,7 +84,11 @@ def validate_qlib_csv_inputs(csv_dir: Path) -> dict:
         if row_count == 0:
             raise ValueError(f"{path.name} contains no data rows")
         total_rows += row_count
-        file_audits.append({"symbol": symbol, "file": path.name, "row_count": row_count, "sha256": _sha256(path)})
+        file_audits.append({
+            "symbol": symbol, "file": path.name, "row_count": row_count,
+            "first_date": first_day.isoformat(), "last_date": previous_day.isoformat(),
+            "sha256": _sha256(path),
+        })
 
     audit = {
         "instrument_count": len(instruments), "row_count": total_rows,
@@ -134,8 +140,25 @@ def validate_qlib_bin_outputs(qlib_dir: Path, input_audit: dict) -> dict:
         raise RuntimeError("Qlib day calendar does not match the union of CSV input dates")
 
     instrument_lines = [line.strip() for line in instruments.read_text(encoding="utf-8").splitlines() if line.strip()]
-    declared_instruments = {line.split()[0] for line in instrument_lines}
+    instrument_ranges = {}
+    for line in instrument_lines:
+        parts = line.split()
+        if len(parts) != 3 or parts[0] in instrument_ranges:
+            raise RuntimeError(f"Qlib all.txt contains an invalid or duplicate instrument interval: {line!r}")
+        instrument_ranges[parts[0]] = (parts[1], parts[2])
+    declared_instruments = set(instrument_ranges)
     expected_instruments = set(input_audit["instruments"])
+    details = {item["symbol"]: item for item in input_audit["files"]}
+    calendar_index = {day: index for index, day in enumerate(calendar_dates)}
+    for symbol, detail in details.items():
+        expected_range = (detail["first_date"], detail["last_date"])
+        if instrument_ranges.get(symbol) != expected_range:
+            raise RuntimeError(
+                f"Qlib instrument interval mismatch for {symbol}: "
+                f"expected={expected_range}, actual={instrument_ranges.get(symbol)}"
+            )
+        if detail["first_date"] not in calendar_index:
+            raise RuntimeError(f"Qlib first date is absent from calendar for {symbol}")
     if declared_instruments != expected_instruments:
         raise RuntimeError(
             "Qlib all.txt instruments do not match CSV inputs: "
@@ -161,12 +184,20 @@ def validate_qlib_bin_outputs(qlib_dir: Path, input_audit: dict) -> dict:
                 f"missing={sorted(expected_names - actual_names)}, unexpected={sorted(actual_names - expected_names)}"
             )
         for path in paths:
-            if path.stat().st_size < 8 or path.stat().st_size % 4:
-                raise RuntimeError(f"Qlib feature binary is empty or malformed: {path}")
+            expected_size = (details[instrument]["row_count"] + 1) * 4
+            if path.stat().st_size != expected_size:
+                raise RuntimeError(
+                    f"Qlib feature binary row count mismatch for {path}: "
+                    f"expected {expected_size} bytes, got {path.stat().st_size}"
+                )
             with path.open("rb") as stream:
                 start_index = struct.unpack("<f", stream.read(4))[0]
-            if not math.isfinite(start_index) or start_index < 0:
-                raise RuntimeError(f"Qlib feature binary has an invalid start index: {path}")
+            expected_start_index = float(calendar_index[details[instrument]["first_date"]])
+            if not math.isfinite(start_index) or start_index != expected_start_index:
+                raise RuntimeError(
+                    f"Qlib feature binary start index mismatch for {path}: "
+                    f"expected {expected_start_index}, got {start_index}"
+                )
             output_files.append({"file": str(path.relative_to(qlib_dir)), "size_bytes": path.stat().st_size, "sha256": _sha256(path)})
 
     expected_count = len(expected_instruments) * len(expected_names)
