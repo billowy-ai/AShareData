@@ -38,6 +38,7 @@ $env:PYTHONPATH = "src"
 python scripts/export_qlib_csv.py `
   --stock-daily-manifest <quality-passed-stock-daily-preferred-manifest-id> `
   --coverage-audit-json <exact-range-market-daily-coverage-audit.json> `
+  --lifecycle-audit-json <exact-range-lifecycle-audit.json> `
   --price-mode raw `
   --start-date 2015-01-01 --end-date 2026-12-31 `
   --output-dir data/derived/qlib/csv/v1
@@ -51,6 +52,7 @@ python scripts/export_qlib_csv.py `
   --adjustment-manifest <adjustment-factor-manifest-id> `
   --factor-coverage-verified `
   --coverage-audit-json <exact-range-market-daily-coverage-audit.json> `
+  --lifecycle-audit-json <exact-range-lifecycle-audit.json> `
   --price-mode qfq `
   --output-dir data/derived/qlib/csv/qfq-v1
 ```
@@ -66,16 +68,20 @@ python scripts/convert_qlib_csv_to_bin.py `
 
 每次导出使用全新的版本目录；脚本拒绝覆盖非空目录。生产导出建议传入 `--code-version`，或设置 `ASHAREDATA_CODE_VERSION` 为不可变 Git SHA/构建版本。
 
+## 生命周期审计 JSON 契约
+
+Qlib CSV 导出必须传入 `--lifecycle-audit-json`。报告必须针对相同的导出起止日期和完全相同的 Qlib 证券代码集合，并包含：`status=complete`、`source_coverage_verified=true`、`missing_security_count=0`、`conflict_count=0`、`unknown_interval_count=0`、`covered_symbols`。`covered_symbols` 使用 `SH600000/SZ000001/BJ...` 格式，必须与 CSV 文件名证券集合完全一致。来源覆盖声明应来自已经核验的生命周期来源范围；不能因未观察到退市事件就推断证券在整个区间持续有效。
+
 ## 验收边界
 
 | 项目 | 状态 | 说明 |
 |---|---|---|
-| CSV 导出代码 | 已实现 | 依赖 quality-passed preferred manifest 和覆盖审计 |
+| CSV 导出代码 | 已实现 | 依赖 quality-passed preferred manifest、行情覆盖审计和生命周期审计 |
 | QFQ 历史窗口处理 | 已实现，待真实样本核验 | 包含导出结束日之后的公司行为 |
 | CSV 输入审计 | 已实现 | 含 manifest 哈希核验 |
 | 官方 BIN 转换入口 | 已实现 | 调用用户本机 Qlib 官方脚本 |
 | BIN 输出结构审计 | 已实现 | calendar、instruments、7 个 feature bins、hash |
-| 自动化离线测试 | 本轮加入 | CI 运行后确认结果 |
+| 自动化离线测试 | 本轮加入 | 生命周期报告范围/证券集合/来源核验门禁已加入，待集中 CI |
 | Windows CSV→BIN 实际转换 | 待用户本机验证 | ChatGPT 环境无法启动用户 Windows Qlib |
 | Qlib DataProvider 实际读取/数值对齐 | 待用户本机验证 | 需要真实 CSV/BIN 小样本 |
 | Alpha158/191 与扩展因子计算 | 不属于本轮 Qlib 出口 | 后续研究数据生产阶段单独建设 |

@@ -215,3 +215,37 @@ def test_qlib_export_coverage_gate_requires_exact_date_range_and_baselines():
             unverified, preferred, export_start=date(2026, 1, 5),
             export_end=date(2026, 1, 6), row_count=2,
         )
+
+
+def test_qlib_export_lifecycle_gate_requires_exact_universe_and_verified_sources():
+    import pytest
+    from scripts.export_qlib_csv import _validate_lifecycle_coverage
+
+    audit = {
+        "status": "complete", "source_coverage_verified": True,
+        "expected_start_date": "2020-01-01", "expected_end_date": "2026-12-31",
+        "covered_symbols": ["SH600000", "SZ000001"],
+        "missing_security_count": 0, "conflict_count": 0, "unknown_interval_count": 0,
+    }
+    _validate_lifecycle_coverage(
+        audit, symbols=["SH600000", "SZ000001"],
+        export_start=date(2020, 1, 1), export_end=date(2026, 12, 31),
+    )
+    with pytest.raises(ValueError, match="security universe"):
+        _validate_lifecycle_coverage(
+            {**audit, "covered_symbols": ["SH600000"]},
+            symbols=["SH600000", "SZ000001"],
+            export_start=date(2020, 1, 1), export_end=date(2026, 12, 31),
+        )
+    with pytest.raises(ValueError, match="source coverage"):
+        _validate_lifecycle_coverage(
+            {**audit, "source_coverage_verified": False},
+            symbols=["SH600000", "SZ000001"],
+            export_start=date(2020, 1, 1), export_end=date(2026, 12, 31),
+        )
+    with pytest.raises(ValueError, match="unknown security intervals"):
+        _validate_lifecycle_coverage(
+            {**audit, "unknown_interval_count": 1},
+            symbols=["SH600000", "SZ000001"],
+            export_start=date(2020, 1, 1), export_end=date(2026, 12, 31),
+        )

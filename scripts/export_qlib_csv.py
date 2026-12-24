@@ -161,12 +161,32 @@ def _validate_export_coverage(
         raise ValueError("coverage audit row count does not match the exact preferred-bar export range")
 
 
+def _validate_lifecycle_coverage(audit: dict, *, symbols: list[str], export_start: date, export_end: date) -> None:
+    """Require explicit, conflict-free lifecycle evidence for the exact export universe."""
+    if audit.get("status") != "complete":
+        raise ValueError("Qlib export requires complete security-lifecycle coverage")
+    if audit.get("source_coverage_verified") is not True:
+        raise ValueError("Qlib export requires verified lifecycle source coverage")
+    if audit.get("expected_start_date") != export_start.isoformat():
+        raise ValueError("lifecycle audit start date does not match the export range")
+    if audit.get("expected_end_date") != export_end.isoformat():
+        raise ValueError("lifecycle audit end date does not match the export range")
+    if audit.get("missing_security_count") != 0:
+        raise ValueError("lifecycle audit contains securities without verified lifecycle coverage")
+    if audit.get("conflict_count") != 0 or audit.get("unknown_interval_count") != 0:
+        raise ValueError("lifecycle audit contains conflicting or unknown security intervals")
+    reported = audit.get("covered_symbols")
+    if not isinstance(reported, list) or sorted(set(reported)) != symbols or len(reported) != len(symbols):
+        raise ValueError("lifecycle audit security universe does not exactly match the Qlib export")
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--stock-daily-manifest", required=True)
     parser.add_argument("--adjustment-manifest")
     parser.add_argument("--coverage-audit-json", required=True,
                         help="Complete preferred-bar coverage audit for the exact export range")
+    parser.add_argument("--lifecycle-audit-json", required=True,
+                        help="Verified lifecycle audit for the exact export securities and date range")
     parser.add_argument("--price-mode", choices=("raw", "qfq"), default="raw")
     parser.add_argument("--factor-coverage-verified", action="store_true",
                         help="Explicitly assert adjustment-factor history is complete for the export range")
@@ -196,6 +216,11 @@ def main():
         raise SystemExit(f"coverage audit JSON does not exist: {coverage_path}")
     coverage_raw = coverage_path.read_bytes()
     coverage_audit = json.loads(coverage_raw.decode("utf-8"))
+    lifecycle_path = Path(args.lifecycle_audit_json)
+    if not lifecycle_path.is_file():
+        raise SystemExit(f"lifecycle audit JSON does not exist: {lifecycle_path}")
+    lifecycle_raw = lifecycle_path.read_bytes()
+    lifecycle_audit = json.loads(lifecycle_raw.decode("utf-8"))
     if "coverage_audit" in coverage_audit:
         coverage_audit = coverage_audit["coverage_audit"]
     preferred_coverage = coverage_audit.get("sources", {}).get("preferred")
@@ -224,6 +249,9 @@ def main():
         coverage_audit, preferred_coverage,
         export_start=export_start, export_end=export_end, row_count=len(stock_rows),
     )
+    export_symbols = sorted({_symbol(row["security_code"]) for row in stock_rows})
+    _validate_lifecycle_coverage(lifecycle_audit, symbols=export_symbols,
+                                 export_start=export_start, export_end=export_end)
     factors = _factor_map(adjustment_rows, export_start) if adjustment_rows else {}
 
     grouped = {}
