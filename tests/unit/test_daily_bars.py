@@ -500,7 +500,9 @@ def test_daily_bars_reconciliation_publishes_derived_manifest_and_lineage(tmp_pa
         assert rows[0]["manifest_id"] == derived_id
         assert rows[0]["quality_status"] == "passed"
         assert rows[0]["row_count"] == 1
-        assert rows[0]["schema_registry_version"] == "1.16.0"
+        from ashare_data.schema.registry import load_registry
+        registry = load_registry(root / "configs/schemas/registry.yaml")
+        assert rows[0]["schema_registry_version"] == registry["schema_registry_version"]
         assert catalog.lineage(derived_id) == [parent.manifest_id]
 
 
