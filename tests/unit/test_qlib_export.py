@@ -125,7 +125,7 @@ def test_qlib_csv_converter_checks_qLib_calendar_instruments_and_feature_bins(tm
     (qlib/"instruments"/"all.txt").write_text("SH600000 2026-01-05 2026-01-06\n",encoding="utf-8")
     for field in ("open","high","low","close","volume","money","factor"):
         (qlib/"features"/"SH600000"/f"${field}.day.bin").write_bytes(struct.pack("<fff",0.0,10.0,11.0))
-    audit={"instruments":["SH600000"],"calendar_dates":["2026-01-05","2026-01-06"]}
+    audit={"instruments":["SH600000"],"calendar_dates":["2026-01-05","2026-01-06"],"files":[{"symbol":"SH600000","row_count":2,"first_date":"2026-01-05","last_date":"2026-01-06"}]}
     result=validate_qlib_bin_outputs(qlib,audit)
     assert result["calendar_rows"]==2 and result["instrument_rows"]==1
     assert result["feature_bin_count"]==7
@@ -156,8 +156,8 @@ def test_qlib_bin_audit_rejects_truncated_feature_for_instrument(tmp_path):
     (qlib / "instruments").mkdir()
     feature_dir = qlib / "features" / "SH600000"
     feature_dir.mkdir(parents=True)
-    (qlib / "calendars" / "day.txt").write_text("2026-01-05\\n2026-01-06\\n", encoding="utf-8")
-    (qlib / "instruments" / "all.txt").write_text("SH600000 2026-01-05 2026-01-06\\n", encoding="utf-8")
+    (qlib / "calendars" / "day.txt").write_text("2026-01-05\n2026-01-06\n", encoding="utf-8")
+    (qlib / "instruments" / "all.txt").write_text("SH600000 2026-01-05 2026-01-06\n", encoding="utf-8")
     for field in ("open", "high", "low", "close", "volume", "money", "factor"):
         (feature_dir / f"${field}.day.bin").write_bytes(struct.pack("<ff", 0.0, 10.0))
     audit = {
@@ -178,8 +178,8 @@ def test_qlib_bin_audit_rejects_instrument_interval_mismatch(tmp_path):
     (qlib / "instruments").mkdir()
     feature_dir = qlib / "features" / "SZ000001"
     feature_dir.mkdir(parents=True)
-    (qlib / "calendars" / "day.txt").write_text("2026-01-05\\n2026-01-06\\n", encoding="utf-8")
-    (qlib / "instruments" / "all.txt").write_text("SZ000001 2026-01-05 2026-01-05\\n", encoding="utf-8")
+    (qlib / "calendars" / "day.txt").write_text("2026-01-05\n2026-01-06\n", encoding="utf-8")
+    (qlib / "instruments" / "all.txt").write_text("SZ000001 2026-01-05 2026-01-05\n", encoding="utf-8")
     for field in ("open", "high", "low", "close", "volume", "money", "factor"):
         (feature_dir / f"${field}.day.bin").write_bytes(struct.pack("<fff", 0.0, 10.0, 11.0))
     audit = {
