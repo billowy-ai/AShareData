@@ -350,10 +350,10 @@ def test_qlib_provider_lineage_rejects_changed_csv_or_bin_outputs(tmp_path):
         "status": "completed",
         "input_audit": {
             "export_manifest_sha256": sha(export_manifest),
-            "instrument_count": 1, "calendar_date_count": 1,
+            "instrument_count": 1, "row_count": 1, "calendar_date_count": 1, "instruments": ["SH600000"],
         },
         "output_audit": {
-            "instrument_rows": 1, "calendar_rows": 1,
+            "instrument_rows": 1, "calendar_rows": 1, "feature_bin_count": 1,
             "feature_files": [{
                 "file": "features/SH600000/$open.day.bin",
                 "size_bytes": feature.stat().st_size, "sha256": sha(feature),
