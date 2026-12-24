@@ -139,6 +139,28 @@ def _qlib_factor(code: str, trade_date: date, first_date: date, events) -> Decim
     return _qfq_factor(code, trade_date, events) / first_factor
 
 
+def _validate_export_coverage(
+    coverage_audit: dict, preferred_coverage: dict, *,
+    export_start: date, export_end: date, row_count: int,
+) -> None:
+    """Bind the upstream acceptance report to the exact rows and date range exported."""
+    if coverage_audit.get("status") != "complete":
+        raise ValueError("Qlib export requires complete preferred-bar coverage")
+    if coverage_audit.get("expected_start_date") != export_start.isoformat():
+        raise ValueError("coverage audit start date does not match the exact preferred-bar export range")
+    if coverage_audit.get("expected_end_date") != export_end.isoformat():
+        raise ValueError("coverage audit end date does not match the exact preferred-bar export range")
+    if coverage_audit.get("calendar_baseline_complete") is not True:
+        raise ValueError("Qlib export requires a verified complete trading-calendar baseline")
+    if coverage_audit.get("suspension_events_complete") is not True:
+        raise ValueError("Qlib export requires a verified complete suspension-event baseline")
+    if (preferred_coverage.get("observed_rows") != row_count
+            or preferred_coverage.get("expected_rows") != row_count
+            or preferred_coverage.get("missing_rows") != 0
+            or preferred_coverage.get("out_of_scope_rows") != 0):
+        raise ValueError("coverage audit row count does not match the exact preferred-bar export range")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--stock-daily-manifest", required=True)
@@ -198,17 +220,10 @@ def main():
     stock_rows, export_start, export_end, conflict_count = _select_export_rows(
         stock_rows, start, end, allow_conflicts=args.allow_conflicts,
     )
-    if coverage_audit.get("expected_start_date") != export_start.isoformat():
-        raise ValueError("coverage audit start date does not match the exact preferred-bar export range")
-    if coverage_audit.get("expected_end_date") != export_end.isoformat():
-        raise ValueError("coverage audit end date does not match the exact preferred-bar export range")
-    if coverage_audit.get("calendar_baseline_complete") is not True:
-        raise ValueError("Qlib export requires a verified complete trading-calendar baseline")
-    if coverage_audit.get("suspension_events_complete") is not True:
-        raise ValueError("Qlib export requires a verified complete suspension-event baseline")
-    if (preferred_coverage.get("observed_rows") != len(stock_rows)
-            or preferred_coverage.get("expected_rows") != len(stock_rows)):
-        raise ValueError("coverage audit row count does not match the exact preferred-bar export range")
+    _validate_export_coverage(
+        coverage_audit, preferred_coverage,
+        export_start=export_start, export_end=export_end, row_count=len(stock_rows),
+    )
     factors = _factor_map(adjustment_rows, export_start) if adjustment_rows else {}
 
     grouped = {}

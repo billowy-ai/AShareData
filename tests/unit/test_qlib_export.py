@@ -188,3 +188,30 @@ def test_qlib_bin_audit_rejects_instrument_interval_mismatch(tmp_path):
     }
     with pytest.raises(RuntimeError, match="interval mismatch"):
         validate_qlib_bin_outputs(qlib, audit)
+
+
+def test_qlib_export_coverage_gate_requires_exact_date_range_and_baselines():
+    import pytest
+    from scripts.export_qlib_csv import _validate_export_coverage
+
+    audit = {
+        "status": "complete", "expected_start_date": "2026-01-05",
+        "expected_end_date": "2026-01-06", "calendar_baseline_complete": True,
+        "suspension_events_complete": True,
+    }
+    preferred = {"expected_rows": 2, "observed_rows": 2, "missing_rows": 0, "out_of_scope_rows": 0}
+    _validate_export_coverage(
+        audit, preferred, export_start=date(2026, 1, 5),
+        export_end=date(2026, 1, 6), row_count=2,
+    )
+    with pytest.raises(ValueError, match="start date"):
+        _validate_export_coverage(
+            audit, preferred, export_start=date(2026, 1, 4),
+            export_end=date(2026, 1, 6), row_count=2,
+        )
+    unverified = {**audit, "suspension_events_complete": False}
+    with pytest.raises(ValueError, match="suspension-event baseline"):
+        _validate_export_coverage(
+            unverified, preferred, export_start=date(2026, 1, 5),
+            export_end=date(2026, 1, 6), row_count=2,
+        )
