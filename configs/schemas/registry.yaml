@@ -1,4 +1,4 @@
-schema_registry_version: "1.16.0"
+schema_registry_version: "1.17.0"
 default_timezone: "UTC"
 date_semantics: "market_local_date"
 interval_convention: "[valid_from, valid_to)"
@@ -482,7 +482,7 @@ datasets:
       security_code: {type: string, nullable: false}
       shareholder_name: {type: string, nullable: false}
       shareholder_role: {type: string, nullable: true}
-      event_stage: {type: string, enum: [plan, progress, completed, cancelled], nullable: false}
+      event_stage: {type: string, enum: [plan, progress, completed, cancelled, not_implemented], nullable: false}
       direction: {type: string, enum: [increase, decrease, unknown], nullable: false}
       plan_start_date: {type: date, nullable: true}
       plan_end_date: {type: date, nullable: true}
@@ -500,6 +500,34 @@ datasets:
       available_at: {type: timestamp_us_utc, nullable: false}
       revision_id: {type: string, nullable: false}
 
+  shareholder_market_activity:
+    layer: NORMALIZED
+    primary_key: [activity_id]
+    fields:
+      activity_id: {type: string, nullable: false}
+      activity_type: {type: string, enum: [top10_holder, free_top10_holder, restricted_release, block_trade], nullable: false}
+      security_code: {type: string, nullable: false}
+      report_period: {type: date, nullable: true}
+      announcement_date: {type: date, nullable: true}
+      effective_date: {type: date, nullable: true}
+      available_at: {type: timestamp_us_utc, nullable: true}
+      shareholder_name: {type: string, nullable: true}
+      shareholder_type: {type: string, nullable: true}
+      change_type: {type: string, nullable: true}
+      shares_qty: {type: decimal, nullable: true}
+      shares_unit: {type: string, nullable: true}
+      holding_ratio: {type: decimal, nullable: true}
+      price_amount: {type: decimal, nullable: true}
+      price_unit: {type: string, nullable: true}
+      amount: {type: decimal, nullable: true}
+      amount_unit: {type: string, nullable: true}
+      source: {type: string, nullable: false}
+      source_endpoint: {type: string, nullable: true}
+      upstream_provider: {type: string, nullable: true}
+      source_record_id: {type: string, nullable: false}
+      revision_id: {type: string, nullable: false}
+      source_payload_json: {type: string, nullable: false}
+      collected_at: {type: timestamp_us_utc, nullable: false}
   concept_master:
     layer: NORMALIZED
     primary_key: [taxonomy, taxonomy_version, concept_code, source]

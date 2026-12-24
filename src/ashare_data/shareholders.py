@@ -8,7 +8,7 @@ from typing import Any,Iterable,Mapping
 from collections import defaultdict
 from .security_master import optional_date,security_code
 
-_STAGES={"plan","progress","completed","cancelled"}
+_STAGES={"plan","progress","completed","cancelled","not_implemented"}
 _DIRECTIONS={"increase","decrease","unknown"}
 def _decimal(value:Any,field:str)->Decimal|None:
     if value is None or str(value).strip() in {"","--","nan","None"}: return None

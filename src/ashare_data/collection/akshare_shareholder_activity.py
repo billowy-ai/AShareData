@@ -77,7 +77,7 @@ def _raw_record(row, *, record_type, endpoint, source_id="akshare"):
     code = _canonical_stock_code(code_value)
     report_period = _date(row.get("报告期"))
     announcement = _date(row.get("公告日", row.get("公告日期")))
-    effective = _date(row.get("解禁时间", row.get("交易日期"))) or report_period
+    effective = _date(row.get("解禁时间", row.get("交易日期"))) if record_type in {"restricted_release", "block_trade"} else None
     safe = _safe(row)
     identity = json.dumps(
         {"record_type":record_type,"endpoint":endpoint,"security_code":code,"row":safe},

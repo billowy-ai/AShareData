@@ -65,7 +65,6 @@ datasets:
     date_field: observation_date
   shareholder_market_activity:
     allow_empty: false
-    date_field: effective_date
   security_events:
     allow_empty: false
     date_field: announcement_date

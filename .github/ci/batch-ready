@@ -11,3 +11,4 @@ D07 index/industry membership PIT and expected-grid audit; D05 deterministic pla
 D07 CI repair: empty provider snapshots require an explicit expected grid; validate industry date intervals before taxonomy metadata.
 
 D07 CI repair: reject empty snapshots without declared coverage grid and prioritize invalid interval diagnostics.
+D08 shareholder activity batch
