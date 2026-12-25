@@ -127,6 +127,29 @@ Qlib CSV 导出必须传入 `--lifecycle-audit-json`。报告必须针对相同�
 - 因此，readback 报告现在会附带 conversion manifest 与 export manifest 的 SHA-256、证券数、日历日期数和 BIN 数量。该链路仍需在 Windows + 官方 Qlib 环境执行真实验收。
 
 
+## 审计输入自动准备（本轮新增）
+
+现有生命周期采集入口发布的是 `security_lifecycle_events` 事件表，而不是
+`security_lifecycle` 区间表。新增准备脚本从 Catalog 中读取质量通过的事件
+Manifest，并把明确的 listing/delisting/termination 事件投影为审计器所需的
+JSONL 行；`last_trade` 不会被擅自当成退市日，也不会推算有效区间终点。
+同时可从质量通过的 `adjustment_factors` Manifest 导出复权因子 JSONL。
+
+```powershell
+python scripts/prepare_qlib_audit_inputs.py `
+  --csv-manifest data/derived/qlib/csv/v1/qlib_export_manifest.json `
+  --lifecycle-events-manifest <security_lifecycle_events-manifest-id> `
+  --adjustment-manifest <adjustment_factors-manifest-id> `
+  --catalog-path metadata/catalog.duckdb `
+  --data-root data `
+  --output-dir data/derived/qlib/audit-inputs/v1
+```
+
+该脚本生成生命周期/复权 JSONL 和两份 evidence 模板。模板默认
+`source_coverage_verified=false`，只能作为人工核验起点，不能直接放行 Qlib
+导出。必须先核对完整证券全集、时间覆盖、冲突和“无公司行为”证券，再按证据
+修改模板。输出目录必须为空，建议每次使用新的版本目录。
+
 ## 生命周期与复权覆盖审计报告生成器（本轮新增）
 
 CSV 导出 manifest 现在逐证券记录 `first_date/last_date`。两个报告生成器直接读取该 manifest，报告与当前导出证券集合、日期区间和输入文件 SHA-256 绑定。
@@ -144,7 +167,6 @@ python scripts/audit_qlib_lifecycle_coverage.py `
   --source-evidence-json data/audits/lifecycle-source-coverage-evidence.json `
   --catalog-path metadata/catalog.duckdb `
   --source-manifest-dataset security_lifecycle_events `
-  --source-manifest-dataset raw_security_master `
   --output data/audits/qlib-lifecycle-coverage.json
 ```
 
@@ -160,7 +182,6 @@ python scripts/audit_qlib_adjustment_coverage.py `
   --source-evidence-json data/audits/adjustment-source-coverage-evidence.json `
   --catalog-path metadata/catalog.duckdb `
   --source-manifest-dataset adjustment_factors `
-  --source-manifest-dataset corporate_actions `
   --output data/audits/qlib-adjustment-coverage.json
 ```
 
@@ -178,3 +199,6 @@ Manifest 都会阻断审计。审计报告记录已核验的 Manifest ID、数�
 该门禁验证的是来源制品存在性和质量状态，不会把 manifest 注册成功等同于
 历史覆盖完整。只有上游证据本身明确证明证券全集、时间范围和无记录证券的
 “已检查无公司行为”结论时，`source_coverage_verified=true` 才有意义。
+
+
+当前生命周期事件采集器只发布 `security_lifecycle_events`，本轮新增的是供审计使用的保守投影文件，并未声称已建立覆盖完整的 `security_lifecycle` 正式区间数据集。后续仍需补正式区间数据集发布/质量规则，以及由上游覆盖审计自动生成来源完整性证据；在这两项完成前，生命周期门禁应保持 fail-closed。
