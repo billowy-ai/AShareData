@@ -194,15 +194,14 @@ def _commands(args, root: Path) -> tuple[list[str], dict[str, list[str]], dict[s
 
     outputs = {
         "plan": [plan],
-        "prepare": [lifecycle_json, lifecycle_evidence,
-                    inputs / "security_lifecycle_intervals.parquet"],
+        "prepare": [lifecycle_json, inputs / "security_lifecycle_intervals.parquet"],
         "lifecycle-audit": [lifecycle_audit],
         "export": [export_manifest],
         "convert": [conversion_manifest],
         "readback": [readback],
     }
     if args.price_mode == "qfq":
-        outputs["prepare"] += [adjustment_json, adjustment_evidence]
+        outputs["prepare"] += [adjustment_json]
         outputs["adjustment-audit"] = [adjustment_audit]
     order = ["plan", "prepare", "lifecycle-audit"]
     if args.price_mode == "qfq":
