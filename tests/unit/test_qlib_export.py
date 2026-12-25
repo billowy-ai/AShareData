@@ -528,3 +528,41 @@ def test_qlib_export_source_manifest_reader_rejects_path_traversal(tmp_path):
 
     with pytest.raises(ValueError, match="escapes data root"):
         _read_manifest_rows(Catalog(), root, "stock_daily_preferred", "daily-1")
+
+
+def test_qlib_provider_readback_rejects_feature_bin_path_traversal(tmp_path, monkeypatch):
+    import hashlib
+    import json
+    import pytest
+    from scripts.validate_qlib_provider import validate_conversion_lineage
+
+    qlib_dir = tmp_path / "qlib"
+    csv_dir = tmp_path / "csv"
+    qlib_dir.mkdir()
+    csv_dir.mkdir()
+    export_path = csv_dir / "qlib_export_manifest.json"
+    export_path.write_text("{}", encoding="utf-8")
+    export_sha = hashlib.sha256(export_path.read_bytes()).hexdigest()
+    (qlib_dir / "asharedata_conversion_manifest.json").write_text(json.dumps({
+        "status": "completed",
+        "input_audit": {
+            "export_manifest_sha256": export_sha,
+            "instrument_count": 1, "row_count": 1,
+            "calendar_date_count": 1, "instruments": ["SH600000"],
+        },
+        "output_audit": {
+            "instrument_rows": 1, "calendar_rows": 1,
+            "feature_bin_count": 7,
+            "feature_files": [{"file": "../outside.bin", "size_bytes": 0, "sha256": "x"}]
+                            + [{} for _ in range(6)],
+        },
+    }), encoding="utf-8")
+    monkeypatch.setattr(
+        "scripts.convert_qlib_csv_to_bin.validate_qlib_csv_inputs",
+        lambda _path: {
+            "instrument_count": 1, "row_count": 1,
+            "instruments": ["SH600000"],
+        },
+    )
+    with pytest.raises(ValueError, match="escapes provider directory"):
+        validate_conversion_lineage(qlib_dir, csv_dir)
