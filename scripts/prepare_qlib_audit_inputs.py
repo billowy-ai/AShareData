@@ -148,7 +148,7 @@ def prepare_inputs(*, catalog, data_root: Path, csv_manifest: dict,
             catalog, data_root, "adjustment_factors", adjustment_manifest_id,
         )
     output_dir.parent.mkdir(parents=True, exist_ok=True)
-    output_dir.mkdir(parents=False, exist_ok=False)
+    output_dir.mkdir(parents=False, exist_ok=True)
     lifecycle_path = output_dir / "security_lifecycle.jsonl"
     _write_jsonl(lifecycle_path, lifecycle_rows)
     export_symbols = sorted(item["symbol"] for item in csv_manifest.get("files", []))
