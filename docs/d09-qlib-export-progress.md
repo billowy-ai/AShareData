@@ -93,7 +93,9 @@ Qlib CSV 导出必须传入 `--lifecycle-audit-json`。报告必须针对相同�
 
 | 项目 | 状态 | 说明 |
 |---|---|---|
-| CSV 导出代码 | 已实现 | 依赖 quality-passed preferred manifest、行情覆盖审计和生命周期审计 |
+| CSV 导出代码 | 已实现 | 依赖 quality-passed preferred manifest、行情覆盖审计和生命周期审计；逐证券 manifest 记录首末日期 |
+| 生命周期覆盖报告生成器 | 已实现，待真实来源证据 | 从 security_lifecycle JSONL 与来源覆盖证据生成精确证券范围报告 |
+| 复权覆盖报告生成器 | 已实现，待真实来源证据 | 从 adjustment_factors JSONL 与公司行为覆盖证据生成 QFQ 门禁报告 |
 | QFQ 历史窗口处理 | 已实现，待真实样本核验 | 要求独立复权覆盖审计；因子方向与统一 adjustment_multiplier 口径一致 |
 | CSV 输入审计 | 已实现 | 含 manifest 哈希核验 |
 | 官方 BIN 转换入口 | 已实现 | 调用用户本机 Qlib 官方脚本 |
