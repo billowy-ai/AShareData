@@ -19,6 +19,9 @@ def _args(tmp_path, *, price_mode="raw"):
         stock_daily_manifest="daily-1",
         lifecycle_events_manifest="lifecycle-1",
         adjustment_manifest="adjustment-1" if price_mode == "qfq" else None,
+        financial_manifest=None,
+        shareholder_activity_manifest=None,
+        pledge_manifest=None,
         price_mode=price_mode,
         coverage_audit_json=coverage,
         start_date="2020-01-01",
@@ -91,4 +94,41 @@ def test_pipeline_resume_requires_completed_prerequisites(tmp_path):
     args.python = "python"
 
     with pytest.raises(ValueError, match="prerequisite phases are incomplete"):
+        run_pipeline(args)
+
+
+def test_pit_audit_is_opt_in_and_does_not_block_price_only_pipeline(tmp_path):
+    args = _args(tmp_path)
+    order, commands, outputs = _commands(args, tmp_path / "run")
+    assert "pit-audit" not in order
+    assert "pit-audit" not in commands
+    assert "pit-audit" not in outputs
+
+
+def test_pit_audit_is_inserted_only_when_pit_manifests_are_supplied(tmp_path):
+    args = _args(tmp_path)
+    args.financial_manifest = "financial-1"
+    args.pledge_manifest = "pledge-1"
+    order, commands, outputs = _commands(args, tmp_path / "run")
+    assert order == [
+        "plan", "prepare", "lifecycle-audit", "pit-audit",
+        "export", "convert", "readback",
+    ]
+    assert "--financial-manifest" in commands["pit-audit"]
+    assert "--pledge-manifest" in commands["pit-audit"]
+    assert outputs["pit-audit"][0].name == "pit-inputs.json"
+
+
+def test_pit_manifest_ids_are_part_of_resume_fingerprint(tmp_path):
+    from scripts.build_qlib_research_dataset import run_pipeline
+
+    args = _args(tmp_path)
+    args.run_dir = tmp_path / "run"
+    args.phase = "plan"
+    args.financial_manifest = "financial-1"
+    with pytest.raises(SystemExit):
+        run_pipeline(args)
+    state = __import__("json").loads((args.run_dir / "pipeline-state.json").read_text())
+    args.financial_manifest = "financial-2"
+    with pytest.raises(ValueError, match="inputs changed"):
         run_pipeline(args)
