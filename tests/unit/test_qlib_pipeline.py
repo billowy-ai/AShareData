@@ -66,7 +66,7 @@ def test_pipeline_completed_phase_requires_unchanged_output(tmp_path):
 
 def test_raw_pipeline_orders_phases_and_omits_adjustment_audit(tmp_path):
     order, commands, outputs = _commands(_args(tmp_path), tmp_path / "run")
-    assert order == ["plan", "prepare", "lifecycle-audit", "export", "convert", "readback"]
+    assert order == ["plan", "prepare", "lifecycle-audit", "export", "convert", "readback", "finalize"]
     assert "adjustment-audit" not in commands
     assert outputs["prepare"][0].name == "security_lifecycle.jsonl"
     # Human-reviewed evidence templates are intentionally not hashed as outputs.
@@ -78,7 +78,7 @@ def test_qfq_pipeline_audits_adjustment_before_export(tmp_path):
     order, commands, outputs = _commands(_args(tmp_path, price_mode="qfq"), tmp_path / "run")
     assert order == [
         "plan", "prepare", "lifecycle-audit", "adjustment-audit",
-        "export", "convert", "readback",
+        "export", "convert", "readback", "finalize",
     ]
     assert "adjustment_factors.jsonl" in [path.name for path in outputs["prepare"]]
     assert "--adjustment-audit-json" in commands["export"]
@@ -140,7 +140,94 @@ def test_qfq_pipeline_places_optional_pit_audit_after_adjustment_audit(tmp_path)
     order, commands, outputs = _commands(args, tmp_path / "run")
     assert order == [
         "plan", "prepare", "lifecycle-audit", "adjustment-audit",
-        "pit-audit", "export", "convert", "readback",
+        "pit-audit", "export", "convert", "readback", "finalize",
     ]
     assert commands["pit-audit"][1] == "scripts/audit_qlib_pit_inputs.py"
     assert outputs["pit-audit"][0].name == "pit-inputs.json"
+
+
+def _write_json(path, value):
+    import json
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(value), encoding="utf-8")
+    return path
+
+
+def _artifact_record(path):
+    import hashlib
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if not path.exists():
+        path.write_text("fixture", encoding="utf-8")
+    return {
+        "path": str(path.resolve()),
+        "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+    }
+
+
+def test_release_manifest_requires_all_artifact_hashes_and_provider_readback(tmp_path):
+    import hashlib
+    import json
+    from scripts.finalize_qlib_research_dataset import build_release_manifest
+
+    run = tmp_path / "run"
+    audits = run / "audits"
+    coverage = _write_json(tmp_path / "coverage.json", {"status": "complete"})
+    lifecycle = _write_json(audits / "lifecycle-coverage.json", {"status": "complete"})
+    export = _write_json(run / "csv" / "qlib_export_manifest.json", {
+        "format": "qlib_csv", "price_mode": "raw", "start_date": "2020-01-01",
+        "end_date": "2020-01-02", "symbols": 1, "rows": 2,
+    })
+    conversion = _write_json(run / "bin" / "asharedata_conversion_manifest.json", {
+        "status": "completed", "output_audit": {"feature_bin_count": 7},
+    })
+    readback = _write_json(run / "bin" / "qlib_provider_readback.json", {
+        "status": "passed", "instrument_count": 1, "row_count": 2,
+        "fields": ["open", "high", "low", "close", "volume", "money", "factor"],
+    })
+    phase_files = {
+        "plan": [run / "plan" / "plan.json"],
+        "prepare": [run / "audit-inputs" / "security_lifecycle.jsonl"],
+        "lifecycle-audit": [lifecycle],
+        "export": [export],
+        "convert": [conversion],
+        "readback": [readback],
+    }
+    records = {}
+    for phase, paths in phase_files.items():
+        records[phase] = {"outputs": {path.name: _artifact_record(path) for path in paths}}
+    state_path = _write_json(run / "pipeline-state.json", {
+        "completed_phases": list(phase_files),
+        "phase_records": records,
+        "config_fingerprint": "fingerprint",
+        "input_config": {
+            "price_mode": "raw",
+            "coverage_audit_json": str(coverage.resolve()),
+            "coverage_audit_sha256": hashlib.sha256(coverage.read_bytes()).hexdigest(),
+            "financial_manifest": None,
+            "shareholder_activity_manifest": None,
+            "pledge_manifest": None,
+        },
+    })
+
+    manifest = build_release_manifest(run, state_path, run / "research_dataset_manifest.json")
+    assert manifest["status"] == "completed"
+    assert manifest["dataset_type"] == "qlib_daily_price_provider"
+    assert manifest["dataset_summary"]["instrument_count"] == 1
+    assert manifest["audit_summary"]["point_in_time_inputs"] is None
+
+
+def test_release_manifest_rejects_modified_phase_artifact(tmp_path):
+    from scripts.finalize_qlib_research_dataset import _verify_phase_outputs
+
+    artifact = tmp_path / "plan.json"
+    artifact.write_text("original", encoding="utf-8")
+    import hashlib
+    state = {
+        "completed_phases": ["plan"],
+        "phase_records": {"plan": {"outputs": {
+            "plan.json": {"path": str(artifact), "sha256": hashlib.sha256(b"original").hexdigest()}
+        }}},
+    }
+    artifact.write_text("tampered", encoding="utf-8")
+    with pytest.raises(ValueError, match="integrity check failed"):
+        _verify_phase_outputs(state, ["plan"])
