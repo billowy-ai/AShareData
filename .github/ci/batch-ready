@@ -17,3 +17,4 @@ D09 follow-up: catalog-backed source manifest verification, lifecycle event audi
 D09 lifecycle interval NORMALIZED dataset publication, Parquet checksum/lineage validation, plan-first Qlib export, and exact plan-to-audit/export SHA binding.
 D09 source integrity follow-up: enforce Catalog Parquet SHA-256, data-root path containment, and manifest row-count validation in plan/export reads.
 D09 QFQ horizon follow-up: require corporate-action factor coverage through an explicit verified as-of date, not merely the historical export end date.
+D09 loop batch: checkpointed Qlib plan/prepare/audit/export/BIN/readback orchestration with immutable config and artifact hashes; financial/shareholder/pledge PIT eligibility audit; resume and PIT regression tests; corrected QFQ as-of assertion.
