@@ -8,6 +8,7 @@ universe or date range is complete.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 from datetime import date, datetime
 from decimal import Decimal
@@ -37,15 +38,28 @@ def _read_manifest_rows(catalog, data_root: Path, dataset: str, manifest_id: str
     if manifest["quality_status"] != "passed":
         raise ValueError(f"manifest {manifest_id!r} has not passed quality checks")
     rows = []
+    root = data_root.resolve()
     for item in catalog.list_files(manifest_id):
         if not item["file_path"].endswith(".parquet"):
             continue
-        path = data_root / item["file_path"]
+        path = (root / item["file_path"]).resolve()
+        try:
+            path.relative_to(root)
+        except ValueError as exc:
+            raise ValueError(f"manifest file escapes data root: {item['file_path']}") from exc
         if not path.is_file():
             raise FileNotFoundError(path)
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        if digest != item["sha256"]:
+            raise ValueError(f"manifest file checksum mismatch: {item['file_path']}")
         rows.extend(pq.read_table(path).to_pylist())
     if not rows:
         raise ValueError(f"manifest {manifest_id!r} contains no Parquet rows")
+    if len(rows) != manifest["row_count"]:
+        raise ValueError(
+            f"manifest row_count mismatch for {manifest_id!r}: "
+            f"catalog={manifest['row_count']} actual={len(rows)}"
+        )
     return rows
 
 
