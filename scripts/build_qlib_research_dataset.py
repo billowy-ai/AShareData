@@ -96,7 +96,9 @@ def _execute_phase(name: str, command: list[str], outputs: list[Path], *,
     for path in phase_outputs:
         if not path.is_file():
             raise RuntimeError(f"{name} completed but expected output is missing: {path}")
-        recorded[path.name] = {"path": str(path.resolve()), "sha256": _sha256(path)}
+        # Absolute-path keys avoid collisions such as features/SH600000/open.day.bin
+        # and features/SZ000001/open.day.bin, which share the same basename.
+        recorded[str(path.resolve())] = {"path": str(path.resolve()), "sha256": _sha256(path)}
     state["phase_records"][name] = {
         "command": command,
         "completed_at": datetime.now(timezone.utc).isoformat(),
