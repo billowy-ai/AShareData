@@ -18,3 +18,4 @@ D09 lifecycle interval NORMALIZED dataset publication, Parquet checksum/lineage 
 D09 source integrity follow-up: enforce Catalog Parquet SHA-256, data-root path containment, and manifest row-count validation in plan/export reads.
 D09 QFQ horizon follow-up: require corporate-action factor coverage through an explicit verified as-of date, not merely the historical export end date.
 D09 loop batch: checkpointed Qlib plan/prepare/audit/export/BIN/readback orchestration with immutable config and artifact hashes; financial/shareholder/pledge PIT eligibility audit; resume and PIT regression tests; corrected QFQ as-of assertion.
+D09 Loop batch: optional financial/shareholder/pledge PIT gate in checkpointed pipeline; immutable Qlib release manifest finalization after DataProvider readback; raw/QFQ phase-order, resume-fingerprint, artifact-integrity, and release-manifest tests.
