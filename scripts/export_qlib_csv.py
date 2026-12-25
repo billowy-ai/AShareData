@@ -49,14 +49,26 @@ def _read_manifest_rows(catalog, data_root: Path, dataset: str, manifest_id: str
     if manifest is None or manifest["quality_status"] != "passed":
         raise ValueError(f"{manifest_id} is not a quality-passed {dataset} manifest")
     rows = []
+    root = data_root.resolve()
     for item in catalog.list_files(manifest_id):
         if item["file_path"].endswith(".parquet"):
-            path = data_root / item["file_path"]
+            path = (root / item["file_path"]).resolve()
+            try:
+                path.relative_to(root)
+            except ValueError as exc:
+                raise ValueError(f"manifest file escapes data root: {item['file_path']}") from exc
             if not path.is_file():
                 raise FileNotFoundError(path)
+            if _sha256(path) != item["sha256"]:
+                raise ValueError(f"manifest file checksum mismatch: {item['file_path']}")
             rows.extend(pq.read_table(path).to_pylist())
     if not rows:
         raise ValueError(f"{dataset} manifest contains no Parquet rows: {manifest_id}")
+    if len(rows) != manifest["row_count"]:
+        raise ValueError(
+            f"{dataset} manifest row_count mismatch for {manifest_id}: "
+            f"catalog={manifest['row_count']} actual={len(rows)}"
+        )
     return rows
 
 
