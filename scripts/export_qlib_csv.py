@@ -332,6 +332,8 @@ def main():
                 })
         files.append({
             "symbol": symbol, "file": path.name, "row_count": len(rows),
+            "first_date": rows[0]["trade_date"].isoformat(),
+            "last_date": rows[-1]["trade_date"].isoformat(),
             "sha256": _sha256(path),
         })
 
