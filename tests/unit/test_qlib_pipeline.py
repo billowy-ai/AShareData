@@ -112,7 +112,7 @@ def test_pit_audit_is_inserted_only_when_pit_manifests_are_supplied(tmp_path):
     order, commands, outputs = _commands(args, tmp_path / "run")
     assert order == [
         "plan", "prepare", "lifecycle-audit", "pit-audit",
-        "export", "convert", "readback",
+        "export", "convert", "readback", "finalize",
     ]
     assert "--financial-manifest" in commands["pit-audit"]
     assert "--pledge-manifest" in commands["pit-audit"]
