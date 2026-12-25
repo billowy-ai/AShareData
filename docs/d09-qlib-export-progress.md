@@ -129,8 +129,7 @@ Qlib CSV 导出必须传入 `--lifecycle-audit-json`。报告必须针对相同�
 
 ## 审计输入自动准备（本轮新增）
 
-现有生命周期采集入口发布的是 `security_lifecycle_events` 事件表，而不是
-`security_lifecycle` 区间表。新增准备脚本从 Catalog 中读取质量通过的事件
+现有生命周期采集入口发布的是 `security_lifecycle_events` 事件表。新增准备脚本从 Catalog 中读取质量通过的事件
 Manifest，投影为正式的 `security_lifecycle_intervals` NORMALIZED 数据集，并把明确的 listing/delisting/termination 事件转换为审计器所需的
 `[valid_from, valid_to)` JSONL 区间：上市区间的 `valid_to` 仅在存在唯一明确
 退市/终止日期时才会设置；终止事件另保留为首个无效日。`last_trade` 不会被
@@ -158,7 +157,7 @@ python scripts/prepare_qlib_audit_inputs.py `
 CSV 导出 manifest 现在逐证券记录 `first_date/last_date`。两个报告生成器直接读取该 manifest，报告与当前导出证券集合、日期区间和输入文件 SHA-256 绑定。
 
 生命周期审计输入：
-- `security_lifecycle` NORMALIZED JSONL，字段按 registry：`security_code/lifecycle_type/valid_from/valid_to/source/source_record_id`。
+- `security_lifecycle_intervals` NORMALIZED JSONL/Parquet，字段按 registry：`security_code/lifecycle_type/valid_from/valid_to/source/source_record_id`。
 - 来源覆盖证据 JSON 必须包含 `source_coverage_verified=true`、非空 `source_manifest_ids` 和与 CSV 完全一致的 `covered_symbols`。
 - `delisting/termination` 的 `valid_from` 是退市/终止状态生效边界；由于区间采用 `[valid_from, valid_to)`，若该边界不晚于该证券最后一根导出日线，则报告为冲突。
 - 不能只凭“没有退市事件”证明完整覆盖；来源覆盖证据仍必须由上游采集覆盖审计提供。
@@ -166,7 +165,7 @@ CSV 导出 manifest 现在逐证券记录 `first_date/last_date`。两个报告�
 ```powershell
 python scripts/audit_qlib_lifecycle_coverage.py `
   --csv-manifest data/derived/qlib/csv/v1/qlib_export_manifest.json `
-  --lifecycle-jsonl data/normalized/security_lifecycle.jsonl `
+  --lifecycle-jsonl data/derived/qlib/audit-inputs/v1/security_lifecycle.jsonl `
   --source-evidence-json data/audits/lifecycle-source-coverage-evidence.json `
   --catalog-path metadata/catalog.duckdb `
   --source-manifest-dataset security_lifecycle_intervals `
@@ -204,7 +203,7 @@ Manifest 都会阻断审计。审计报告记录已核验的 Manifest ID、数�
 “已检查无公司行为”结论时，`source_coverage_verified=true` 才有意义。
 
 
-当前生命周期事件采集器只发布 `security_lifecycle_events`，本轮新增的是供审计使用的保守投影文件，并未声称已建立覆盖完整的 `security_lifecycle` 正式区间数据集。后续仍需补正式区间数据集发布/质量规则，以及由上游覆盖审计自动生成来源完整性证据；在这两项完成前，生命周期门禁应保持 fail-closed。
+当前生命周期事件采集器只发布 `security_lifecycle_events`，本轮新增的是供审计使用的保守投影文件，并未声称已建立覆盖完整的 `security_lifecycle_intervals` 正式区间数据集。后续仍需补正式区间数据集发布/质量规则，以及由上游覆盖审计自动生成来源完整性证据；在这两项完成前，生命周期门禁应保持 fail-closed。
 
 
 本轮还为审计输入读取增加了 Catalog Parquet 文件 SHA-256 校验、Manifest `row_count` 校验和数据根目录路径越界防护。所有请求的来源 Manifest 均在创建输出目录前完成读取和校验，避免因第二个来源文件损坏而留下半套审计输入。
