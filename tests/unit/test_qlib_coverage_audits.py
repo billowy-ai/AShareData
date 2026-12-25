@@ -79,6 +79,7 @@ def test_adjustment_audit_requires_exact_security_universe_and_horizon():
         "covered_symbols": ["SH600000"],
         "expected_start_date": "2020-01-01",
         "covered_through_date": "2027-01-01",
+        "coverage_as_of_date": "2027-01-01",
         "conflict_count": 0,
         "unknown_terms_count": 0,
     }
@@ -224,3 +225,29 @@ def test_lifecycle_audit_rejects_conflicting_terminal_dates_across_event_types()
     )
     assert report["status"] == "coverage_gap"
     assert report["conflict_count"] == 1
+
+
+
+def test_adjustment_audit_requires_coverage_as_of_horizon_not_just_export_end():
+    evidence = {
+        "source_coverage_verified": True,
+        "source_manifest_ids": ["adjustment-manifest-1"],
+        "catalog_verified_source_manifest_ids": ["adjustment-manifest-1"],
+        "covered_symbols": ["SH600000"],
+        "expected_start_date": "2020-01-01",
+        "covered_through_date": "2027-01-01",
+        "coverage_as_of_date": "2026-12-30",
+        "conflict_count": 0,
+        "unknown_terms_count": 0,
+    }
+    rows = [{
+        "security_code": "600000.SH",
+        "ex_date": "2024-06-01",
+        "adjustment_factor": "1.25",
+    }]
+    report = build_adjustment_audit(
+        csv_manifest=_manifest(), factor_rows=rows,
+        evidence=evidence, factor_sha256="def",
+    )
+    assert report["status"] == "coverage_gap"
+    assert report["source_coverage_verified"] is False
