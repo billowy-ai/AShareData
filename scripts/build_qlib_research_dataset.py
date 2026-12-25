@@ -125,6 +125,7 @@ def _commands(args, root: Path) -> tuple[list[str], dict[str, list[str]], dict[s
     export_manifest = csv_dir / "qlib_export_manifest.json"
     conversion_manifest = bin_dir / "asharedata_conversion_manifest.json"
     readback = bin_dir / "qlib_provider_readback.json"
+    pit_report = audits / "pit-inputs.json"
     py = args.python or sys.executable
 
     commands = {
@@ -188,6 +189,22 @@ def _commands(args, root: Path) -> tuple[list[str], dict[str, list[str]], dict[s
         commands["export"] += ["--code-version", args.code_version]
     if args.adjustment_manifest:
         commands["prepare"] += ["--adjustment-manifest", args.adjustment_manifest]
+    pit_args = []
+    if args.financial_manifest:
+        pit_args += ["--financial-manifest", args.financial_manifest]
+    if args.shareholder_activity_manifest:
+        pit_args += ["--shareholder-activity-manifest", args.shareholder_activity_manifest]
+    if args.pledge_manifest:
+        pit_args += ["--pledge-manifest", args.pledge_manifest]
+    if pit_args:
+        commands["pit-audit"] = [
+            py, "scripts/audit_qlib_pit_inputs.py",
+            "--catalog-path", str(args.catalog_path),
+            "--data-root", str(args.data_root),
+            *pit_args,
+            "--output", str(pit_report),
+        ]
+
     if args.price_mode == "qfq":
         if not args.adjustment_manifest:
             raise ValueError("qfq mode requires --adjustment-manifest")
@@ -220,9 +237,13 @@ def _commands(args, root: Path) -> tuple[list[str], dict[str, list[str]], dict[s
     if args.price_mode == "qfq":
         outputs["prepare"] += [adjustment_json]
         outputs["adjustment-audit"] = [adjustment_audit]
+    if pit_args:
+        outputs["pit-audit"] = [pit_report]
     order = ["plan", "prepare", "lifecycle-audit"]
     if args.price_mode == "qfq":
         order.append("adjustment-audit")
+    if pit_args:
+        order.append("pit-audit")
     order += ["export", "convert", "readback"]
     return order, commands, outputs
 
@@ -234,6 +255,9 @@ def run_pipeline(args) -> dict:
         "stock_daily_manifest": args.stock_daily_manifest,
         "lifecycle_events_manifest": args.lifecycle_events_manifest,
         "adjustment_manifest": args.adjustment_manifest,
+        "financial_manifest": args.financial_manifest,
+        "shareholder_activity_manifest": args.shareholder_activity_manifest,
+        "pledge_manifest": args.pledge_manifest,
         "price_mode": args.price_mode,
         "start_date": args.start_date,
         "end_date": args.end_date,
@@ -289,6 +313,9 @@ def main() -> None:
     parser.add_argument("--stock-daily-manifest", required=True)
     parser.add_argument("--lifecycle-events-manifest", required=True)
     parser.add_argument("--adjustment-manifest")
+    parser.add_argument("--financial-manifest")
+    parser.add_argument("--shareholder-activity-manifest")
+    parser.add_argument("--pledge-manifest")
     parser.add_argument("--price-mode", choices=("raw", "qfq"), default="raw")
     parser.add_argument("--coverage-audit-json", type=Path, required=True)
     parser.add_argument("--start-date")
@@ -306,7 +333,11 @@ def main() -> None:
     order = ["plan", "prepare", "lifecycle-audit"]
     if args.price_mode == "qfq":
         order.append("adjustment-audit")
+    if any((args.financial_manifest, args.shareholder_activity_manifest, args.pledge_manifest)):
+        order.append("pit-audit")
     order += ["export", "convert", "readback"]
+    if args.phase == "pit-audit" and "pit-audit" not in order:
+        parser.error("pit-audit requires at least one PIT manifest")
     if args.phase not in {*order, "all"}:
         parser.error(f"--phase must be one of: {', '.join([*order, 'all'])}")
     if args.price_mode == "qfq" and not args.adjustment_manifest:
