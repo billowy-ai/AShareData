@@ -119,3 +119,26 @@ def test_adjustment_audit_rejects_duplicate_and_non_positive_factors():
     )
     assert report["status"] == "coverage_gap"
     assert report["missing_factor_count"] == 2
+
+
+
+def test_lifecycle_audit_respects_exclusive_valid_to_boundary():
+    rows = [{
+        "security_code": "600000.SH",
+        "lifecycle_type": "listing",
+        "valid_from": "1999-11-10",
+        "valid_to": "2026-12-30",
+        "source": "tqcenter",
+        "source_record_id": "listing-1",
+    }]
+    evidence = {
+        "source_coverage_verified": True,
+        "source_manifest_ids": ["manifest-1"],
+        "covered_symbols": ["SH600000"],
+    }
+    report = build_lifecycle_audit(
+        csv_manifest=_manifest(), lifecycle_rows=rows,
+        evidence=evidence, lifecycle_sha256="abc",
+    )
+    assert report["status"] == "coverage_gap"
+    assert report["conflict_count"] == 1
