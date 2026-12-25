@@ -112,6 +112,9 @@ def lifecycle_intervals_from_events(events: list[dict]) -> list[dict]:
         # Keep the ambiguity visible to the downstream audit. It will reject
         # conflicting terminal dates instead of choosing one.
         terminal_boundary = next(iter(terminal_dates)) if len(terminal_dates) == 1 else None
+        listing_dates = [event_date for kind, event_date, _ in facts if kind == "listing"]
+        if terminal_boundary is not None and listing_dates and terminal_boundary <= min(listing_dates):
+            raise ValueError(f"terminal lifecycle date does not follow listing date for {code}")
         for kind, event_date, event in facts:
             valid_to = terminal_boundary if kind == "listing" else None
             valid_to_evidence = [
