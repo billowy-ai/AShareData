@@ -132,3 +132,15 @@ def test_pit_manifest_ids_are_part_of_resume_fingerprint(tmp_path):
     args.financial_manifest = "financial-2"
     with pytest.raises(ValueError, match="inputs changed"):
         run_pipeline(args)
+
+
+def test_qfq_pipeline_places_optional_pit_audit_after_adjustment_audit(tmp_path):
+    args = _args(tmp_path, price_mode="qfq")
+    args.financial_manifest = "financial-1"
+    order, commands, outputs = _commands(args, tmp_path / "run")
+    assert order == [
+        "plan", "prepare", "lifecycle-audit", "adjustment-audit",
+        "pit-audit", "export", "convert", "readback",
+    ]
+    assert commands["pit-audit"][1] == "scripts/audit_qlib_pit_inputs.py"
+    assert outputs["pit-audit"][0].name == "pit-inputs.json"
