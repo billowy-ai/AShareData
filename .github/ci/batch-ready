@@ -14,3 +14,4 @@ D09 Qlib CSV/BIN reproducibility manifest, QFQ future-action handling, and BIN r
 D09 lifecycle and adjustment coverage audit producers, per-security Qlib date ranges, and end-to-end lineage regression tests.
 D09 follow-up: validate exclusive listing/trading valid_to boundaries and lifecycle source-record lineage.
 D09 follow-up: catalog-backed source manifest verification, lifecycle event audit-input projection, and cross-source lifecycle conflict gates.
+D09 lifecycle interval NORMALIZED dataset publication, Parquet checksum/lineage validation, plan-first Qlib export, and exact plan-to-audit/export SHA binding.
