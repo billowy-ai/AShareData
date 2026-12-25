@@ -54,7 +54,7 @@ def test_lifecycle_audit_rejects_delisting_before_last_exported_bar():
         {"security_code": "600000.SH", "lifecycle_type": "listing",
          "valid_from": "1999-11-10", "valid_to": None, "source": "tqcenter"},
         {"security_code": "600000.SH", "lifecycle_type": "delisting",
-         "valid_from": "2025-01-01", "valid_to": "2025-01-02", "source": "exchange"},
+         "valid_from": "2025-01-01", "valid_to": None, "source": "exchange", "source_record_id": "delist-1"},
     ]
     evidence = {
         "source_coverage_verified": True,
