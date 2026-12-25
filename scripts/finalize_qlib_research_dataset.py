@@ -1,0 +1,183 @@
+#!/usr/bin/env python3
+"""Validate completed D09 pipeline artifacts and publish a release manifest."""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+from datetime import datetime, timezone
+from pathlib import Path
+
+
+def _sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _read_json(path: Path) -> dict:
+    if not path.is_file():
+        raise ValueError(f"required pipeline artifact is missing: {path}")
+    try:
+        value = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ValueError(f"invalid JSON artifact: {path}") from exc
+    if not isinstance(value, dict):
+        raise ValueError(f"JSON artifact must contain an object: {path}")
+    return value
+
+
+def _verify_phase_outputs(state: dict, required_phases: list[str]) -> list[dict]:
+    completed = state.get("completed_phases")
+    records = state.get("phase_records")
+    if not isinstance(completed, list) or not isinstance(records, dict):
+        raise ValueError("pipeline state is malformed")
+    missing = [phase for phase in required_phases if phase not in completed]
+    if missing:
+        raise ValueError("cannot finalize; incomplete phases: " + ", ".join(missing))
+
+    artifacts = []
+    for phase in required_phases:
+        record = records.get(phase)
+        if not isinstance(record, dict) or not isinstance(record.get("outputs"), dict):
+            raise ValueError(f"pipeline state has no output record for phase: {phase}")
+        if not record["outputs"]:
+            raise ValueError(f"pipeline phase has no recorded outputs: {phase}")
+        for label, item in record["outputs"].items():
+            path = Path(item.get("path", ""))
+            expected = item.get("sha256")
+            if not path.is_file() or not expected or _sha256(path) != expected:
+                raise ValueError(f"phase output integrity check failed: {phase}/{label}")
+            artifacts.append({
+                "phase": phase,
+                "label": label,
+                "path": str(path),
+                "sha256": expected,
+                "size_bytes": path.stat().st_size,
+            })
+    return artifacts
+
+
+def build_release_manifest(run_dir: Path, state_path: Path, output_path: Path) -> dict:
+    run_dir = run_dir.resolve()
+    state_path = state_path.resolve()
+    state = _read_json(state_path)
+    config = state.get("input_config")
+    if not isinstance(config, dict):
+        raise ValueError("pipeline state is missing input_config")
+
+    required = ["plan", "prepare", "lifecycle-audit"]
+    if config.get("price_mode") == "qfq":
+        required.append("adjustment-audit")
+    has_pit = any(config.get(key) for key in (
+        "financial_manifest", "shareholder_activity_manifest", "pledge_manifest"
+    ))
+    if has_pit:
+        required.append("pit-audit")
+    required += ["export", "convert", "readback"]
+    artifacts = _verify_phase_outputs(state, required)
+
+    coverage_path = Path(config["coverage_audit_json"])
+    if not coverage_path.is_file() or _sha256(coverage_path) != config.get("coverage_audit_sha256"):
+        raise ValueError("market coverage audit changed since pipeline initialization")
+    coverage = _read_json(coverage_path)
+    if coverage.get("status") != "complete":
+        raise ValueError("market coverage audit is not complete")
+
+    audits_dir = run_dir / "audits"
+    lifecycle = _read_json(audits_dir / "lifecycle-coverage.json")
+    if lifecycle.get("status") != "complete":
+        raise ValueError("lifecycle coverage audit is not complete")
+    adjustment = None
+    if config.get("price_mode") == "qfq":
+        adjustment = _read_json(audits_dir / "adjustment-coverage.json")
+        if adjustment.get("status") != "complete":
+            raise ValueError("adjustment coverage audit is not complete")
+    pit = None
+    if has_pit:
+        pit = _read_json(audits_dir / "pit-inputs.json")
+        if pit.get("status") != "complete" or pit.get("coverage_claim") is not False:
+            raise ValueError("PIT audit is incomplete or has an invalid coverage claim")
+
+    export = _read_json(run_dir / "csv" / "qlib_export_manifest.json")
+    conversion = _read_json(run_dir / "bin" / "asharedata_conversion_manifest.json")
+    readback = _read_json(run_dir / "bin" / "qlib_provider_readback.json")
+    if export.get("format") != "qlib_csv":
+        raise ValueError("Qlib CSV export manifest format is invalid")
+    if export.get("price_mode") != config.get("price_mode"):
+        raise ValueError("Qlib export price mode differs from pipeline configuration")
+    if conversion.get("status") != "completed":
+        raise ValueError("Qlib BIN conversion is not completed")
+    if readback.get("status") != "passed":
+        raise ValueError("Qlib DataProvider readback did not pass")
+
+    report = {
+        "manifest_version": "1.0.0",
+        "status": "completed",
+        "dataset_type": "qlib_daily_price_provider",
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "run_dir": str(run_dir),
+        "pipeline_state_sha256": _sha256(state_path),
+        "config_fingerprint": state.get("config_fingerprint"),
+        "input_config": config,
+        "phase_order": required,
+        "artifact_count": len(artifacts),
+        "artifacts": artifacts,
+        "audit_summary": {
+            "market_daily_coverage": {
+                "status": coverage.get("status"),
+                "sha256": config["coverage_audit_sha256"],
+            },
+            "security_lifecycle": {
+                "status": lifecycle.get("status"),
+                "sha256": _sha256(audits_dir / "lifecycle-coverage.json"),
+            },
+            "adjustment": ({
+                "status": adjustment.get("status"),
+                "sha256": _sha256(audits_dir / "adjustment-coverage.json"),
+                "coverage_as_of_date": adjustment.get("coverage_as_of_date"),
+            } if adjustment else None),
+            "point_in_time_inputs": ({
+                "status": pit.get("status"),
+                "coverage_claim": pit.get("coverage_claim"),
+                "datasets": pit.get("datasets", []),
+                "sha256": _sha256(audits_dir / "pit-inputs.json"),
+            } if pit else None),
+            "qlib_provider_readback": {
+                "status": readback.get("status"),
+                "instrument_count": readback.get("instrument_count"),
+                "row_count": readback.get("row_count"),
+                "fields": readback.get("fields"),
+            },
+        },
+        "dataset_summary": {
+            "price_mode": export.get("price_mode"),
+            "start_date": export.get("start_date"),
+            "end_date": export.get("end_date"),
+            "instrument_count": export.get("symbols"),
+            "row_count": export.get("rows"),
+            "feature_bin_count": conversion.get("output_audit", {}).get("feature_bin_count"),
+        },
+    }
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    output_path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n",
+                           encoding="utf-8")
+    return report
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--run-dir", type=Path, required=True)
+    parser.add_argument("--state", type=Path)
+    parser.add_argument("--output", type=Path)
+    args = parser.parse_args()
+    state_path = args.state or args.run_dir / "pipeline-state.json"
+    output_path = args.output or args.run_dir / "research_dataset_manifest.json"
+    print(json.dumps(build_release_manifest(args.run_dir, state_path, output_path),
+                     ensure_ascii=False, indent=2))
+
+
+if __name__ == "__main__":
+    main()
