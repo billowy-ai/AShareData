@@ -72,6 +72,10 @@ def build_adjustment_audit(*, csv_manifest: dict, factor_rows: list[dict],
 
     evidence_symbols = evidence.get("covered_symbols")
     covered_through = _date(evidence.get("covered_through_date"), "covered_through_date")
+    try:
+        coverage_as_of = _date(evidence.get("coverage_as_of_date"), "coverage_as_of_date")
+    except ValueError:
+        coverage_as_of = None
     evidence_ok = (
         evidence.get("source_coverage_verified") is True
         and isinstance(evidence.get("source_manifest_ids"), list)
@@ -80,7 +84,9 @@ def build_adjustment_audit(*, csv_manifest: dict, factor_rows: list[dict],
         and sorted(set(evidence_symbols)) == symbols
         and len(evidence_symbols) == len(symbols)
         and _date(evidence.get("expected_start_date"), "evidence.expected_start_date") == start
-        and covered_through >= end
+        and coverage_as_of is not None
+        and coverage_as_of >= end
+        and covered_through >= coverage_as_of
         and evidence.get("catalog_verified_source_manifest_ids") == evidence.get("source_manifest_ids")
     )
     conflict_count = evidence.get("conflict_count", 0)
@@ -98,6 +104,7 @@ def build_adjustment_audit(*, csv_manifest: dict, factor_rows: list[dict],
         "source_coverage_verified": evidence_ok,
         "expected_start_date": start.isoformat(),
         "covered_through_date": covered_through.isoformat(),
+        "coverage_as_of_date": coverage_as_of.isoformat() if coverage_as_of else None,
         "covered_symbols": symbols if evidence_ok else [],
         "missing_security_count": missing_security_count,
         "missing_factor_count": len(invalid),
