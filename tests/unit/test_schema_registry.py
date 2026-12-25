@@ -19,7 +19,7 @@ def test_registry_yaml_parses_and_contains_core_datasets():
             "corporate_actions", "security_events", "financial_statements",
             "shareholder_events", "index_constituent_snapshots", "concept_master",
             "concept_member_snapshots", "concept_members", "concept_membership_observations",
-            "shareholder_market_activity"}.issubset(registry["datasets"])
+            "shareholder_market_activity", "security_lifecycle_intervals"}.issubset(registry["datasets"])
 
 
 def test_arrow_schema_maps_stock_daily_types_and_metadata():
@@ -148,3 +148,17 @@ def test_collection_scripts_do_not_pin_stale_schema_registry_versions():
         if pattern.search(path.read_text(encoding="utf-8")):
             offenders.append(path.relative_to(root).as_posix())
     assert offenders == [], f"collector scripts must load schema version dynamically: {offenders}"
+
+
+
+def test_arrow_schema_maps_security_lifecycle_interval_contract():
+    registry = load_registry(REGISTRY_PATH)
+    schema = arrow_schema_for(registry, "security_lifecycle_intervals")
+    assert schema.names == [
+        "event_id", "security_code", "lifecycle_type", "valid_from",
+        "valid_to", "source", "source_record_id", "valid_to_evidence_json",
+    ]
+    assert schema.field("valid_from").type == pa.date32()
+    assert schema.field("valid_to").nullable is True
+    assert schema.field("lifecycle_type").metadata[b"enum"] == b"listing|delisting|termination"
+    assert schema.field("valid_to_evidence_json").nullable is False
