@@ -52,8 +52,13 @@ def validate_conversion_lineage(qlib_dir: Path, csv_dir: Path) -> dict:
         raise ValueError("Qlib conversion instrument count differs between input and output audits")
     if input_audit.get("calendar_date_count") != output_audit.get("calendar_rows"):
         raise ValueError("Qlib conversion calendar count differs between input and output audits")
+    qlib_root = qlib_dir.resolve()
     for item in output_audit.get("feature_files", []):
-        path = qlib_dir / item["file"]
+        path = (qlib_root / item["file"]).resolve()
+        try:
+            path.relative_to(qlib_root)
+        except ValueError as exc:
+            raise ValueError(f"Qlib feature BIN path escapes provider directory: {item.get('file')}") from exc
         if not path.is_file() or path.stat().st_size != item.get("size_bytes") or _sha256(path) != item.get("sha256"):
             raise ValueError(f"Qlib BIN output integrity check failed: {item.get('file')}")
     calendar = qlib_dir / "calendars" / "day.txt"
