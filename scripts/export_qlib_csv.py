@@ -247,8 +247,13 @@ def _validate_adjustment_coverage(audit: dict, *, symbols: list[str], export_sta
         raise ValueError("QFQ export requires verified complete adjustment-factor coverage")
     if audit.get("expected_start_date") != export_start.isoformat():
         raise ValueError("adjustment audit start date does not match the export range")
-    if audit.get("covered_through_date") is None or audit.get("covered_through_date") < export_end.isoformat():
-        raise ValueError("adjustment audit does not cover through the export end date")
+    try:
+        coverage_as_of = date.fromisoformat(str(audit.get("coverage_as_of_date")))
+        covered_through = date.fromisoformat(str(audit.get("covered_through_date")))
+    except ValueError as exc:
+        raise ValueError("adjustment audit requires valid coverage_as_of_date and covered_through_date") from exc
+    if coverage_as_of < export_end or covered_through < coverage_as_of:
+        raise ValueError("adjustment audit does not cover through its verified as-of horizon")
     if audit.get("missing_security_count") != 0 or audit.get("missing_factor_count") != 0:
         raise ValueError("adjustment audit contains missing security/factor coverage")
     if audit.get("conflict_count") != 0 or audit.get("unknown_terms_count") != 0:
@@ -430,6 +435,7 @@ def main():
         "lifecycle_audit_status": lifecycle_audit.get("status"),
         "lifecycle_audit_sha256": hashlib.sha256(lifecycle_raw).hexdigest(),
         "adjustment_audit_status": adjustment_audit.get("status") if adjustment_audit else None,
+        "adjustment_coverage_as_of_date": adjustment_audit.get("coverage_as_of_date") if adjustment_audit else None,
         "adjustment_audit_sha256": hashlib.sha256(adjustment_audit_path.read_bytes()).hexdigest() if adjustment_audit_path else None,
         "coverage_audit_expected_rows": preferred_coverage.get("expected_rows"),
         "allow_conflict_rows": bool(args.allow_conflicts),
