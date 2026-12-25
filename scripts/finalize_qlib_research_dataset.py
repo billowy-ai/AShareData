@@ -83,6 +83,8 @@ def build_release_manifest(run_dir: Path, state_path: Path, output_path: Path) -
     if not coverage_path.is_file() or _sha256(coverage_path) != config.get("coverage_audit_sha256"):
         raise ValueError("market coverage audit changed since pipeline initialization")
     coverage = _read_json(coverage_path)
+    if "coverage_audit" in coverage:
+        coverage = coverage["coverage_audit"]
     if coverage.get("status") != "complete":
         raise ValueError("market coverage audit is not complete")
 
