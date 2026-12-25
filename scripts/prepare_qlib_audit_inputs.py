@@ -140,7 +140,15 @@ def prepare_inputs(*, catalog, data_root: Path, csv_manifest: dict,
     lifecycle_rows = lifecycle_intervals_from_events(lifecycle_events)
     if not lifecycle_rows:
         raise ValueError("lifecycle event manifest contains no listing/delisting/termination facts")
-    output_dir.mkdir(parents=True, exist_ok=True)
+    # Read and validate every requested source manifest before publishing any
+    # output, so a missing/corrupt adjustment file cannot leave partial output.
+    factors = []
+    if adjustment_manifest_id:
+        factors = _read_manifest_rows(
+            catalog, data_root, "adjustment_factors", adjustment_manifest_id,
+        )
+    output_dir.parent.mkdir(parents=True, exist_ok=True)
+    output_dir.mkdir(parents=False, exist_ok=False)
     lifecycle_path = output_dir / "security_lifecycle.jsonl"
     _write_jsonl(lifecycle_path, lifecycle_rows)
     export_symbols = sorted(item["symbol"] for item in csv_manifest.get("files", []))
@@ -168,9 +176,6 @@ def prepare_inputs(*, catalog, data_root: Path, csv_manifest: dict,
         "adjustment_rows": None,
     }
     if adjustment_manifest_id:
-        factors = _read_manifest_rows(
-            catalog, data_root, "adjustment_factors", adjustment_manifest_id,
-        )
         factor_rows = [{
             "security_code": row["security_code"],
             "ex_date": row["ex_date"],
