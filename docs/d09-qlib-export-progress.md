@@ -142,6 +142,9 @@ python scripts/audit_qlib_lifecycle_coverage.py `
   --csv-manifest data/derived/qlib/csv/v1/qlib_export_manifest.json `
   --lifecycle-jsonl data/normalized/security_lifecycle.jsonl `
   --source-evidence-json data/audits/lifecycle-source-coverage-evidence.json `
+  --catalog-path metadata/catalog.duckdb `
+  --source-manifest-dataset security_lifecycle_events `
+  --source-manifest-dataset raw_security_master `
   --output data/audits/qlib-lifecycle-coverage.json
 ```
 
@@ -155,7 +158,23 @@ python scripts/audit_qlib_adjustment_coverage.py `
   --csv-manifest data/derived/qlib/csv/qfq-v1/qlib_export_manifest.json `
   --factor-jsonl data/derived/adjustment_factors.jsonl `
   --source-evidence-json data/audits/adjustment-source-coverage-evidence.json `
+  --catalog-path metadata/catalog.duckdb `
+  --source-manifest-dataset adjustment_factors `
+  --source-manifest-dataset corporate_actions `
   --output data/audits/qlib-adjustment-coverage.json
 ```
 
 两个命令在报告非 `complete` 时以非零退出码结束。生成器校验结构、证券范围、日期范围、重复记录和文件哈希；`source_coverage_verified` 是上游证据声明，不由脚本凭空推断。Windows 真实数据的来源完整性仍须单独验收。
+
+
+## 来源 Manifest 真实性门禁（本轮新增）
+
+两个覆盖审计命令现在都必须连接本地 `MetadataCatalog`，并通过一个或多个
+`--source-manifest-dataset` 指定允许的来源数据集。证据 JSON 中的每个
+`source_manifest_ids` 必须真实存在于指定数据集，且对应 manifest 的
+`quality_status=passed`；未注册、质量失败、重复 ID 或不在允许数据集中的
+Manifest 都会阻断审计。审计报告记录已核验的 Manifest ID、数据集、行数和代码版本。
+
+该门禁验证的是来源制品存在性和质量状态，不会把 manifest 注册成功等同于
+历史覆盖完整。只有上游证据本身明确证明证券全集、时间范围和无记录证券的
+“已检查无公司行为”结论时，`source_coverage_verified=true` 才有意义。
