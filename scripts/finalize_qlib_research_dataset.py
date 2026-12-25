@@ -29,7 +29,7 @@ def _read_json(path: Path) -> dict:
     return value
 
 
-def _verify_phase_outputs(state: dict, required_phases: list[str]) -> list[dict]:
+def _verify_phase_outputs(state: dict, required_phases: list[str], run_dir: Path) -> list[dict]:
     completed = state.get("completed_phases")
     records = state.get("phase_records")
     if not isinstance(completed, list) or not isinstance(records, dict):
@@ -46,8 +46,12 @@ def _verify_phase_outputs(state: dict, required_phases: list[str]) -> list[dict]
         if not record["outputs"]:
             raise ValueError(f"pipeline phase has no recorded outputs: {phase}")
         for label, item in record["outputs"].items():
-            path = Path(item.get("path", ""))
+            path = Path(item.get("path", "")).resolve()
             expected = item.get("sha256")
+            try:
+                path.relative_to(run_dir.resolve())
+            except ValueError as exc:
+                raise ValueError(f"phase output escapes the run directory: {phase}/{label}") from exc
             if not path.is_file() or not expected or _sha256(path) != expected:
                 raise ValueError(f"phase output integrity check failed: {phase}/{label}")
             artifacts.append({
@@ -77,7 +81,7 @@ def build_release_manifest(run_dir: Path, state_path: Path, output_path: Path) -
     if has_pit:
         required.append("pit-audit")
     required += ["export", "convert", "readback"]
-    artifacts = _verify_phase_outputs(state, required)
+    artifacts = _verify_phase_outputs(state, required, run_dir)
 
     coverage_path = Path(config["coverage_audit_json"])
     if not coverage_path.is_file() or _sha256(coverage_path) != config.get("coverage_audit_sha256"):
@@ -114,6 +118,33 @@ def build_release_manifest(run_dir: Path, state_path: Path, output_path: Path) -
         raise ValueError("Qlib BIN conversion is not completed")
     if readback.get("status") != "passed":
         raise ValueError("Qlib DataProvider readback did not pass")
+
+    expected_fields = ["open", "high", "low", "close", "volume", "money", "factor"]
+    export_symbols = export.get("symbols")
+    export_rows = export.get("rows")
+    output_audit = conversion.get("output_audit")
+    input_audit = conversion.get("input_audit")
+    if not isinstance(export_symbols, int) or export_symbols <= 0:
+        raise ValueError("Qlib export manifest has an invalid instrument count")
+    if not isinstance(export_rows, int) or export_rows <= 0:
+        raise ValueError("Qlib export manifest has an invalid row count")
+    if not isinstance(input_audit, dict) or not isinstance(output_audit, dict):
+        raise ValueError("Qlib conversion manifest is missing input/output audits")
+    if (input_audit.get("instrument_count") != export_symbols
+            or input_audit.get("row_count") != export_rows):
+        raise ValueError("Qlib conversion input counts differ from CSV export manifest")
+    if (readback.get("instrument_count") != export_symbols
+            or readback.get("row_count") != export_rows):
+        raise ValueError("Qlib DataProvider readback counts differ from CSV export manifest")
+    if readback.get("fields") != expected_fields:
+        raise ValueError("Qlib DataProvider readback field inventory is incomplete or reordered")
+    expected_bins = export_symbols * len(expected_fields)
+    if (output_audit.get("feature_bin_count") != expected_bins
+            or len(output_audit.get("feature_files", [])) != expected_bins):
+        raise ValueError("Qlib BIN feature inventory does not match instrument/field counts")
+    if (output_audit.get("instrument_rows") != export_symbols
+            or output_audit.get("calendar_rows") != input_audit.get("calendar_date_count")):
+        raise ValueError("Qlib BIN dimensions differ from conversion input audit")
 
     report = {
         "manifest_version": "1.0.0",
