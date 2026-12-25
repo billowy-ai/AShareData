@@ -110,6 +110,15 @@ def _execute_phase(name: str, command: list[str], outputs: list[Path], *,
     _write_state(state_path, state)
 
 
+def _phase_order(args) -> list[str]:
+    order = ["plan", "prepare", "lifecycle-audit"]
+    if args.price_mode == "qfq":
+        order.append("adjustment-audit")
+    if any((args.financial_manifest, args.shareholder_activity_manifest, args.pledge_manifest)):
+        order.append("pit-audit")
+    return order + ["export", "convert", "readback"]
+
+
 def _commands(args, root: Path) -> tuple[list[str], dict[str, list[str]], dict[str, list[Path]]]:
     plan = root / "plan" / "qlib_export_plan.json"
     inputs = root / "audit-inputs"
@@ -239,12 +248,7 @@ def _commands(args, root: Path) -> tuple[list[str], dict[str, list[str]], dict[s
         outputs["adjustment-audit"] = [adjustment_audit]
     if pit_args:
         outputs["pit-audit"] = [pit_report]
-    order = ["plan", "prepare", "lifecycle-audit"]
-    if args.price_mode == "qfq":
-        order.append("adjustment-audit")
-    if pit_args:
-        order.append("pit-audit")
-    order += ["export", "convert", "readback"]
+    order = _phase_order(args)
     return order, commands, outputs
 
 
@@ -308,7 +312,7 @@ def run_pipeline(args) -> dict:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--phase", default="all",
-                        help="plan, prepare, lifecycle-audit, adjustment-audit (qfq only), export, convert, readback, or all")
+                        help="plan, prepare, lifecycle-audit, adjustment-audit (qfq only), pit-audit (when PIT manifests are supplied), export, convert, readback, or all")
     parser.add_argument("--run-dir", type=Path, required=True)
     parser.add_argument("--stock-daily-manifest", required=True)
     parser.add_argument("--lifecycle-events-manifest", required=True)
@@ -330,12 +334,7 @@ def main() -> None:
     parser.add_argument("--code-version")
     args = parser.parse_args()
 
-    order = ["plan", "prepare", "lifecycle-audit"]
-    if args.price_mode == "qfq":
-        order.append("adjustment-audit")
-    if any((args.financial_manifest, args.shareholder_activity_manifest, args.pledge_manifest)):
-        order.append("pit-audit")
-    order += ["export", "convert", "readback"]
+    order = _phase_order(args)
     if args.phase == "pit-audit" and "pit-audit" not in order:
         parser.error("pit-audit requires at least one PIT manifest")
     if args.phase not in {*order, "all"}:
