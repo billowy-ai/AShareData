@@ -1,4 +1,4 @@
-schema_registry_version: "1.17.0"
+schema_registry_version: "1.18.0"
 default_timezone: "UTC"
 date_semantics: "market_local_date"
 interval_convention: "[valid_from, valid_to)"
@@ -84,6 +84,19 @@ datasets:
       source: {type: string, nullable: false}
       source_record_id: {type: string, nullable: true}
       source_url: {type: string, nullable: true}
+  security_lifecycle_intervals:
+    layer: NORMALIZED
+    primary_key: [event_id]
+    interval: "[valid_from, valid_to)"
+    fields:
+      event_id: {type: string, nullable: false}
+      security_code: {type: string, nullable: false}
+      lifecycle_type: {type: string, enum: [listing, delisting, termination], nullable: false}
+      valid_from: {type: date, nullable: false}
+      valid_to: {type: date, nullable: true}
+      source: {type: string, nullable: false}
+      source_record_id: {type: string, nullable: false}
+      valid_to_evidence_json: {type: string, nullable: false}
   security_name_history:
     layer: NORMALIZED
     primary_key: [security_code, valid_from]
