@@ -311,6 +311,8 @@ def main() -> None:
         parser.error(f"--phase must be one of: {', '.join([*order, 'all'])}")
     if args.price_mode == "qfq" and not args.adjustment_manifest:
         parser.error("qfq mode requires --adjustment-manifest")
+    if args.price_mode == "raw" and args.adjustment_manifest:
+        parser.error("--adjustment-manifest is only valid with --price-mode qfq")
     if args.phase in {"convert", "readback", "all"} and not args.qlib_root:
         parser.error("--qlib-root is required for convert/readback/all phases")
     if not args.coverage_audit_json.is_file():
