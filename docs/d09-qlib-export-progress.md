@@ -320,3 +320,14 @@ python scripts/audit_qlib_pit_inputs.py `
 ```
 
 参数按实际拥有的数据集选择，不需要的 manifest 可省略。审计会校验 Catalog 中 Parquet 文件的质量状态、路径、SHA-256 和行数，并输出逐数据集可用/排除数量及排除原因。报告中的 `coverage_claim=false` 是有意设计：它只说明已提供记录的 PIT 字段是否足够，不证明来源历史覆盖完整，也不把日期末估算的 `available_at` 宣称为精确公告发布时间。当前 Qlib 日线出口尚不消费这些财务/股东字段，因此该审计不会错误地阻断纯行情 CSV/BIN 导出。
+
+
+## D09 Loop 补强：PIT 审计纳入可选编排阶段
+
+一键构建器新增三个可选输入参数：--financial-manifest、--shareholder-activity-manifest、--pledge-manifest。只要至少提供一个，就会在生命周期审计之后、价格 CSV 导出之前插入 pit-audit 阶段，并将报告写入本次 run-dir 的 audits/pit-inputs.json。
+
+示例（PowerShell）：
+
+    python scripts/build_qlib_research_dataset.py --phase all --run-dir data/derived/qlib/runs/v2 --stock-daily-manifest <daily-manifest-id> --lifecycle-events-manifest <lifecycle-manifest-id> --coverage-audit-json <coverage-audit.json> --financial-manifest <financial-manifest-id> --shareholder-activity-manifest <activity-manifest-id> --pledge-manifest <pledge-manifest-id> --qlib-root D:\workspace\qlib
+
+PIT manifest ID 进入 pipeline 配置指纹；断点恢复时更换任一 PIT 输入必须使用新 run-dir。若没有提供 PIT manifest，阶段完全省略，纯行情 CSV/BIN 流水线保持原行为。显式提供 PIT manifest 后，审计失败会阻断本次 all 流水线，但不会改变或污染独立的价格事实数据。报告只审计已提供行的 PIT 字段可用性，coverage_claim=false 仍然成立；它不证明财务/股东历史覆盖完整，也不把质押观察日期升级为公告时间。
