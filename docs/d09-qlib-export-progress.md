@@ -297,3 +297,26 @@ python scripts/build_qlib_research_dataset.py `
 - `all` 不会替用户把 `source_coverage_verified` 改为 true；证据不完整时审计会失败并停止后续导出。
 
 当前编排器属于代码级自动化，尚未在 Windows/TQCenter 实际数据和本机 Qlib 环境完成端到端验收。
+
+
+## 财务与股东数据 PIT 可用性审计
+
+新增 `scripts/audit_qlib_pit_inputs.py`，对已发布的 NORMALIZED 数据做逐行 PIT 准入检查：
+
+- `financial_facts`：要求公告日期和带时区的 `available_at`；检查可用时间不能早于公告日期（按上海本地日期比较），也不能晚于采集时间。
+- `shareholder_market_activity`：缺公告日期或 `available_at` 的记录不进入 PIT 可用集合；不使用报告期/生效日期替代公告可见时间。
+- `shareholder_pledge`：必须同时满足来源显式声明 `pit_usable=true`、存在 `available_at` 和 `source_record_id`。观察日期不能代替信息公开时间；当前无法证明公告时间的质押快照应保持 `pit_usable=false`。
+
+示例：
+
+```powershell
+python scripts/audit_qlib_pit_inputs.py `
+  --catalog-path metadata/catalog.duckdb `
+  --data-root data `
+  --financial-manifest <financial_facts-manifest-id> `
+  --shareholder-activity-manifest <shareholder_market_activity-manifest-id> `
+  --pledge-manifest <shareholder_pledge-manifest-id> `
+  --output data/derived/qlib/audits/pit-inputs.json
+```
+
+参数按实际拥有的数据集选择，不需要的 manifest 可省略。审计会校验 Catalog 中 Parquet 文件的质量状态、路径、SHA-256 和行数，并输出逐数据集可用/排除数量及排除原因。报告中的 `coverage_claim=false` 是有意设计：它只说明已提供记录的 PIT 字段是否足够，不证明来源历史覆盖完整，也不把日期末估算的 `available_at` 宣称为精确公告发布时间。当前 Qlib 日线出口尚不消费这些财务/股东字段，因此该审计不会错误地阻断纯行情 CSV/BIN 导出。
