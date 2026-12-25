@@ -116,7 +116,7 @@ def _phase_order(args) -> list[str]:
         order.append("adjustment-audit")
     if any((args.financial_manifest, args.shareholder_activity_manifest, args.pledge_manifest)):
         order.append("pit-audit")
-    return order + ["export", "convert", "readback"]
+    return order + ["export", "convert", "readback", "finalize"]
 
 
 def _commands(args, root: Path) -> tuple[list[str], dict[str, list[str]], dict[str, list[Path]]]:
@@ -213,6 +213,13 @@ def _commands(args, root: Path) -> tuple[list[str], dict[str, list[str]], dict[s
             *pit_args,
             "--output", str(pit_report),
         ]
+    release_manifest = root / "research_dataset_manifest.json"
+    commands["finalize"] = [
+        py, "scripts/finalize_qlib_research_dataset.py",
+        "--run-dir", str(root),
+        "--state", str(root / "pipeline-state.json"),
+        "--output", str(release_manifest),
+    ]
 
     if args.price_mode == "qfq":
         if not args.adjustment_manifest:
@@ -242,6 +249,7 @@ def _commands(args, root: Path) -> tuple[list[str], dict[str, list[str]], dict[s
         "export": [export_manifest],
         "convert": [conversion_manifest],
         "readback": [readback],
+        "finalize": [release_manifest],
     }
     if args.price_mode == "qfq":
         outputs["prepare"] += [adjustment_json]
@@ -312,7 +320,7 @@ def run_pipeline(args) -> dict:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--phase", default="all",
-                        help="plan, prepare, lifecycle-audit, adjustment-audit (qfq only), pit-audit (when PIT manifests are supplied), export, convert, readback, or all")
+                        help="plan, prepare, lifecycle-audit, adjustment-audit (qfq only), pit-audit (when PIT manifests are supplied), export, convert, readback, finalize, or all")
     parser.add_argument("--run-dir", type=Path, required=True)
     parser.add_argument("--stock-daily-manifest", required=True)
     parser.add_argument("--lifecycle-events-manifest", required=True)
