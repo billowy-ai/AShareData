@@ -145,3 +145,49 @@ def test_lifecycle_audit_respects_exclusive_valid_to_boundary():
     )
     assert report["status"] == "coverage_gap"
     assert report["conflict_count"] == 1
+
+
+def test_lifecycle_audit_rejects_conflicting_listing_dates_across_sources():
+    rows = [
+        {
+            "security_code": "600000.SH", "lifecycle_type": "listing",
+            "valid_from": "1999-11-10", "valid_to": None,
+            "source": "tqcenter", "source_record_id": "tq-1",
+        },
+        {
+            "security_code": "600000.SH", "lifecycle_type": "listing",
+            "valid_from": "1999-11-11", "valid_to": None,
+            "source": "baostock", "source_record_id": "bs-1",
+        },
+    ]
+    evidence = {
+        "source_coverage_verified": True,
+        "source_manifest_ids": ["manifest-1"],
+        "catalog_verified_source_manifest_ids": ["manifest-1"],
+        "covered_symbols": ["SH600000"],
+    }
+    report = build_lifecycle_audit(
+        csv_manifest=_manifest(), lifecycle_rows=rows,
+        evidence=evidence, lifecycle_sha256="abc",
+    )
+    assert report["status"] == "coverage_gap"
+    assert report["conflict_count"] == 1
+
+
+def test_lifecycle_audit_cannot_be_complete_without_catalog_verification():
+    rows = [{
+        "security_code": "600000.SH", "lifecycle_type": "listing",
+        "valid_from": "1999-11-10", "valid_to": None,
+        "source": "tqcenter", "source_record_id": "tq-1",
+    }]
+    evidence = {
+        "source_coverage_verified": True,
+        "source_manifest_ids": ["manifest-1"],
+        "covered_symbols": ["SH600000"],
+    }
+    report = build_lifecycle_audit(
+        csv_manifest=_manifest(), lifecycle_rows=rows,
+        evidence=evidence, lifecycle_sha256="abc",
+    )
+    assert report["status"] == "coverage_gap"
+    assert report["source_coverage_verified"] is False
