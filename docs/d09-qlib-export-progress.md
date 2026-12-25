@@ -263,3 +263,37 @@ Qlib 计划阶段和最终导出阶段共用同一套 preferred daily manifest �
 ## QFQ 复权历史窗口门禁补强
 
 QFQ 历史价格不仅依赖导出区间内的除权事件：如果导出区间截止于历史日期，截止日之后、数据核验时点之前发生的公司行为仍会改变历史复权结果。本轮将 `coverage_as_of_date` 纳入复权审计证据，要求 `coverage_as_of_date >= export_end_date` 且 `covered_through_date >= coverage_as_of_date`。只覆盖到导出结束日、但未覆盖核验时点的因子数据不能通过 QFQ 门禁。证据模板默认 `coverage_as_of_date=null`，必须根据实际来源覆盖核验填写。
+
+
+## D09 一键编排与断点恢复
+
+新增 `scripts/build_qlib_research_dataset.py`，将计划、审计输入准备、覆盖审计、CSV 导出、官方 BIN 转换和 DataProvider 读回串成有序流水线。每个阶段成功后写入 `pipeline-state.json`，记录输入配置指纹、阶段命令、完成时间和关键输出 SHA-256。
+
+建议先运行准备阶段：
+
+```powershell
+$env:PYTHONPATH = "src"
+python scripts/build_qlib_research_dataset.py `
+  --phase prepare `
+  --run-dir data/derived/qlib/runs/v1 `
+  --stock-daily-manifest <preferred-daily-manifest-id> `
+  --lifecycle-events-manifest <lifecycle-events-manifest-id> `
+  --coverage-audit-json <exact-range-market-daily-coverage-audit.json> `
+  --start-date 2015-01-01 --end-date 2026-12-31
+```
+
+准备阶段只生成计划、生命周期区间数据和未验证的证据模板。人工核验后，编辑：
+- `audit-inputs/lifecycle-source-coverage-evidence.json`
+- QFQ 模式还需编辑 `audit-inputs/adjustment-source-coverage-evidence.json`
+
+然后执行 `--phase all`，或逐阶段执行 `lifecycle-audit`、`adjustment-audit`（仅 QFQ）、`export`、`convert`、`readback`。QFQ 还需传入 `--price-mode qfq --adjustment-manifest <manifest-id>`；转换及读回阶段需传入 `--qlib-root <本机 Qlib 仓库路径>`。
+
+断点恢复规则：
+- 已完成阶段会先校验关键产物 SHA-256；产物被修改或丢失时拒绝继续。
+- 证据模板是有意留给人工补充的输入，不作为不可变产物哈希，因此修改证据后可以从失败的审计阶段继续。
+- 输入 manifest、日期范围、价格模式、目录或代码版本变化会改变配置指纹；必须新建 run-dir，不允许在旧运行目录中混用数据版本。
+- 阶段严格按依赖顺序执行；缺少前置阶段时拒绝跳步。
+- 失败阶段不会记为完成。若外部进程中断导致某个不可变输出已生成但状态未落盘，流水线保持 fail-closed；不要覆盖旧运行目录，检查产物后使用新的 run-dir 重新执行。
+- `all` 不会替用户把 `source_coverage_verified` 改为 true；证据不完整时审计会失败并停止后续导出。
+
+当前编排器属于代码级自动化，尚未在 Windows/TQCenter 实际数据和本机 Qlib 环境完成端到端验收。
