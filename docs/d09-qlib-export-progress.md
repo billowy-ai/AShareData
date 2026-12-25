@@ -6,7 +6,7 @@ D09 当前执行口径为 Qlib 数据出口闭环：从已发布的 `stock_daily
 
 ## 已有能力
 
-- CSV 导出仅读取质量状态为 `passed` 的 preferred daily manifest。
+- CSV 导出仅读取质量状态为 `passed` 的 preferred daily manifest；读取时校验 Catalog 记录的每个 Parquet 文件 SHA-256、路径必须位于 data root 内，且总行数必须与 Manifest 一致。
 - 要求提供完整的行情覆盖审计；范围内冲突默认阻断，显式 override 时在导出 manifest 留痕。
 - 支持 raw 和 qfq 两种导出口径；qfq 必须提供 adjustment manifest，并显式声明复权因子历史覆盖已经核验。
 - CSV 按 Qlib CN 命名规则生成 `SH600000/SZ000001/BJ...` 文件。
@@ -253,3 +253,8 @@ Manifest 都会阻断审计。审计报告记录已核验的 Manifest ID、数�
 
 
 `security_lifecycle_intervals` 已纳入 schema registry 1.18.0，主键为原始生命周期 `event_id`，区间采用 `[valid_from, valid_to)`。上市区间的 `valid_to` 同时保存全部匹配终止事件的来源记录 JSON，避免把跨来源的日期推导伪装成单一来源事实。发布前执行 Arrow schema、非空和事件 ID 唯一性检查，发布 Manifest 的 `quality_status=passed`，并记录父 Manifest 血缘。
+
+
+## 本轮来源文件完整性补强
+
+Qlib 计划阶段和最终导出阶段共用同一套 preferred daily manifest 读取逻辑。读取所有 Parquet 文件时都会校验 SHA-256、data-root 路径边界和 Catalog Manifest 总行数；文件被替换、路径越界或数据行数不符时，计划和最终导出均会失败，不会产生一个看似有效的 Qlib 数据集。
