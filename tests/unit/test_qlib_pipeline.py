@@ -183,7 +183,9 @@ def test_release_manifest_requires_all_artifact_hashes_and_provider_readback(tmp
         "end_date": "2020-01-02", "symbols": 1, "rows": 2,
     })
     conversion = _write_json(run / "bin" / "asharedata_conversion_manifest.json", {
-        "status": "completed", "output_audit": {"feature_bin_count": 7},
+        "status": "completed", "input_audit": {"instrument_count": 1, "row_count": 2, "calendar_date_count": 2},
+        "output_audit": {"feature_bin_count": 7, "instrument_rows": 1, "calendar_rows": 2,
+                         "feature_files": [{} for _ in range(7)]},
     })
     readback = _write_json(run / "bin" / "qlib_provider_readback.json", {
         "status": "passed", "instrument_count": 1, "row_count": 2,
@@ -235,4 +237,60 @@ def test_release_manifest_rejects_modified_phase_artifact(tmp_path):
     }
     artifact.write_text("tampered", encoding="utf-8")
     with pytest.raises(ValueError, match="integrity check failed"):
-        _verify_phase_outputs(state, ["plan"])
+        _verify_phase_outputs(state, ["plan"], tmp_path)
+
+
+def test_release_manifest_rejects_readback_count_mismatch(tmp_path):
+    import hashlib
+    from scripts.finalize_qlib_research_dataset import build_release_manifest
+
+    run = tmp_path / "run"
+    audits = run / "audits"
+    coverage = _write_json(tmp_path / "coverage.json", {"status": "complete"})
+    lifecycle = _write_json(audits / "lifecycle-coverage.json", {"status": "complete"})
+    _write_json(run / "csv" / "qlib_export_manifest.json", {
+        "format": "qlib_csv", "price_mode": "raw", "symbols": 2, "rows": 4,
+    })
+    _write_json(run / "bin" / "asharedata_conversion_manifest.json", {
+        "status": "completed",
+        "input_audit": {"instrument_count": 2, "row_count": 4, "calendar_date_count": 2},
+        "output_audit": {"instrument_rows": 2, "calendar_rows": 2,
+                         "feature_bin_count": 14, "feature_files": [{} for _ in range(14)]},
+    })
+    _write_json(run / "bin" / "qlib_provider_readback.json", {
+        "status": "passed", "instrument_count": 2, "row_count": 3,
+        "fields": ["open", "high", "low", "close", "volume", "money", "factor"],
+    })
+    phase_files = {
+        "plan": [run / "plan" / "plan.json"],
+        "prepare": [run / "audit-inputs" / "security_lifecycle.jsonl"],
+        "lifecycle-audit": [lifecycle],
+        "export": [run / "csv" / "qlib_export_manifest.json"],
+        "convert": [run / "bin" / "asharedata_conversion_manifest.json"],
+        "readback": [run / "bin" / "qlib_provider_readback.json"],
+    }
+    records = {
+        phase: {"outputs": {p.name: _artifact_record(p) for p in ps}}
+        for phase, ps in phase_files.items()
+    }
+    state_path = _write_json(run / "pipeline-state.json", {
+        "completed_phases": list(phase_files), "phase_records": records,
+        "config_fingerprint": "f", "input_config": {
+            "price_mode": "raw", "coverage_audit_json": str(coverage.resolve()),
+            "coverage_audit_sha256": hashlib.sha256(coverage.read_bytes()).hexdigest(),
+        },
+    })
+    with pytest.raises(ValueError, match="readback counts"):
+        build_release_manifest(run, state_path, run / "research_dataset_manifest.json")
+
+
+def test_release_manifest_rejects_phase_artifact_outside_run_directory(tmp_path):
+    from scripts.finalize_qlib_research_dataset import _verify_phase_outputs
+    external = tmp_path / "outside.json"
+    external.write_text("outside", encoding="utf-8")
+    import hashlib
+    state = {"completed_phases": ["plan"], "phase_records": {"plan": {"outputs": {
+        "outside.json": {"path": str(external), "sha256": hashlib.sha256(b"outside").hexdigest()}
+    }}}}
+    with pytest.raises(ValueError, match="escapes the run directory"):
+        _verify_phase_outputs(state, ["plan"], tmp_path / "run")
