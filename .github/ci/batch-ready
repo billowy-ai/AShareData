@@ -13,3 +13,4 @@ D08 CI repair: schema registry version assertions follow the active registry con
 D09 Qlib CSV/BIN reproducibility manifest, QFQ future-action handling, and BIN read-back structure validation.
 D09 lifecycle and adjustment coverage audit producers, per-security Qlib date ranges, and end-to-end lineage regression tests.
 D09 follow-up: validate exclusive listing/trading valid_to boundaries and lifecycle source-record lineage.
+D09 follow-up: catalog-backed source manifest verification, lifecycle event audit-input projection, and cross-source lifecycle conflict gates.
