@@ -191,3 +191,36 @@ def test_lifecycle_audit_cannot_be_complete_without_catalog_verification():
     )
     assert report["status"] == "coverage_gap"
     assert report["source_coverage_verified"] is False
+
+
+
+def test_lifecycle_audit_rejects_conflicting_terminal_dates_across_event_types():
+    rows = [
+        {
+            "security_code": "600000.SH", "lifecycle_type": "listing",
+            "valid_from": "1999-11-10", "valid_to": "2025-02-03",
+            "source": "tqcenter", "source_record_id": "listing-1",
+        },
+        {
+            "security_code": "600000.SH", "lifecycle_type": "delisting",
+            "valid_from": "2025-02-03", "valid_to": None,
+            "source": "exchange-a", "source_record_id": "delist-1",
+        },
+        {
+            "security_code": "600000.SH", "lifecycle_type": "termination",
+            "valid_from": "2025-02-04", "valid_to": None,
+            "source": "exchange-b", "source_record_id": "termination-1",
+        },
+    ]
+    evidence = {
+        "source_coverage_verified": True,
+        "source_manifest_ids": ["manifest-1"],
+        "catalog_verified_source_manifest_ids": ["manifest-1"],
+        "covered_symbols": ["SH600000"],
+    }
+    report = build_lifecycle_audit(
+        csv_manifest=_manifest(), lifecycle_rows=rows,
+        evidence=evidence, lifecycle_sha256="abc",
+    )
+    assert report["status"] == "coverage_gap"
+    assert report["conflict_count"] == 1
