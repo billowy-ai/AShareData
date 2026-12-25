@@ -36,6 +36,8 @@ def test_lifecycle_interval_projection_preserves_source_facts_without_inference(
     assert listing["valid_from"] == "1999-11-10"
     assert listing["valid_to"] == "2025-02-03"
     assert listing["source_record_id"] == "600000.SH"
+    assert listing["event_id"] == "listing-1"
+    assert "delist-1" in listing["valid_to_evidence_json"]
     assert next(row for row in rows if row["lifecycle_type"] == "delisting")["valid_from"] == "2025-02-03"
 
 
@@ -217,3 +219,25 @@ def test_prepare_inputs_publishes_catalogued_lifecycle_interval_dataset(tmp_path
             Path(result["lifecycle_evidence_template"]).read_text(encoding="utf-8")
         )
         assert evidence["source_manifest_ids"] == [interval_id]
+
+
+
+def test_lifecycle_projection_rejects_terminal_date_before_listing():
+    events = [
+        {
+            "event_id": "listing-1", "security_code": "600000.SH",
+            "event_type": "listing", "event_date": date(2000, 1, 2),
+            "source": "tqcenter", "source_record_id": "listing-1",
+        },
+        {
+            "event_id": "delist-1", "security_code": "600000.SH",
+            "event_type": "delisting", "event_date": date(1999, 12, 31),
+            "source": "exchange", "source_record_id": "delist-1",
+        },
+    ]
+    try:
+        lifecycle_intervals_from_events(events)
+    except ValueError as exc:
+        assert "does not follow listing date" in str(exc)
+    else:
+        raise AssertionError("terminal date before listing must be rejected")
