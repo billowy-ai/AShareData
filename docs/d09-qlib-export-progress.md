@@ -31,32 +31,74 @@ D09 当前执行口径为 Qlib 数据出口闭环：从已发布的 `stock_daily
 
 ## 使用方式
 
-先生成行情覆盖审计 JSON，再导出 CSV：
+D09 采用“先计划、再审计、最后导出”的顺序，解决审计报告必须绑定导出证券集合、但导出又必须先通过审计的循环依赖。计划文件会固定证券集合、逐证券首末日期和行数；最终导出会重新读取原始行情并逐项比对计划，同时验证生命周期/QFQ 审计报告引用的计划 SHA-256。
+
+**1. 先生成精确行情覆盖审计**，覆盖审计日期范围必须与后续计划一致：
 
 ```powershell
 $env:PYTHONPATH = "src"
-python scripts/export_qlib_csv.py `
-  --stock-daily-manifest <quality-passed-stock-daily-preferred-manifest-id> `
-  --coverage-audit-json <exact-range-market-daily-coverage-audit.json> `
-  --lifecycle-audit-json <exact-range-lifecycle-audit.json> `
-  --price-mode raw `
-  --start-date 2015-01-01 --end-date 2026-12-31 `
-  --output-dir data/derived/qlib/csv/v1
+# 在此执行现有 D03 preferred daily coverage audit，输出 exact-range-market-daily-coverage-audit.json
 ```
 
-qfq 模式额外要求公司行为因子 manifest 和覆盖核验声明：
+**2. 生成不可覆盖的 Qlib 导出计划：**
+
+```powershell
+python scripts/plan_qlib_export.py `
+  --stock-daily-manifest <quality-passed-stock-daily-preferred-manifest-id> `
+  --start-date 2015-01-01 --end-date 2026-12-31 `
+  --catalog-path metadata/catalog.duckdb `
+  --data-root data `
+  --output data/derived/qlib/plans/v1/qlib_export_plan.json
+```
+
+**3. 从 Catalog 生成生命周期区间和复权审计输入：**
+
+```powershell
+python scripts/prepare_qlib_audit_inputs.py `
+  --csv-manifest data/derived/qlib/plans/v1/qlib_export_plan.json `
+  --lifecycle-events-manifest <quality-passed-security_lifecycle_events-manifest-id> `
+  --adjustment-manifest <quality-passed-adjustment_factors-manifest-id> `
+  --catalog-path metadata/catalog.duckdb `
+  --data-root data `
+  --output-dir data/derived/qlib/audit-inputs/v1
+```
+
+**4. 审阅来源覆盖证据后生成门禁报告。** evidence 模板默认未验证，不能直接改成 true；必须先证明导出证券全集、历史区间，以及没有因子的证券确实经过完整公司行为检查。
+
+```powershell
+python scripts/audit_qlib_lifecycle_coverage.py `
+  --csv-manifest data/derived/qlib/plans/v1/qlib_export_plan.json `
+  --lifecycle-jsonl data/derived/qlib/audit-inputs/v1/security_lifecycle.jsonl `
+  --source-evidence-json data/derived/qlib/audit-inputs/v1/lifecycle-source-coverage-evidence.json `
+  --catalog-path metadata/catalog.duckdb `
+  --source-manifest-dataset security_lifecycle_intervals `
+  --output data/derived/qlib/audits/v1/lifecycle-coverage.json
+
+python scripts/audit_qlib_adjustment_coverage.py `
+  --csv-manifest data/derived/qlib/plans/v1/qlib_export_plan.json `
+  --factor-jsonl data/derived/qlib/audit-inputs/v1/adjustment_factors.jsonl `
+  --source-evidence-json data/derived/qlib/audit-inputs/v1/adjustment-source-coverage-evidence.json `
+  --catalog-path metadata/catalog.duckdb `
+  --source-manifest-dataset adjustment_factors `
+  --output data/derived/qlib/audits/v1/adjustment-coverage.json
+```
+
+raw 模式不需要执行复权审计，也不传 adjustment manifest；qfq 模式必须执行并通过复权审计。
+
+**5. 最后导出 CSV。** 导出命令必须引用同一个计划文件，且计划 SHA、证券集合、日期边界和逐证券行数必须全部一致：
 
 ```powershell
 python scripts/export_qlib_csv.py `
-  --stock-daily-manifest <manifest-id> `
-  --adjustment-manifest <adjustment-factor-manifest-id> `
-  --adjustment-audit-json <exact-range-adjustment-coverage-audit.json> `
-  --factor-coverage-verified `
+  --stock-daily-manifest <quality-passed-stock-daily-preferred-manifest-id> `
+  --export-plan-json data/derived/qlib/plans/v1/qlib_export_plan.json `
   --coverage-audit-json <exact-range-market-daily-coverage-audit.json> `
-  --lifecycle-audit-json <exact-range-lifecycle-audit.json> `
-  --price-mode qfq `
-  --output-dir data/derived/qlib/csv/qfq-v1
+  --lifecycle-audit-json data/derived/qlib/audits/v1/lifecycle-coverage.json `
+  --price-mode raw `
+  --output-dir data/derived/qlib/csv/v1
 ```
+
+qfq 模式额外传入 `--adjustment-manifest`、`--adjustment-audit-json` 和
+`--factor-coverage-verified`。所有输出目录均使用独立版本目录，禁止覆盖已有版本。
 
 再指定本机 Qlib checkout 执行官方 BIN 转换：
 
