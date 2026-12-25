@@ -165,6 +165,52 @@ def _validate_export_coverage(
         raise ValueError("coverage audit row count does not match the exact preferred-bar export range")
 
 
+def _validate_export_plan(
+    plan: dict, *, rows: list[dict], stock_daily_manifest_id: str,
+    export_start: date, export_end: date, conflict_count: int,
+    allow_conflicts: bool,
+) -> None:
+    """Bind audited plan rows exactly to the preferred-bar rows being exported."""
+    if plan.get("format") != "qlib_csv" or plan.get("plan_only") is not True:
+        raise ValueError("export plan must be a qlib_csv plan-only manifest")
+    if plan.get("stock_daily_manifest_id") != stock_daily_manifest_id:
+        raise ValueError("export plan stock-daily manifest does not match export input")
+    if plan.get("start_date") != export_start.isoformat() or plan.get("end_date") != export_end.isoformat():
+        raise ValueError("export plan date range does not match selected stock bars")
+    if plan.get("allow_conflict_rows") is not bool(allow_conflicts):
+        raise ValueError("export plan conflict override does not match export invocation")
+    if plan.get("conflict_rows_in_export_range") != conflict_count:
+        raise ValueError("export plan conflict count does not match selected stock bars")
+
+    actual = {}
+    seen = set()
+    for row in rows:
+        code, day = row["security_code"], row["trade_date"]
+        key = (code, day)
+        if key in seen:
+            raise ValueError(f"duplicate preferred stock bar: {key}")
+        seen.add(key)
+        actual.setdefault(_symbol(code), []).append(day)
+    actual_files = [
+        {
+            "symbol": symbol, "first_date": min(days).isoformat(),
+            "last_date": max(days).isoformat(), "row_count": len(days),
+        }
+        for symbol, days in sorted(actual.items())
+    ]
+    planned_files = [
+        {
+            "symbol": item.get("symbol"), "first_date": item.get("first_date"),
+            "last_date": item.get("last_date"), "row_count": item.get("row_count"),
+        }
+        for item in plan.get("files", [])
+    ]
+    if planned_files != actual_files:
+        raise ValueError("export plan per-security date ranges/row counts do not match selected stock bars")
+    if plan.get("symbols") != len(actual_files) or plan.get("rows") != len(rows):
+        raise ValueError("export plan universe or total row count does not match selected stock bars")
+
+
 def _validate_lifecycle_coverage(audit: dict, *, symbols: list[str], export_start: date, export_end: date) -> None:
     """Require explicit, conflict-free lifecycle evidence for the exact export universe."""
     if audit.get("status") != "complete":
@@ -202,6 +248,8 @@ def _validate_adjustment_coverage(audit: dict, *, symbols: list[str], export_sta
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--stock-daily-manifest", required=True)
+    parser.add_argument("--export-plan-json", type=Path, required=True,
+                        help="Exact pre-audit export plan used by lifecycle/QFQ audits")
     parser.add_argument("--adjustment-manifest")
     parser.add_argument("--adjustment-audit-json", help="Verified adjustment-factor coverage audit for the exact export universe and range")
     parser.add_argument("--coverage-audit-json", required=True,
@@ -234,6 +282,13 @@ def main():
     end = date.fromisoformat(args.end_date) if args.end_date else None
     if start and end and start > end:
         raise SystemExit("--start-date cannot be later than --end-date")
+    plan_path = Path(args.export_plan_json)
+    if not plan_path.is_file():
+        raise SystemExit(f"Qlib export plan does not exist: {plan_path}")
+    plan_raw = plan_path.read_bytes()
+    export_plan = json.loads(plan_raw.decode("utf-8"))
+    plan_sha256 = hashlib.sha256(plan_raw).hexdigest()
+
     coverage_path = Path(args.coverage_audit_json)
     if not coverage_path.is_file():
         raise SystemExit(f"coverage audit JSON does not exist: {coverage_path}")
@@ -244,6 +299,8 @@ def main():
         raise SystemExit(f"lifecycle audit JSON does not exist: {lifecycle_path}")
     lifecycle_raw = lifecycle_path.read_bytes()
     lifecycle_audit = json.loads(lifecycle_raw.decode("utf-8"))
+    if lifecycle_audit.get("csv_manifest_sha256") != plan_sha256:
+        raise SystemExit("lifecycle audit was not generated from the exact supplied Qlib export plan")
     adjustment_audit = None
     adjustment_audit_path = None
     if args.price_mode == "qfq":
@@ -251,6 +308,8 @@ def main():
         if not adjustment_audit_path.is_file():
             raise SystemExit(f"adjustment audit JSON does not exist: {adjustment_audit_path}")
         adjustment_audit = json.loads(adjustment_audit_path.read_text(encoding="utf-8"))
+        if adjustment_audit.get("csv_manifest_sha256") != plan_sha256:
+            raise SystemExit("adjustment audit was not generated from the exact supplied Qlib export plan")
     if "coverage_audit" in coverage_audit:
         coverage_audit = coverage_audit["coverage_audit"]
     preferred_coverage = coverage_audit.get("sources", {}).get("preferred")
@@ -274,6 +333,11 @@ def main():
 
     stock_rows, export_start, export_end, conflict_count = _select_export_rows(
         stock_rows, start, end, allow_conflicts=args.allow_conflicts,
+    )
+    _validate_export_plan(
+        export_plan, rows=stock_rows, stock_daily_manifest_id=args.stock_daily_manifest,
+        export_start=export_start, export_end=export_end,
+        conflict_count=conflict_count, allow_conflicts=args.allow_conflicts,
     )
     _validate_export_coverage(
         coverage_audit, preferred_coverage,
@@ -344,6 +408,8 @@ def main():
         "code_version": _code_version(args.code_version),
         "price_mode": args.price_mode,
         "stock_daily_manifest_id": args.stock_daily_manifest,
+        "export_plan_sha256": plan_sha256,
+        "export_plan_version": export_plan.get("plan_version"),
         "adjustment_manifest_id": args.adjustment_manifest,
         "factor_coverage_verified": bool(args.factor_coverage_verified),
         "adjustment_event_rows_loaded": len(adjustment_rows),
