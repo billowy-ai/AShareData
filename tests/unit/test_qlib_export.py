@@ -389,3 +389,72 @@ def test_qlib_provider_lineage_rejects_changed_csv_or_bin_outputs(tmp_path):
     (feature_dir / "$open.day.bin").write_bytes(b"tampered")
     with pytest.raises(ValueError, match="BIN output integrity"):
         validate_conversion_lineage(qlib_dir, csv_dir)
+
+
+
+def test_qlib_export_plan_captures_exact_symbol_date_and_row_counts():
+    from scripts.plan_qlib_export import build_export_plan
+
+    rows = [
+        {"security_code": "600000.SH", "trade_date": date(2026, 1, 5), "reconciliation_status": "preferred"},
+        {"security_code": "600000.SH", "trade_date": date(2026, 1, 6), "reconciliation_status": "preferred"},
+        {"security_code": "000001.SZ", "trade_date": date(2026, 1, 5), "reconciliation_status": "preferred"},
+    ]
+    plan = build_export_plan(
+        rows, stock_daily_manifest_id="daily-manifest",
+        start=date(2026, 1, 5), end=date(2026, 1, 6),
+    )
+    assert plan["plan_only"] is True
+    assert plan["symbols"] == 2 and plan["rows"] == 3
+    assert plan["files"] == [
+        {"symbol": "SH600000", "first_date": "2026-01-05", "last_date": "2026-01-06", "row_count": 2},
+        {"symbol": "SZ000001", "first_date": "2026-01-05", "last_date": "2026-01-05", "row_count": 1},
+    ]
+
+
+def test_qlib_export_plan_rejects_duplicate_daily_rows():
+    import pytest
+    from scripts.plan_qlib_export import build_export_plan
+
+    rows = [
+        {"security_code": "600000.SH", "trade_date": date(2026, 1, 5), "reconciliation_status": "preferred"},
+        {"security_code": "600000.SH", "trade_date": date(2026, 1, 5), "reconciliation_status": "preferred"},
+    ]
+    with pytest.raises(ValueError, match="duplicate preferred stock bar"):
+        build_export_plan(
+            rows, stock_daily_manifest_id="daily-manifest",
+            start=date(2026, 1, 5), end=date(2026, 1, 5),
+        )
+
+
+def test_qlib_export_requires_exact_plan_and_selected_rows():
+    import pytest
+    from scripts.export_qlib_csv import _validate_export_plan
+
+    rows = [
+        {"security_code": "600000.SH", "trade_date": date(2026, 1, 5)},
+        {"security_code": "600000.SH", "trade_date": date(2026, 1, 6)},
+    ]
+    plan = {
+        "format": "qlib_csv", "plan_only": True,
+        "stock_daily_manifest_id": "daily-manifest",
+        "start_date": "2026-01-05", "end_date": "2026-01-06",
+        "allow_conflict_rows": False, "conflict_rows_in_export_range": 0,
+        "symbols": 1, "rows": 2,
+        "files": [{
+            "symbol": "SH600000", "first_date": "2026-01-05",
+            "last_date": "2026-01-06", "row_count": 2,
+        }],
+    }
+    _validate_export_plan(
+        plan, rows=rows, stock_daily_manifest_id="daily-manifest",
+        export_start=date(2026, 1, 5), export_end=date(2026, 1, 6),
+        conflict_count=0, allow_conflicts=False,
+    )
+    with pytest.raises(ValueError, match="row counts do not match"):
+        _validate_export_plan(
+            {**plan, "files": [{**plan["files"][0], "row_count": 1}]},
+            rows=rows, stock_daily_manifest_id="daily-manifest",
+            export_start=date(2026, 1, 5), export_end=date(2026, 1, 6),
+            conflict_count=0, allow_conflicts=False,
+        )
