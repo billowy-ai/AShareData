@@ -50,9 +50,12 @@ def _read_manifest_rows(catalog, data_root: Path, dataset: str, manifest_id: str
 
 
 def lifecycle_intervals_from_events(events: list[dict]) -> list[dict]:
-    """Project explicit lifecycle event dates to interval-audit observations.
+    """Build auditable [valid_from, valid_to) intervals from explicit events.
 
-    This does not synthesize trading intervals or infer a termination date.
+    Listing intervals end only when a source explicitly reports a delisting or
+    termination date. Terminal events are retained as separate rows so the
+    audit can verify that the exported last bar precedes the first invalid day.
+    No date is inferred from last_trade, current status, or missing records.
     """
     mapping = {
         "listing": "listing",
@@ -60,7 +63,7 @@ def lifecycle_intervals_from_events(events: list[dict]) -> list[dict]:
         "termination": "termination",
         "delist": "delisting",
     }
-    rows = []
+    by_security = {}
     for index, event in enumerate(events):
         kind = mapping.get(event.get("event_type"))
         if kind is None:  # last_trade is not a confirmed delisting boundary
@@ -69,25 +72,42 @@ def lifecycle_intervals_from_events(events: list[dict]) -> list[dict]:
         event_date = event.get("event_date")
         if not isinstance(code, str) or "." not in code:
             raise ValueError(f"lifecycle event {index} has invalid security_code")
+        base, exchange = code.rsplit(".", 1)
+        if len(base) != 6 or not base.isdigit() or exchange not in {"SH", "SZ", "BJ"}:
+            raise ValueError(f"lifecycle event {index} has invalid canonical security_code")
         if not isinstance(event_date, date):
             try:
                 event_date = date.fromisoformat(str(event_date)[:10])
             except ValueError as exc:
                 raise ValueError(f"lifecycle event {index} has invalid event_date") from exc
-        rows.append({
-            "security_code": code,
-            "lifecycle_type": kind,
-            "valid_from": event_date.isoformat(),
-            "valid_to": None,
-            "source": event.get("source"),
-            "source_record_id": event.get("source_record_id"),
-            "source_event_id": event.get("event_id"),
-        })
+        if not event.get("source") or not event.get("source_record_id"):
+            raise ValueError(f"lifecycle event {index} requires source and source_record_id")
+        by_security.setdefault(code, []).append((kind, event_date, event))
+
+    rows = []
+    for code, facts in sorted(by_security.items()):
+        terminal_dates = {
+            event_date for kind, event_date, _ in facts
+            if kind in {"delisting", "termination"}
+        }
+        # Keep the ambiguity visible to the downstream audit. It will reject
+        # conflicting terminal dates instead of choosing one.
+        terminal_boundary = next(iter(terminal_dates)) if len(terminal_dates) == 1 else None
+        for kind, event_date, event in facts:
+            valid_to = terminal_boundary if kind == "listing" else None
+            rows.append({
+                "security_code": code,
+                "lifecycle_type": kind,
+                "valid_from": event_date.isoformat(),
+                "valid_to": valid_to.isoformat() if valid_to else None,
+                "source": event["source"],
+                "source_record_id": event["source_record_id"],
+                "source_event_id": event.get("event_id"),
+            })
     return sorted(rows, key=lambda row: (
         row["security_code"], row["lifecycle_type"], row["valid_from"],
-        row["source"] or "", row["source_record_id"] or "",
+        row["source"], row["source_record_id"],
     ))
-
 
 def _write_jsonl(path: Path, rows: list[dict]):
     with path.open("w", encoding="utf-8", newline="\n") as stream:
