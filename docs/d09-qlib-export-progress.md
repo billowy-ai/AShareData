@@ -94,6 +94,7 @@ python scripts/export_qlib_csv.py `
   --coverage-audit-json <exact-range-market-daily-coverage-audit.json> `
   --lifecycle-audit-json data/derived/qlib/audits/v1/lifecycle-coverage.json `
   --price-mode raw `
+  --start-date 2015-01-01 --end-date 2026-12-31 `
   --output-dir data/derived/qlib/csv/v1
 ```
 
