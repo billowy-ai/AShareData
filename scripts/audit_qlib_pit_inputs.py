@@ -13,7 +13,10 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from ashare_data.metadata import MetadataCatalog
-from scripts.export_qlib_csv import _read_manifest_rows
+try:
+    from scripts.export_qlib_csv import _read_manifest_rows
+except ModuleNotFoundError:  # direct `python scripts/...` execution
+    from export_qlib_csv import _read_manifest_rows
 
 SHANGHAI = ZoneInfo("Asia/Shanghai")
 
