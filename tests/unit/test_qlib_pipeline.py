@@ -66,6 +66,8 @@ def test_raw_pipeline_orders_phases_and_omits_adjustment_audit(tmp_path):
     assert order == ["plan", "prepare", "lifecycle-audit", "export", "convert", "readback"]
     assert "adjustment-audit" not in commands
     assert outputs["prepare"][0].name == "security_lifecycle.jsonl"
+    # Human-reviewed evidence templates are intentionally not hashed as outputs.
+    assert all("evidence" not in path.name for path in outputs["prepare"])
     assert "--adjustment-manifest" not in commands["prepare"]
 
 
