@@ -362,3 +362,6 @@ finalize 会重新验证阶段产物哈希、行情覆盖审计文件哈希、�
 - 每个证券目录下同名的 Qlib feature BIN 文件分别登记哈希，不能因文件 basename 相同而互相覆盖；finalize 会验证阶段登记的每个 BIN 文件哈希。
 
 这些检查强化的是本次交付制品的内部一致性，不会替代来源覆盖证据或真实行情准确性验收。
+
+
+Qlib DataProvider readback 还会拒绝转换 Manifest 中越出 provider 目录的 feature BIN 路径，避免通过篡改相对路径将目录外文件纳入哈希核验。
