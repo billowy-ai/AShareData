@@ -44,17 +44,18 @@ def _aware(value):
     return value
 
 
-def _audit_timestamp_row(row, *, dataset, require_pit_flag=False):
+def _audit_timestamp_row(row, *, dataset, require_pit_flag=False,
+                         require_announcement_date=True):
     announcement = _date(row.get("announcement_date"))
     available = _aware(row.get("available_at"))
     collected = _aware(row.get("collected_at"))
     reasons = []
-    if announcement is None:
+    if require_announcement_date and announcement is None:
         reasons.append("missing_announcement_date")
     if available is None:
         reasons.append("missing_or_invalid_available_at")
     if available is not None and announcement is not None:
-        if available.astimezone(SHANGHAI).date() < announcement:
+        if announcement is not None and available.astimezone(SHANGHAI).date() < announcement:
             reasons.append("available_before_announcement")
     if available is not None and collected is not None and available > collected:
         reasons.append("available_after_collection")
@@ -92,6 +93,7 @@ def audit_pit_dataset(rows, *, dataset: str) -> dict:
             # The source's explicit pit_usable flag is mandatory.
             usable, reasons, detail = _audit_timestamp_row(
                 row, dataset=dataset, require_pit_flag=True,
+                require_announcement_date=False,
             )
             if row.get("pit_usable") is True and not row.get("source_record_id"):
                 reasons.append("missing_source_record_id")
