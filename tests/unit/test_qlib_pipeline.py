@@ -119,9 +119,14 @@ def test_pit_audit_is_inserted_only_when_pit_manifests_are_supplied(tmp_path):
     assert outputs["pit-audit"][0].name == "pit-inputs.json"
 
 
-def test_pit_manifest_ids_are_part_of_resume_fingerprint(tmp_path):
+def test_pit_manifest_ids_are_part_of_resume_fingerprint(tmp_path, monkeypatch):
+    from types import SimpleNamespace
     from scripts.build_qlib_research_dataset import run_pipeline
 
+    monkeypatch.setattr(
+        "scripts.build_qlib_research_dataset.subprocess.run",
+        lambda *args, **kwargs: SimpleNamespace(returncode=1),
+    )
     args = _args(tmp_path)
     args.run_dir = tmp_path / "run"
     args.phase = "plan"
