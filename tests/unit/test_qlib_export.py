@@ -284,6 +284,7 @@ def test_qlib_qfq_requires_exact_adjustment_coverage():
     audit = {
         "status": "complete", "source_coverage_verified": True,
         "expected_start_date": "2020-01-01", "covered_through_date": "2026-12-31",
+        "coverage_as_of_date": "2026-12-31",
         "covered_symbols": ["SH600000"], "missing_security_count": 0,
         "missing_factor_count": 0, "conflict_count": 0, "unknown_terms_count": 0,
     }
