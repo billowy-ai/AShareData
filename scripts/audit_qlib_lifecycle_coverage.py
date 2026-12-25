@@ -9,7 +9,10 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 
 from ashare_data.metadata import MetadataCatalog
-from qlib_manifest_evidence import verify_source_manifests
+try:
+    from scripts.qlib_manifest_evidence import verify_source_manifests
+except ModuleNotFoundError:  # direct `python scripts/...` execution
+    from qlib_manifest_evidence import verify_source_manifests
 
 
 def _date(value, field):
