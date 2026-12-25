@@ -96,10 +96,14 @@ def build_lifecycle_audit(*, csv_manifest: dict, lifecycle_rows: list[dict],
         # dates for the same event type are a source conflict, not a reason to
         # silently select the earliest date.
         terminal_dates_by_kind = {}
+        terminal_dates = set()
         for row in rows:
             if row[0] in {"delisting", "termination"}:
                 terminal_dates_by_kind.setdefault(row[0], set()).add(row[1])
-        if any(len(dates) > 1 for dates in terminal_dates_by_kind.values()):
+                terminal_dates.add(row[1])
+        if (any(len(dates) > 1 for dates in terminal_dates_by_kind.values())
+                or len(terminal_dates) > 1
+                or (terminal_dates and min(terminal_dates) <= min(starts))):
             conflicts.append(symbol)
             continue
         # Delisting/termination lifecycle rows begin on the first invalid day;
