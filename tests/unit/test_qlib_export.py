@@ -298,7 +298,7 @@ def test_qlib_qfq_requires_exact_adjustment_coverage():
             symbols=["SH600000"], export_start=date(2020, 1, 1),
             export_end=date(2026, 12, 31),
         )
-    with pytest.raises(ValueError, match="verified as-of horizon"):
+    with pytest.raises(ValueError, match="valid coverage_as_of_date"):
         _validate_adjustment_coverage(
             {**audit, "coverage_as_of_date": None},
             symbols=["SH600000"], export_start=date(2020, 1, 1),
