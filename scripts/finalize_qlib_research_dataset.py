@@ -119,7 +119,6 @@ def build_release_manifest(run_dir: Path, state_path: Path, output_path: Path) -
         "dataset_type": "qlib_daily_price_provider",
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "run_dir": str(run_dir),
-        "pipeline_state_sha256": _sha256(state_path),
         "config_fingerprint": state.get("config_fingerprint"),
         "input_config": config,
         "phase_order": required,
