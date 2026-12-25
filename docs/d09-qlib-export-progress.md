@@ -123,3 +123,37 @@ Qlib CSV 导出必须传入 `--lifecycle-audit-json`。报告必须针对相同�
 - 导出证券自身仍执行 ex-date 唯一性、因子有限且为正的校验。
 - DataProvider readback 不再只对比 CSV 与 Qlib 查询结果：先重新执行 CSV 输入审计（逐文件核对导出 manifest 哈希、行数和证券集合），再验证转换 manifest 引用的 CSV export manifest SHA-256、输入证券/行数，以及转换 manifest 中记录的 calendar、`instruments/all.txt` 和完整 7×证券数 feature BIN 文件哈希/尺寸。
 - 因此，readback 报告现在会附带 conversion manifest 与 export manifest 的 SHA-256、证券数、日历日期数和 BIN 数量。该链路仍需在 Windows + 官方 Qlib 环境执行真实验收。
+
+
+## 生命周期与复权覆盖审计报告生成器（本轮新增）
+
+CSV 导出 manifest 现在逐证券记录 `first_date/last_date`。两个报告生成器直接读取该 manifest，报告与当前导出证券集合、日期区间和输入文件 SHA-256 绑定。
+
+生命周期审计输入：
+- `security_lifecycle` NORMALIZED JSONL，字段按 registry：`security_code/lifecycle_type/valid_from/valid_to/source/source_record_id`。
+- 来源覆盖证据 JSON 必须包含 `source_coverage_verified=true`、非空 `source_manifest_ids` 和与 CSV 完全一致的 `covered_symbols`。
+- `delisting/termination` 的 `valid_from` 是退市/终止状态生效边界；由于区间采用 `[valid_from, valid_to)`，若该边界不晚于该证券最后一根导出日线，则报告为冲突。
+- 不能只凭“没有退市事件”证明完整覆盖；来源覆盖证据仍必须由上游采集覆盖审计提供。
+
+```powershell
+python scripts/audit_qlib_lifecycle_coverage.py `
+  --csv-manifest data/derived/qlib/csv/v1/qlib_export_manifest.json `
+  --lifecycle-jsonl data/normalized/security_lifecycle.jsonl `
+  --source-evidence-json data/audits/lifecycle-source-coverage-evidence.json `
+  --output data/audits/qlib-lifecycle-coverage.json
+```
+
+复权审计输入：
+- `adjustment_factors` DERIVED JSONL，字段按 registry：`security_code/ex_date/adjustment_factor`。
+- 来源覆盖证据 JSON 必须包含 `source_coverage_verified=true`、非空 `source_manifest_ids`、与 CSV 完全一致的 `covered_symbols`、`expected_start_date`、`covered_through_date`，以及 `conflict_count/unknown_terms_count`。
+- 因子记录必须唯一且为有限正数。没有公司行为的证券允许零条因子记录，但必须由来源覆盖证据明确证明该证券在相应区间已被完整检查；不能把“无记录”自动解释成“无公司行为”。
+
+```powershell
+python scripts/audit_qlib_adjustment_coverage.py `
+  --csv-manifest data/derived/qlib/csv/qfq-v1/qlib_export_manifest.json `
+  --factor-jsonl data/derived/adjustment_factors.jsonl `
+  --source-evidence-json data/audits/adjustment-source-coverage-evidence.json `
+  --output data/audits/qlib-adjustment-coverage.json
+```
+
+两个命令在报告非 `complete` 时以非零退出码结束。生成器校验结构、证券范围、日期范围、重复记录和文件哈希；`source_coverage_verified` 是上游证据声明，不由脚本凭空推断。Windows 真实数据的来源完整性仍须单独验收。
