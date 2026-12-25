@@ -114,14 +114,30 @@ def lifecycle_intervals_from_events(events: list[dict]) -> list[dict]:
         terminal_boundary = next(iter(terminal_dates)) if len(terminal_dates) == 1 else None
         for kind, event_date, event in facts:
             valid_to = terminal_boundary if kind == "listing" else None
+            valid_to_evidence = [
+                {
+                    "event_id": terminal_event.get("event_id"),
+                    "event_type": terminal_kind,
+                    "event_date": terminal_date.isoformat(),
+                    "source": terminal_event.get("source"),
+                    "source_record_id": terminal_event.get("source_record_id"),
+                }
+                for terminal_kind, terminal_date, terminal_event in facts
+                if kind == "listing"
+                and terminal_kind in {"delisting", "termination"}
+                and terminal_date == terminal_boundary
+            ]
             rows.append({
+                "event_id": event["event_id"],
                 "security_code": code,
                 "lifecycle_type": kind,
                 "valid_from": event_date.isoformat(),
                 "valid_to": valid_to.isoformat() if valid_to else None,
                 "source": event["source"],
                 "source_record_id": event["source_record_id"],
-                "source_event_id": event.get("event_id"),
+                "valid_to_evidence_json": json.dumps(
+                    valid_to_evidence, ensure_ascii=False, sort_keys=True,
+                ),
             })
     return sorted(rows, key=lambda row: (
         row["security_code"], row["lifecycle_type"], row["valid_from"],
