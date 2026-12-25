@@ -294,3 +294,41 @@ def test_release_manifest_rejects_phase_artifact_outside_run_directory(tmp_path)
     }}}}
     with pytest.raises(ValueError, match="escapes the run directory"):
         _verify_phase_outputs(state, ["plan"], tmp_path / "run")
+
+
+def test_convert_phase_records_same_named_bins_for_each_instrument(tmp_path, monkeypatch):
+    import json
+    from types import SimpleNamespace
+    from scripts.build_qlib_research_dataset import _execute_phase
+
+    run = tmp_path / "run"
+    bin_dir = run / "bin"
+    manifest = bin_dir / "asharedata_conversion_manifest.json"
+    files = [
+        "features/SH600000/open.day.bin",
+        "features/SZ000001/open.day.bin",
+    ]
+    for relative in files:
+        target = bin_dir / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(relative.encode())
+    (bin_dir / "calendars").mkdir(parents=True)
+    (bin_dir / "instruments").mkdir(parents=True)
+    (bin_dir / "calendars" / "day.txt").write_text("2020-01-01\n", encoding="utf-8")
+    (bin_dir / "instruments" / "all.txt").write_text("SH600000\nSZ000001\n", encoding="utf-8")
+    manifest.write_text(json.dumps({
+        "output_audit": {"feature_files": [{"file": name} for name in files]}
+    }), encoding="utf-8")
+    monkeypatch.setattr(
+        "scripts.build_qlib_research_dataset.subprocess.run",
+        lambda *args, **kwargs: SimpleNamespace(returncode=0),
+    )
+    state = {"completed_phases": [], "phase_records": {}}
+    _execute_phase(
+        "convert", ["python", "convert"], [manifest], cwd=tmp_path,
+        state=state, state_path=run / "pipeline-state.json",
+    )
+    outputs = state["phase_records"]["convert"]["outputs"]
+    assert len(outputs) == 5
+    assert any("SH600000/open.day.bin" in label for label in outputs)
+    assert any("SZ000001/open.day.bin" in label for label in outputs)
