@@ -166,7 +166,7 @@ CSV 导出 manifest 现在逐证券记录 `first_date/last_date`。两个报告�
 python scripts/audit_qlib_lifecycle_coverage.py `
   --csv-manifest data/derived/qlib/csv/v1/qlib_export_manifest.json `
   --lifecycle-jsonl data/derived/qlib/audit-inputs/v1/security_lifecycle.jsonl `
-  --source-evidence-json data/audits/lifecycle-source-coverage-evidence.json `
+  --source-evidence-json data/derived/qlib/audit-inputs/v1/lifecycle-source-coverage-evidence.json `
   --catalog-path metadata/catalog.duckdb `
   --source-manifest-dataset security_lifecycle_intervals `
   --output data/audits/qlib-lifecycle-coverage.json
@@ -181,7 +181,7 @@ python scripts/audit_qlib_lifecycle_coverage.py `
 python scripts/audit_qlib_adjustment_coverage.py `
   --csv-manifest data/derived/qlib/csv/qfq-v1/qlib_export_manifest.json `
   --factor-jsonl data/derived/adjustment_factors.jsonl `
-  --source-evidence-json data/audits/adjustment-source-coverage-evidence.json `
+  --source-evidence-json data/derived/qlib/audit-inputs/v1/adjustment-source-coverage-evidence.json `
   --catalog-path metadata/catalog.duckdb `
   --source-manifest-dataset adjustment_factors `
   --output data/audits/qlib-adjustment-coverage.json
