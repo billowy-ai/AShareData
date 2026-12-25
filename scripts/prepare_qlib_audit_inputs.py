@@ -10,13 +10,16 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-from datetime import date, datetime
+import os
+from datetime import date, datetime, timezone
 from decimal import Decimal
 from pathlib import Path
 
+import pyarrow as pa
 import pyarrow.parquet as pq
 
-from ashare_data.metadata import MetadataCatalog
+from ashare_data.metadata import MetadataCatalog, build_manifest, file_record, write_manifest
+from ashare_data.schema.registry import arrow_schema_for, load_registry, validate_table
 
 
 def _json_value(value):
@@ -96,6 +99,8 @@ def lifecycle_intervals_from_events(events: list[dict]) -> list[dict]:
                 raise ValueError(f"lifecycle event {index} has invalid event_date") from exc
         if not event.get("source") or not event.get("source_record_id"):
             raise ValueError(f"lifecycle event {index} requires source and source_record_id")
+        if not isinstance(event.get("event_id"), str) or not event["event_id"].strip():
+            raise ValueError(f"lifecycle event {index} requires event_id")
         by_security.setdefault(code, []).append((kind, event_date, event))
 
     rows = []
@@ -131,7 +136,8 @@ def _write_jsonl(path: Path, rows: list[dict]):
 
 def prepare_inputs(*, catalog, data_root: Path, csv_manifest: dict,
                    lifecycle_manifest_id: str, adjustment_manifest_id: str | None,
-                   output_dir: Path) -> dict:
+                   output_dir: Path, schema_registry_path: Path,
+                   manifest_root: Path, code_version: str | None = None) -> dict:
     if output_dir.exists() and any(output_dir.iterdir()):
         raise ValueError("output directory must be empty; use a new versioned directory")
     lifecycle_events = _read_manifest_rows(
@@ -151,6 +157,54 @@ def prepare_inputs(*, catalog, data_root: Path, csv_manifest: dict,
     output_dir.mkdir(parents=False, exist_ok=True)
     lifecycle_path = output_dir / "security_lifecycle.jsonl"
     _write_jsonl(lifecycle_path, lifecycle_rows)
+
+    # Publish the normalized interval projection as a first-class, catalogued
+    # dataset with immutable parent lineage to the source event manifest.
+    registry = load_registry(schema_registry_path)
+    schema = arrow_schema_for(registry, "security_lifecycle_intervals")
+    parquet_rows = []
+    for row in lifecycle_rows:
+        parquet_rows.append({
+            "event_id": row["event_id"],
+            "security_code": row["security_code"],
+            "lifecycle_type": row["lifecycle_type"],
+            "valid_from": date.fromisoformat(row["valid_from"]),
+            "valid_to": date.fromisoformat(row["valid_to"]) if row["valid_to"] else None,
+            "source": row["source"],
+            "source_record_id": row["source_record_id"],
+            "valid_to_evidence_json": row["valid_to_evidence_json"],
+        })
+    table = pa.Table.from_pylist(parquet_rows, schema=schema)
+    validate_table(table, registry, "security_lifecycle_intervals")
+    if len({row["event_id"] for row in parquet_rows}) != len(parquet_rows):
+        raise ValueError("lifecycle interval event_id values must be unique")
+    parquet_path = output_dir / "security_lifecycle_intervals.parquet"
+    pq.write_table(table, parquet_path, compression="zstd")
+    data_root.mkdir(parents=True, exist_ok=True)
+    schema_fingerprint = hashlib.sha256(schema.serialize().to_pybytes()).hexdigest()
+    parquet_file = file_record(
+        parquet_path, root=data_root, row_count=len(parquet_rows),
+        schema_fingerprint=schema_fingerprint,
+    )
+    resolved_code_version = (
+        code_version or os.environ.get("ASHAREDATA_CODE_VERSION") or "unknown"
+    )
+    interval_manifest = build_manifest(
+        dataset_name="security_lifecycle_intervals", dataset_version="1.0.0",
+        layer="NORMALIZED", source_id=None, collected_at=datetime.now(timezone.utc),
+        run_id=f"qlib-lifecycle-{lifecycle_manifest_id[:16]}",
+        schema_registry_version=registry["schema_registry_version"],
+        code_version=resolved_code_version, files=[parquet_file],
+        row_count=len(parquet_rows),
+        min_date=min(row["valid_from"] for row in parquet_rows),
+        max_date=max(row["valid_from"] for row in parquet_rows),
+        parent_manifest_ids=[lifecycle_manifest_id],
+        parameters={"projection": "explicit_lifecycle_events_to_half_open_intervals"},
+        quality_status="passed",
+    )
+    manifest_path = write_manifest(interval_manifest, manifest_root)
+    catalog.register_manifest(interval_manifest, manifest_path=manifest_path)
+
     export_symbols = sorted(item["symbol"] for item in csv_manifest.get("files", []))
     lifecycle_observed = sorted({
         row["security_code"].rsplit(".", 1)[1] + row["security_code"].split(".", 1)[0]
@@ -158,7 +212,7 @@ def prepare_inputs(*, catalog, data_root: Path, csv_manifest: dict,
     })
     lifecycle_evidence = {
         "source_coverage_verified": False,
-        "source_manifest_ids": [lifecycle_manifest_id],
+        "source_manifest_ids": [interval_manifest.manifest_id],
         "covered_symbols": lifecycle_observed,
         "expected_export_symbols": export_symbols,
         "note": "Template only. Verify source universe and historical coverage before setting source_coverage_verified=true.",
@@ -172,7 +226,10 @@ def prepare_inputs(*, catalog, data_root: Path, csv_manifest: dict,
         "lifecycle_rows": len(lifecycle_rows),
         "lifecycle_jsonl": str(lifecycle_path),
         "lifecycle_evidence_template": str(lifecycle_evidence_path),
-        "lifecycle_source_manifest_ids": [lifecycle_manifest_id],
+        "lifecycle_source_manifest_ids": [interval_manifest.manifest_id],
+        "lifecycle_interval_manifest_id": interval_manifest.manifest_id,
+        "lifecycle_interval_parquet": str(parquet_path),
+        "lifecycle_interval_manifest_path": str(manifest_path),
         "adjustment_rows": None,
     }
     if adjustment_manifest_id:
@@ -218,6 +275,9 @@ def main():
     parser.add_argument("--lifecycle-events-manifest", required=True)
     parser.add_argument("--adjustment-manifest")
     parser.add_argument("--catalog-path", type=Path, default=Path("metadata/catalog.duckdb"))
+    parser.add_argument("--schema-registry", type=Path, default=Path("configs/schemas/registry.yaml"))
+    parser.add_argument("--manifest-root", type=Path, default=Path("metadata/manifests"))
+    parser.add_argument("--code-version")
     parser.add_argument("--data-root", type=Path, default=Path("data"))
     parser.add_argument("--output-dir", type=Path, required=True)
     args = parser.parse_args()
@@ -227,7 +287,8 @@ def main():
             catalog=catalog, data_root=args.data_root, csv_manifest=csv_manifest,
             lifecycle_manifest_id=args.lifecycle_events_manifest,
             adjustment_manifest_id=args.adjustment_manifest,
-            output_dir=args.output_dir,
+            output_dir=args.output_dir, schema_registry_path=args.schema_registry,
+            manifest_root=args.manifest_root, code_version=args.code_version,
         )
     print(json.dumps(result, ensure_ascii=False, indent=2))
 
