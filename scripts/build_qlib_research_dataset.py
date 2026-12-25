@@ -195,8 +195,7 @@ def _commands(args, root: Path) -> tuple[list[str], dict[str, list[str]], dict[s
     outputs = {
         "plan": [plan],
         "prepare": [lifecycle_json, lifecycle_evidence,
-                    inputs / "security_lifecycle_intervals.parquet",
-                    inputs / "security_lifecycle_intervals.manifest.json"],
+                    inputs / "security_lifecycle_intervals.parquet"],
         "lifecycle-audit": [lifecycle_audit],
         "export": [export_manifest],
         "convert": [conversion_manifest],
@@ -205,7 +204,11 @@ def _commands(args, root: Path) -> tuple[list[str], dict[str, list[str]], dict[s
     if args.price_mode == "qfq":
         outputs["prepare"] += [adjustment_json, adjustment_evidence]
         outputs["adjustment-audit"] = [adjustment_audit]
-    return list(commands), commands, outputs
+    order = ["plan", "prepare", "lifecycle-audit"]
+    if args.price_mode == "qfq":
+        order.append("adjustment-audit")
+    order += ["export", "convert", "readback"]
+    return order, commands, outputs
 
 
 def run_pipeline(args) -> dict:
