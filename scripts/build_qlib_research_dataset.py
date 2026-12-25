@@ -76,7 +76,24 @@ def _execute_phase(name: str, command: list[str], outputs: list[Path], *,
         raise SystemExit(result.returncode)
 
     recorded = {}
-    for path in outputs:
+    phase_outputs = list(outputs)
+    if name == "export":
+        manifest_path = outputs[0]
+        export_manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        phase_outputs.extend(manifest_path.parent / item["file"] for item in export_manifest.get("files", []))
+    elif name == "convert":
+        manifest_path = outputs[0]
+        conversion = json.loads(manifest_path.read_text(encoding="utf-8"))
+        output_audit = conversion.get("output_audit", {})
+        phase_outputs.extend([
+            manifest_path.parent / "calendars" / "day.txt",
+            manifest_path.parent / "instruments" / "all.txt",
+        ])
+        phase_outputs.extend(
+            manifest_path.parent / item["file"]
+            for item in output_audit.get("feature_files", [])
+        )
+    for path in phase_outputs:
         if not path.is_file():
             raise RuntimeError(f"{name} completed but expected output is missing: {path}")
         recorded[path.name] = {"path": str(path.resolve()), "sha256": _sha256(path)}
