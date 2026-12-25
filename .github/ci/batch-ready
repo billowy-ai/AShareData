@@ -11,3 +11,4 @@ D07 CI repair: reject empty snapshots without declared coverage grid and priorit
 D08 shareholder activity batch
 D08 CI repair: schema registry version assertions follow the active registry contract.
 D09 Qlib CSV/BIN reproducibility manifest, QFQ future-action handling, and BIN read-back structure validation.
+D09 lifecycle and adjustment coverage audit producers, per-security Qlib date ranges, and end-to-end lineage regression tests.
