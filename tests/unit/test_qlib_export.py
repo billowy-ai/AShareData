@@ -458,3 +458,66 @@ def test_qlib_export_requires_exact_plan_and_selected_rows():
             export_start=date(2026, 1, 5), export_end=date(2026, 1, 6),
             conflict_count=0, allow_conflicts=False,
         )
+
+
+
+def test_qlib_export_source_manifest_reader_checks_file_hash_and_row_count(tmp_path):
+    import hashlib
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+    import pytest
+    from scripts.export_qlib_csv import _read_manifest_rows
+
+    root = tmp_path / "data"
+    root.mkdir()
+    path = root / "bars.parquet"
+    pq.write_table(pa.Table.from_pylist([
+        {"security_code": "600000.SH", "trade_date": date(2026, 1, 5)},
+    ]), path)
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+
+    class Catalog:
+        def list_manifests(self, dataset):
+            return [{
+                "manifest_id": "daily-1", "quality_status": "passed",
+                "row_count": 1,
+            }]
+
+        def list_files(self, manifest_id):
+            return [{"file_path": "bars.parquet", "sha256": digest}]
+
+    rows = _read_manifest_rows(Catalog(), root, "stock_daily_preferred", "daily-1")
+    assert len(rows) == 1
+
+    path.write_bytes(path.read_bytes() + b"tampered")
+    with pytest.raises(ValueError, match="checksum mismatch"):
+        _read_manifest_rows(Catalog(), root, "stock_daily_preferred", "daily-1")
+
+
+def test_qlib_export_source_manifest_reader_rejects_path_traversal(tmp_path):
+    import hashlib
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+    import pytest
+    from scripts.export_qlib_csv import _read_manifest_rows
+
+    root = tmp_path / "data"
+    root.mkdir()
+    outside = tmp_path / "outside.parquet"
+    pq.write_table(pa.Table.from_pylist([
+        {"security_code": "600000.SH", "trade_date": date(2026, 1, 5)},
+    ]), outside)
+    digest = hashlib.sha256(outside.read_bytes()).hexdigest()
+
+    class Catalog:
+        def list_manifests(self, dataset):
+            return [{
+                "manifest_id": "daily-1", "quality_status": "passed",
+                "row_count": 1,
+            }]
+
+        def list_files(self, manifest_id):
+            return [{"file_path": "../outside.parquet", "sha256": digest}]
+
+    with pytest.raises(ValueError, match="escapes data root"):
+        _read_manifest_rows(Catalog(), root, "stock_daily_preferred", "daily-1")
