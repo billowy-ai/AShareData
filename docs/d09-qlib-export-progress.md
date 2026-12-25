@@ -182,7 +182,7 @@ Manifest，投影为正式的 `security_lifecycle_intervals` NORMALIZED 数据�
 
 ```powershell
 python scripts/prepare_qlib_audit_inputs.py `
-  --csv-manifest data/derived/qlib/csv/v1/qlib_export_manifest.json `
+  --csv-manifest data/derived/qlib/plans/v1/qlib_export_plan.json `
   --lifecycle-events-manifest <security_lifecycle_events-manifest-id> `
   --adjustment-manifest <adjustment_factors-manifest-id> `
   --catalog-path metadata/catalog.duckdb `
@@ -207,12 +207,12 @@ CSV 导出 manifest 现在逐证券记录 `first_date/last_date`。两个报告�
 
 ```powershell
 python scripts/audit_qlib_lifecycle_coverage.py `
-  --csv-manifest data/derived/qlib/csv/v1/qlib_export_manifest.json `
+  --csv-manifest data/derived/qlib/plans/v1/qlib_export_plan.json `
   --lifecycle-jsonl data/derived/qlib/audit-inputs/v1/security_lifecycle.jsonl `
   --source-evidence-json data/derived/qlib/audit-inputs/v1/lifecycle-source-coverage-evidence.json `
   --catalog-path metadata/catalog.duckdb `
   --source-manifest-dataset security_lifecycle_intervals `
-  --output data/audits/qlib-lifecycle-coverage.json
+  --output data/derived/qlib/audits/v1/lifecycle-coverage.json
 ```
 
 复权审计输入：
@@ -222,12 +222,12 @@ python scripts/audit_qlib_lifecycle_coverage.py `
 
 ```powershell
 python scripts/audit_qlib_adjustment_coverage.py `
-  --csv-manifest data/derived/qlib/csv/qfq-v1/qlib_export_manifest.json `
-  --factor-jsonl data/derived/adjustment_factors.jsonl `
+  --csv-manifest data/derived/qlib/plans/v1/qlib_export_plan.json `
+  --factor-jsonl data/derived/qlib/audit-inputs/v1/adjustment_factors.jsonl `
   --source-evidence-json data/derived/qlib/audit-inputs/v1/adjustment-source-coverage-evidence.json `
   --catalog-path metadata/catalog.duckdb `
   --source-manifest-dataset adjustment_factors `
-  --output data/audits/qlib-adjustment-coverage.json
+  --output data/derived/qlib/audits/v1/adjustment-coverage.json
 ```
 
 两个命令在报告非 `complete` 时以非零退出码结束。生成器校验结构、证券范围、日期范围、重复记录和文件哈希；`source_coverage_verified` 是上游证据声明，不由脚本凭空推断。Windows 真实数据的来源完整性仍须单独验收。
