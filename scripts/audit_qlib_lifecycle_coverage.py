@@ -8,6 +8,9 @@ import json
 from datetime import date, datetime, timezone
 from pathlib import Path
 
+from ashare_data.metadata import MetadataCatalog
+from qlib_manifest_evidence import verify_source_manifests
+
 
 def _date(value, field):
     if value is None or value == "":
@@ -105,6 +108,7 @@ def build_lifecycle_audit(*, csv_manifest: dict, lifecycle_rows: list[dict],
         and isinstance(evidence_symbols, list)
         and sorted(set(evidence_symbols)) == sorted(expected)
         and len(evidence_symbols) == len(expected)
+        and evidence.get("catalog_verified_source_manifest_ids") == evidence.get("source_manifest_ids")
     )
     missing_count = len(set(missing) | (set(expected) - set(covered) - set(conflicts) - set(unknown)))
     status = "complete" if evidence_ok and not missing_count and not conflicts and not unknown else "coverage_gap"
@@ -118,6 +122,7 @@ def build_lifecycle_audit(*, csv_manifest: dict, lifecycle_rows: list[dict],
         "conflict_symbols": sorted(set(conflicts)),
         "unknown_interval_symbols": sorted(set(unknown)),
         "source_manifest_ids": evidence.get("source_manifest_ids", []),
+        "catalog_verified_source_manifests": evidence.get("catalog_verified_source_manifests", []),
         "lifecycle_rows": len(lifecycle_rows), "lifecycle_jsonl_sha256": lifecycle_sha256,
         "csv_manifest_sha256": evidence.get("csv_manifest_sha256"),
         "generated_at": datetime.now(timezone.utc).isoformat(),
@@ -129,6 +134,9 @@ def main():
     parser.add_argument("--csv-manifest", type=Path, required=True)
     parser.add_argument("--lifecycle-jsonl", type=Path, required=True)
     parser.add_argument("--source-evidence-json", type=Path, required=True)
+    parser.add_argument("--catalog-path", type=Path, default=Path("metadata/catalog.duckdb"))
+    parser.add_argument("--source-manifest-dataset", action="append", required=True,
+                        help="Allowed catalog dataset for source_manifest_ids; repeat for multiple datasets")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     raw_manifest = args.csv_manifest.read_bytes()
@@ -136,6 +144,12 @@ def main():
     manifest = json.loads(raw_manifest)
     evidence = json.loads(args.source_evidence_json.read_text(encoding="utf-8"))
     evidence["csv_manifest_sha256"] = hashlib.sha256(raw_manifest).hexdigest()
+    with MetadataCatalog(args.catalog_path) as catalog:
+        verified = verify_source_manifests(
+            catalog, evidence.get("source_manifest_ids", []), args.source_manifest_dataset,
+        )
+    evidence["catalog_verified_source_manifests"] = verified
+    evidence["catalog_verified_source_manifest_ids"] = [item["manifest_id"] for item in verified]
     report = build_lifecycle_audit(
         csv_manifest=manifest, lifecycle_rows=_jsonl(args.lifecycle_jsonl),
         evidence=evidence, lifecycle_sha256=hashlib.sha256(raw_lifecycle).hexdigest(),
