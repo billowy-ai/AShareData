@@ -351,3 +351,14 @@ finalize 会重新验证阶段产物哈希、行情覆盖审计文件哈希、�
     python scripts/finalize_qlib_research_dataset.py --run-dir data/derived/qlib/runs/v2
 
 最终清单是可归档和交付的版本索引，但不代表供应商全历史覆盖已得到证明，也不替代 Windows TQCenter 和本机 Qlib 的真实数据验收。
+
+
+## D09 发布制品完整性复核
+
+最终发布阶段进一步执行三类一致性门禁：
+
+- 所有阶段输出路径必须位于本次 run-dir 内；状态文件中不能登记 run-dir 外部文件作为阶段产物。
+- CSV 导出 Manifest、BIN 转换 input/output audit、DataProvider readback 的证券数和行数必须完全一致；7 个字段的读回顺序也必须一致。
+- 每个证券目录下同名的 Qlib feature BIN 文件分别登记哈希，不能因文件 basename 相同而互相覆盖；finalize 会验证阶段登记的每个 BIN 文件哈希。
+
+这些检查强化的是本次交付制品的内部一致性，不会替代来源覆盖证据或真实行情准确性验收。
