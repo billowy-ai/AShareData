@@ -132,7 +132,10 @@ Qlib CSV 导出必须传入 `--lifecycle-audit-json`。报告必须针对相同�
 现有生命周期采集入口发布的是 `security_lifecycle_events` 事件表，而不是
 `security_lifecycle` 区间表。新增准备脚本从 Catalog 中读取质量通过的事件
 Manifest，并把明确的 listing/delisting/termination 事件投影为审计器所需的
-JSONL 行；`last_trade` 不会被擅自当成退市日，也不会推算有效区间终点。
+`[valid_from, valid_to)` JSONL 区间：上市区间的 `valid_to` 仅在存在唯一明确
+退市/终止日期时才会设置；终止事件另保留为首个无效日。`last_trade` 不会被
+擅自当成退市日，也不会推算有效区间终点。多个来源给出互相矛盾的终止日期时，
+投影不选择其中任何一个，后续审计会 fail-closed。
 同时可从质量通过的 `adjustment_factors` Manifest 导出复权因子 JSONL。
 
 ```powershell
@@ -202,3 +205,6 @@ Manifest 都会阻断审计。审计报告记录已核验的 Manifest ID、数�
 
 
 当前生命周期事件采集器只发布 `security_lifecycle_events`，本轮新增的是供审计使用的保守投影文件，并未声称已建立覆盖完整的 `security_lifecycle` 正式区间数据集。后续仍需补正式区间数据集发布/质量规则，以及由上游覆盖审计自动生成来源完整性证据；在这两项完成前，生命周期门禁应保持 fail-closed。
+
+
+本轮还为审计输入读取增加了 Catalog Parquet 文件 SHA-256 校验、Manifest `row_count` 校验和数据根目录路径越界防护。所有请求的来源 Manifest 均在创建输出目录前完成读取和校验，避免因第二个来源文件损坏而留下半套审计输入。
