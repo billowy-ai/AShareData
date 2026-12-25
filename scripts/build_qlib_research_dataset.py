@@ -222,6 +222,7 @@ def run_pipeline(args) -> dict:
         "end_date": args.end_date,
         "allow_conflicts": args.allow_conflicts,
         "coverage_audit_json": str(args.coverage_audit_json.resolve()),
+        "coverage_audit_sha256": _sha256(args.coverage_audit_json),
         "catalog_path": str(args.catalog_path.resolve()),
         "data_root": str(args.data_root.resolve()),
         "schema_registry": str(args.schema_registry.resolve()),
@@ -229,11 +230,21 @@ def run_pipeline(args) -> dict:
         "qlib_root": str(args.qlib_root.resolve()) if args.qlib_root else None,
         "code_version": args.code_version or os.environ.get("ASHAREDATA_CODE_VERSION"),
     }
+    # Qlib checkout is only needed at conversion time. Exclude it from the
+    # immutable source-data fingerprint so prepare/audit can run before the
+    # local Qlib path is supplied; once conversion has completed it is locked.
+    fingerprint_config = {key: value for key, value in config.items() if key != "qlib_root"}
     fingerprint = hashlib.sha256(
-        json.dumps(config, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        json.dumps(fingerprint_config, sort_keys=True, separators=(",", ":")).encode("utf-8")
     ).hexdigest()
     state_path = root / "pipeline-state.json"
     state = _load_state(state_path, fingerprint)
+    prior_qlib_root = state.get("runtime_config", {}).get("qlib_root")
+    current_qlib_root = config["qlib_root"]
+    if ({"convert", "readback"} & set(state["completed_phases"])
+            and prior_qlib_root != current_qlib_root):
+        raise ValueError("Qlib checkout path cannot change after conversion has completed")
+    state["runtime_config"] = {"qlib_root": current_qlib_root}
     order, commands, outputs = _commands(args, root)
     state["input_config"] = config
     _write_state(state_path, state)
@@ -285,8 +296,8 @@ def main() -> None:
         parser.error("qfq mode requires --adjustment-manifest")
     if args.phase in {"convert", "readback", "all"} and not args.qlib_root:
         parser.error("--qlib-root is required for convert/readback/all phases")
-    if args.phase in {"export", "all"} and not args.coverage_audit_json.is_file():
-        parser.error("--coverage-audit-json must exist before export")
+    if not args.coverage_audit_json.is_file():
+        parser.error("--coverage-audit-json must exist before starting the pipeline")
     state = run_pipeline(args)
     print(json.dumps(state, ensure_ascii=False, indent=2))
 
