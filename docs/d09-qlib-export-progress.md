@@ -331,3 +331,23 @@ python scripts/audit_qlib_pit_inputs.py `
     python scripts/build_qlib_research_dataset.py --phase all --run-dir data/derived/qlib/runs/v2 --stock-daily-manifest <daily-manifest-id> --lifecycle-events-manifest <lifecycle-manifest-id> --coverage-audit-json <coverage-audit.json> --financial-manifest <financial-manifest-id> --shareholder-activity-manifest <activity-manifest-id> --pledge-manifest <pledge-manifest-id> --qlib-root D:\workspace\qlib
 
 PIT manifest ID 进入 pipeline 配置指纹；断点恢复时更换任一 PIT 输入必须使用新 run-dir。若没有提供 PIT manifest，阶段完全省略，纯行情 CSV/BIN 流水线保持原行为。显式提供 PIT manifest 后，审计失败会阻断本次 all 流水线，但不会改变或污染独立的价格事实数据。报告只审计已提供行的 PIT 字段可用性，coverage_claim=false 仍然成立；它不证明财务/股东历史覆盖完整，也不把质押观察日期升级为公告时间。
+
+
+## D09 Loop 补强：最终研究数据集发布清单
+
+一键编排流水线在 DataProvider 读回通过后自动执行 finalize 阶段，生成 run-dir 根目录下的 research_dataset_manifest.json。该清单不是新的行情数据副本，而是当前 Qlib CSV/BIN 制品的发布索引，汇总：
+
+- 本次不可变输入配置与配置指纹；
+- 实际执行的阶段顺序（QFQ 与可选 PIT 阶段按配置变化）；
+- 每个阶段的输出路径、SHA-256 和文件大小；
+- 行情覆盖、生命周期、复权（如适用）、PIT（如显式提供）审计状态；
+- Qlib DataProvider 读回状态、证券数、行数和字段；
+- CSV 导出区间、证券数、行数及 BIN feature 数量。
+
+finalize 会重新验证阶段产物哈希、行情覆盖审计文件哈希、审计状态、CSV 导出模式、BIN 转换状态和 DataProvider readback 状态。任一文件被替换、审计不完整或读回未通过，均不会生成成功发布清单。PIT 阶段只有显式传入财务/股东/质押 manifest 时才纳入；纯行情数据集不依赖这些可选数据。
+
+独立执行方式（正常情况下由 build 脚本自动调用）：
+
+    python scripts/finalize_qlib_research_dataset.py --run-dir data/derived/qlib/runs/v2
+
+最终清单是可归档和交付的版本索引，但不代表供应商全历史覆盖已得到证明，也不替代 Windows TQCenter 和本机 Qlib 的真实数据验收。
