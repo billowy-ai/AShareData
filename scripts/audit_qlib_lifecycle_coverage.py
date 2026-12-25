@@ -86,6 +86,9 @@ def build_lifecycle_audit(*, csv_manifest: dict, lifecycle_rows: list[dict],
         # Delisting/termination lifecycle rows begin on the first invalid day;
         # valid_to is the exclusive end of that state, not the delisting date.
         ends = [r[1] for r in rows if r[0] in {"delisting", "termination"}]
+        # A bounded listing/trading interval also stops being valid at its
+        # exclusive valid_to boundary.
+        ends.extend(r[2] for r in rows if r[0] in {"listing", "trading"} and r[2] is not None)
         if ends and min(ends) <= last:
             conflicts.append(symbol)
             continue
