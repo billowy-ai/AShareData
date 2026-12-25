@@ -217,7 +217,7 @@ python scripts/audit_qlib_lifecycle_coverage.py `
 
 复权审计输入：
 - `adjustment_factors` DERIVED JSONL，字段按 registry：`security_code/ex_date/adjustment_factor`。
-- 来源覆盖证据 JSON 必须包含 `source_coverage_verified=true`、非空 `source_manifest_ids`、与 CSV 完全一致的 `covered_symbols`、`expected_start_date`、`covered_through_date`，以及 `conflict_count/unknown_terms_count`。
+- 来源覆盖证据 JSON 必须包含 `source_coverage_verified=true`、非空 `source_manifest_ids`、与 CSV 完全一致的 `covered_symbols`、`expected_start_date`、`coverage_as_of_date`、`covered_through_date`，以及 `conflict_count/unknown_terms_count`。`coverage_as_of_date` 必须不早于导出结束日，`covered_through_date` 必须至少覆盖该 as-of 日期；历史 QFQ 导出因此必须包含导出结束日之后直到核验时点的公司行为。
 - 因子记录必须唯一且为有限正数。没有公司行为的证券允许零条因子记录，但必须由来源覆盖证据明确证明该证券在相应区间已被完整检查；不能把“无记录”自动解释成“无公司行为”。
 
 ```powershell
@@ -258,3 +258,8 @@ Manifest 都会阻断审计。审计报告记录已核验的 Manifest ID、数�
 ## 本轮来源文件完整性补强
 
 Qlib 计划阶段和最终导出阶段共用同一套 preferred daily manifest 读取逻辑。读取所有 Parquet 文件时都会校验 SHA-256、data-root 路径边界和 Catalog Manifest 总行数；文件被替换、路径越界或数据行数不符时，计划和最终导出均会失败，不会产生一个看似有效的 Qlib 数据集。
+
+
+## QFQ 复权历史窗口门禁补强
+
+QFQ 历史价格不仅依赖导出区间内的除权事件：如果导出区间截止于历史日期，截止日之后、数据核验时点之前发生的公司行为仍会改变历史复权结果。本轮将 `coverage_as_of_date` 纳入复权审计证据，要求 `coverage_as_of_date >= export_end_date` 且 `covered_through_date >= coverage_as_of_date`。只覆盖到导出结束日、但未覆盖核验时点的因子数据不能通过 QFQ 门禁。证据模板默认 `coverage_as_of_date=null`，必须根据实际来源覆盖核验填写。
