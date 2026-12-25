@@ -1,0 +1,197 @@
+#!/usr/bin/env python3
+"""Prepare Qlib lifecycle and adjustment audit inputs from quality-passed catalog manifests.
+
+This command materializes source facts only. It deliberately writes unverified
+coverage-evidence templates; it never attests that a provider's historical
+universe or date range is complete.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+from datetime import date, datetime
+from decimal import Decimal
+from pathlib import Path
+
+import pyarrow.parquet as pq
+
+from ashare_data.metadata import MetadataCatalog
+
+
+def _json_value(value):
+    if isinstance(value, (date, datetime)):
+        return value.isoformat()
+    if isinstance(value, Decimal):
+        return str(value)
+    raise TypeError(f"unsupported JSON value: {type(value).__name__}")
+
+
+def _read_manifest_rows(catalog, data_root: Path, dataset: str, manifest_id: str):
+    matches = [
+        item for item in catalog.list_manifests(dataset)
+        if item["manifest_id"] == manifest_id
+    ]
+    if not matches:
+        raise ValueError(f"manifest {manifest_id!r} is not registered for {dataset}")
+    manifest = matches[0]
+    if manifest["quality_status"] != "passed":
+        raise ValueError(f"manifest {manifest_id!r} has not passed quality checks")
+    rows = []
+    for item in catalog.list_files(manifest_id):
+        if not item["file_path"].endswith(".parquet"):
+            continue
+        path = data_root / item["file_path"]
+        if not path.is_file():
+            raise FileNotFoundError(path)
+        rows.extend(pq.read_table(path).to_pylist())
+    if not rows:
+        raise ValueError(f"manifest {manifest_id!r} contains no Parquet rows")
+    return rows
+
+
+def lifecycle_intervals_from_events(events: list[dict]) -> list[dict]:
+    """Project explicit lifecycle event dates to interval-audit observations.
+
+    This does not synthesize trading intervals or infer a termination date.
+    """
+    mapping = {
+        "listing": "listing",
+        "delisting": "delisting",
+        "termination": "termination",
+        "delist": "delisting",
+    }
+    rows = []
+    for index, event in enumerate(events):
+        kind = mapping.get(event.get("event_type"))
+        if kind is None:  # last_trade is not a confirmed delisting boundary
+            continue
+        code = event.get("security_code")
+        event_date = event.get("event_date")
+        if not isinstance(code, str) or "." not in code:
+            raise ValueError(f"lifecycle event {index} has invalid security_code")
+        if not isinstance(event_date, date):
+            try:
+                event_date = date.fromisoformat(str(event_date)[:10])
+            except ValueError as exc:
+                raise ValueError(f"lifecycle event {index} has invalid event_date") from exc
+        rows.append({
+            "security_code": code,
+            "lifecycle_type": kind,
+            "valid_from": event_date.isoformat(),
+            "valid_to": None,
+            "source": event.get("source"),
+            "source_record_id": event.get("source_record_id"),
+            "source_event_id": event.get("event_id"),
+        })
+    return sorted(rows, key=lambda row: (
+        row["security_code"], row["lifecycle_type"], row["valid_from"],
+        row["source"] or "", row["source_record_id"] or "",
+    ))
+
+
+def _write_jsonl(path: Path, rows: list[dict]):
+    with path.open("w", encoding="utf-8", newline="\n") as stream:
+        for row in rows:
+            stream.write(json.dumps(row, ensure_ascii=False, default=_json_value) + "\n")
+
+
+def prepare_inputs(*, catalog, data_root: Path, csv_manifest: dict,
+                   lifecycle_manifest_id: str, adjustment_manifest_id: str | None,
+                   output_dir: Path) -> dict:
+    if output_dir.exists() and any(output_dir.iterdir()):
+        raise ValueError("output directory must be empty; use a new versioned directory")
+    lifecycle_events = _read_manifest_rows(
+        catalog, data_root, "security_lifecycle_events", lifecycle_manifest_id,
+    )
+    lifecycle_rows = lifecycle_intervals_from_events(lifecycle_events)
+    if not lifecycle_rows:
+        raise ValueError("lifecycle event manifest contains no listing/delisting/termination facts")
+    output_dir.mkdir(parents=True, exist_ok=True)
+    lifecycle_path = output_dir / "security_lifecycle.jsonl"
+    _write_jsonl(lifecycle_path, lifecycle_rows)
+    export_symbols = sorted(item["symbol"] for item in csv_manifest.get("files", []))
+    lifecycle_observed = sorted({
+        row["security_code"].rsplit(".", 1)[1] + row["security_code"].split(".", 1)[0]
+        for row in lifecycle_rows if row["lifecycle_type"] == "listing"
+    })
+    lifecycle_evidence = {
+        "source_coverage_verified": False,
+        "source_manifest_ids": [lifecycle_manifest_id],
+        "covered_symbols": lifecycle_observed,
+        "expected_export_symbols": export_symbols,
+        "note": "Template only. Verify source universe and historical coverage before setting source_coverage_verified=true.",
+    }
+    lifecycle_evidence_path = output_dir / "lifecycle-source-coverage-evidence.json"
+    lifecycle_evidence_path.write_text(
+        json.dumps(lifecycle_evidence, ensure_ascii=False, indent=2) + "\n", encoding="utf-8",
+    )
+
+    result = {
+        "lifecycle_rows": len(lifecycle_rows),
+        "lifecycle_jsonl": str(lifecycle_path),
+        "lifecycle_evidence_template": str(lifecycle_evidence_path),
+        "lifecycle_source_manifest_ids": [lifecycle_manifest_id],
+        "adjustment_rows": None,
+    }
+    if adjustment_manifest_id:
+        factors = _read_manifest_rows(
+            catalog, data_root, "adjustment_factors", adjustment_manifest_id,
+        )
+        factor_rows = [{
+            "security_code": row["security_code"],
+            "ex_date": row["ex_date"],
+            "adjustment_factor": row["adjustment_factor"],
+        } for row in factors]
+        factor_rows.sort(key=lambda row: (row["security_code"], row["ex_date"]))
+        factor_path = output_dir / "adjustment_factors.jsonl"
+        _write_jsonl(factor_path, factor_rows)
+        observed = sorted({
+            row["security_code"].rsplit(".", 1)[1] + row["security_code"].split(".", 1)[0]
+            for row in factor_rows
+        })
+        factor_evidence = {
+            "source_coverage_verified": False,
+            "source_manifest_ids": [adjustment_manifest_id],
+            "covered_symbols": observed,
+            "expected_export_symbols": export_symbols,
+            "expected_start_date": csv_manifest.get("start_date"),
+            "covered_through_date": None,
+            "conflict_count": 0,
+            "unknown_terms_count": 0,
+            "note": "Template only. Confirm full ex-date horizon and explicit no-action securities before attesting coverage.",
+        }
+        factor_evidence_path = output_dir / "adjustment-source-coverage-evidence.json"
+        factor_evidence_path.write_text(
+            json.dumps(factor_evidence, ensure_ascii=False, indent=2) + "\n", encoding="utf-8",
+        )
+        result.update({
+            "adjustment_rows": len(factor_rows),
+            "adjustment_jsonl": str(factor_path),
+            "adjustment_evidence_template": str(factor_evidence_path),
+            "adjustment_source_manifest_ids": [adjustment_manifest_id],
+        })
+    return result
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--csv-manifest", type=Path, required=True)
+    parser.add_argument("--lifecycle-events-manifest", required=True)
+    parser.add_argument("--adjustment-manifest")
+    parser.add_argument("--catalog-path", type=Path, default=Path("metadata/catalog.duckdb"))
+    parser.add_argument("--data-root", type=Path, default=Path("data"))
+    parser.add_argument("--output-dir", type=Path, required=True)
+    args = parser.parse_args()
+    csv_manifest = json.loads(args.csv_manifest.read_text(encoding="utf-8"))
+    with MetadataCatalog(args.catalog_path) as catalog:
+        result = prepare_inputs(
+            catalog=catalog, data_root=args.data_root, csv_manifest=csv_manifest,
+            lifecycle_manifest_id=args.lifecycle_events_manifest,
+            adjustment_manifest_id=args.adjustment_manifest,
+            output_dir=args.output_dir,
+        )
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+
+
+if __name__ == "__main__":
+    main()
