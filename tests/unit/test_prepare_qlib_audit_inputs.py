@@ -1,10 +1,15 @@
 import hashlib
-from datetime import date
+from datetime import date, datetime, timezone
+from pathlib import Path
 
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-from scripts.prepare_qlib_audit_inputs import _read_manifest_rows, lifecycle_intervals_from_events
+from ashare_data.metadata import MetadataCatalog, build_manifest, file_record
+from ashare_data.schema.registry import load_registry
+from scripts.prepare_qlib_audit_inputs import (
+    _read_manifest_rows, lifecycle_intervals_from_events, prepare_inputs,
+)
 
 
 def test_lifecycle_interval_projection_preserves_source_facts_without_inference():
@@ -142,3 +147,73 @@ def test_manifest_input_reader_rejects_path_traversal(tmp_path):
         assert "escapes data root" in str(exc)
     else:
         raise AssertionError("manifest path traversal must be rejected")
+
+
+
+def test_prepare_inputs_publishes_catalogued_lifecycle_interval_dataset(tmp_path):
+    root = Path(__file__).resolve().parents[2]
+    data_root = tmp_path / "data"
+    source_dir = data_root / "normalized" / "security_lifecycle_events"
+    source_dir.mkdir(parents=True)
+    source_path = source_dir / "part.parquet"
+    events = [
+        {
+            "event_id": "listing-1", "security_code": "600000.SH",
+            "event_type": "listing", "event_date": date(1999, 11, 10),
+            "source": "tqcenter", "source_record_id": "600000.SH",
+        },
+        {
+            "event_id": "delist-1", "security_code": "600000.SH",
+            "event_type": "delisting", "event_date": date(2025, 2, 3),
+            "source": "exchange", "source_record_id": "delist-1",
+        },
+    ]
+    pq.write_table(pa.Table.from_pylist(events), source_path)
+    registry = load_registry(root / "configs/schemas/registry.yaml")
+    source_file = file_record(source_path, root=data_root, row_count=len(events))
+    parent = build_manifest(
+        dataset_name="security_lifecycle_events", dataset_version="1.0.0",
+        layer="NORMALIZED", source_id="tqcenter",
+        collected_at=datetime.now(timezone.utc), run_id="lifecycle-source-test",
+        schema_registry_version=registry["schema_registry_version"],
+        code_version="test", files=[source_file], row_count=len(events),
+        quality_status="passed",
+    )
+    catalog_path = tmp_path / "metadata" / "catalog.duckdb"
+    with MetadataCatalog(catalog_path) as catalog:
+        catalog.register_source({
+            "source_id": "tqcenter", "name": "TQCenter",
+            "source_type": "local", "status": "active", "priority": 1,
+            "domains": ["security_lifecycle"], "notes": "test fixture",
+        })
+        catalog.register_manifest(parent)
+        output_dir = data_root / "derived" / "qlib" / "audit-inputs" / "v1"
+        result = prepare_inputs(
+            catalog=catalog, data_root=data_root,
+            csv_manifest={
+                "format": "qlib_csv", "start_date": "2020-01-01",
+                "end_date": "2026-12-31",
+                "files": [{
+                    "symbol": "SH600000", "first_date": "2020-01-02",
+                    "last_date": "2026-12-30",
+                }],
+            },
+            lifecycle_manifest_id=parent.manifest_id,
+            adjustment_manifest_id=None, output_dir=output_dir,
+            schema_registry_path=root / "configs/schemas/registry.yaml",
+            manifest_root=tmp_path / "metadata" / "manifests",
+            code_version="test",
+        )
+        interval_id = result["lifecycle_interval_manifest_id"]
+        interval_manifest = catalog.list_manifests("security_lifecycle_intervals")[0]
+        assert interval_manifest["manifest_id"] == interval_id
+        assert interval_manifest["quality_status"] == "passed"
+        assert catalog.lineage(interval_id) == [parent.manifest_id]
+        interval_rows = pq.read_table(result["lifecycle_interval_parquet"]).to_pylist()
+        listing = next(row for row in interval_rows if row["lifecycle_type"] == "listing")
+        assert listing["valid_to"] == date(2025, 2, 3)
+        assert "delist-1" in listing["valid_to_evidence_json"]
+        evidence = __import__("json").loads(
+            Path(result["lifecycle_evidence_template"]).read_text(encoding="utf-8")
+        )
+        assert evidence["source_manifest_ids"] == [interval_id]
