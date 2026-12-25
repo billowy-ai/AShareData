@@ -22,6 +22,7 @@ def test_lifecycle_audit_requires_matching_verified_source_evidence():
     evidence = {
         "source_coverage_verified": True,
         "source_manifest_ids": ["lifecycle-manifest-1"],
+        "catalog_verified_source_manifest_ids": ["lifecycle-manifest-1"],
         "covered_symbols": ["SH600000"],
     }
     rows = [{
@@ -59,6 +60,7 @@ def test_lifecycle_audit_rejects_delisting_before_last_exported_bar():
     evidence = {
         "source_coverage_verified": True,
         "source_manifest_ids": ["manifest-1"],
+        "catalog_verified_source_manifest_ids": ["manifest-1"],
         "covered_symbols": ["SH600000"],
     }
     report = build_lifecycle_audit(
@@ -73,6 +75,7 @@ def test_adjustment_audit_requires_exact_security_universe_and_horizon():
     evidence = {
         "source_coverage_verified": True,
         "source_manifest_ids": ["adjustment-manifest-1"],
+        "catalog_verified_source_manifest_ids": ["adjustment-manifest-1"],
         "covered_symbols": ["SH600000"],
         "expected_start_date": "2020-01-01",
         "covered_through_date": "2027-01-01",
