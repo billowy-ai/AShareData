@@ -87,7 +87,9 @@ def verify_release_bundle(run_dir: Path, manifest_path: Path | None = None) -> d
     if manifest.get("artifact_count") != len(artifacts):
         raise ValueError("release artifact_count does not match artifact inventory")
     if version == "1.2.0":
-        coverage = manifest.get("audit_summary", {}).get("market_daily_coverage", {})
+        audit_summary = manifest.get("audit_summary")
+        coverage = (audit_summary.get("market_daily_coverage")
+                    if isinstance(audit_summary, dict) else None)
         coverage_path = coverage.get("path") if isinstance(coverage, dict) else None
         if not isinstance(coverage_path, str) or coverage_path not in seen:
             raise ValueError("release bundle is missing its packaged market coverage audit")
