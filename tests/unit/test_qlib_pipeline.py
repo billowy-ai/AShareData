@@ -424,3 +424,19 @@ def test_release_manifest_rejects_symlink_phase_output(tmp_path):
     }
     with pytest.raises(ValueError, match="symlink path component"):
         _verify_phase_outputs(state, ["plan"], run)
+
+
+def test_pipeline_rejects_symlinked_market_coverage_input(tmp_path):
+    from scripts.build_qlib_research_dataset import run_pipeline
+
+    args = _args(tmp_path)
+    real = args.coverage_audit_json
+    link = tmp_path / "coverage-link.json"
+    try:
+        link.symlink_to(real)
+    except (OSError, NotImplementedError):
+        pytest.skip("symlinks are unavailable on this platform")
+    args.coverage_audit_json = link
+    args.run_dir = tmp_path / "run"
+    with pytest.raises(ValueError, match="symlink path component"):
+        run_pipeline(args)
