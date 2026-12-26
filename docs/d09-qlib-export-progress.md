@@ -378,3 +378,5 @@ python scripts/verify_qlib_release_bundle.py --run-dir data/derived/qlib/runs/v2
 ```
 
 校验器拒绝绝对路径、目录穿越、符号链接逃逸、重复制品路径、缺失文件、哈希/尺寸不符和制品数量不一致。它只证明发布包内登记制品未损坏；不会在缺少原始数据目录/MetadataCatalog 的情况下重新证明供应商覆盖、行情真实性或 PIT 证据。迁移时应完整复制 run-dir，不能只复制最终 JSON。
+
+发布清单 schema 已升至 1.1.0，并显式声明 `artifact_path_format=run_dir_relative_posix`；旧版绝对路径清单不会被新迁移校验器误判为可移植包。
