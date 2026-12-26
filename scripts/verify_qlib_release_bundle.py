@@ -45,7 +45,10 @@ def verify_release_bundle(run_dir: Path, manifest_path: Path | None = None) -> d
         if not isinstance(relative, str) or not relative:
             raise ValueError("release artifact path must be a non-empty relative path")
         posix = PurePosixPath(relative)
-        if posix.is_absolute() or ".." in posix.parts or "\\" in relative:
+        if (posix.is_absolute() or PureWindowsPath(relative).is_absolute()
+                or bool(PureWindowsPath(relative).drive) or ".." in posix.parts
+                or "." in relative.split("/") or posix.as_posix() != relative
+                or "\\" in relative):
             raise ValueError(f"release artifact path is not a safe relative path: {relative}")
         if relative in seen:
             raise ValueError(f"duplicate release artifact path: {relative}")
