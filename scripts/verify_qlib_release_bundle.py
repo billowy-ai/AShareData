@@ -16,9 +16,20 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
+def _reject_symlink_components(root: Path, parts: tuple[str, ...], relative: str) -> None:
+    current = root
+    for part in parts:
+        current = current / part
+        if current.is_symlink():
+            raise ValueError(f"release artifact path traverses a symlink: {relative}")
+
+
 def verify_release_bundle(run_dir: Path, manifest_path: Path | None = None) -> dict:
     root = run_dir.resolve()
-    manifest_file = (manifest_path or root / "research_dataset_manifest.json").resolve()
+    manifest_candidate = manifest_path or root / "research_dataset_manifest.json"
+    if manifest_candidate.is_symlink():
+        raise ValueError("release manifest must not be a symlink")
+    manifest_file = manifest_candidate.resolve()
     try:
         manifest_file.relative_to(root)
     except ValueError as exc:
@@ -55,9 +66,10 @@ def verify_release_bundle(run_dir: Path, manifest_path: Path | None = None) -> d
         if relative in seen:
             raise ValueError(f"duplicate release artifact path: {relative}")
         seen.add(relative)
-        target = (root / Path(*posix.parts)).resolve()
+        _reject_symlink_components(root, posix.parts, relative)
+        target = root.joinpath(*posix.parts)
         try:
-            target.relative_to(root)
+            target.resolve().relative_to(root)
         except ValueError as exc:
             raise ValueError(f"release artifact escapes bundle directory: {relative}") from exc
         expected_hash = item.get("sha256")
@@ -66,7 +78,8 @@ def verify_release_bundle(run_dir: Path, manifest_path: Path | None = None) -> d
             raise ValueError(f"release artifact is missing: {relative}")
         if not isinstance(expected_hash, str) or _sha256(target) != expected_hash:
             raise ValueError(f"release artifact SHA-256 mismatch: {relative}")
-        if not isinstance(expected_size, int) or target.stat().st_size != expected_size:
+        if (not isinstance(expected_size, int) or isinstance(expected_size, bool)
+                or expected_size < 0 or target.stat().st_size != expected_size):
             raise ValueError(f"release artifact size mismatch: {relative}")
         verified.append(relative)
 
