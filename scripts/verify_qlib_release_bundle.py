@@ -91,8 +91,21 @@ def verify_release_bundle(run_dir: Path, manifest_path: Path | None = None) -> d
         coverage = (audit_summary.get("market_daily_coverage")
                     if isinstance(audit_summary, dict) else None)
         coverage_path = coverage.get("path") if isinstance(coverage, dict) else None
-        if not isinstance(coverage_path, str) or coverage_path not in seen:
+        inventory_item = next((item for item in artifacts
+                               if isinstance(item, dict) and item.get("path") == coverage_path), None)
+        if not isinstance(coverage_path, str) or inventory_item is None:
             raise ValueError("release bundle is missing its packaged market coverage audit")
+        if (coverage.get("sha256") != inventory_item.get("sha256")
+                or coverage.get("source_sha256") != inventory_item.get("sha256")):
+            raise ValueError("market coverage audit summary hash does not match its packaged artifact")
+
+        lineage = manifest.get("source_lineage")
+        input_config = manifest.get("input_config")
+        stock_lineage = (lineage.get("stock_daily_preferred")
+                         if isinstance(lineage, dict) else None)
+        if (not isinstance(input_config, dict) or not isinstance(stock_lineage, dict)
+                or stock_lineage.get("manifest_id") != input_config.get("stock_daily_manifest")):
+            raise ValueError("release source lineage does not match its pipeline input configuration")
     return {
         "status": "verified",
         "manifest": str(manifest_file),
