@@ -66,11 +66,30 @@ def _verify_record(record: dict) -> None:
             raise ValueError(f"completed phase output changed or missing: {label} ({path})")
 
 
+def _ensure_phase_outputs_absent(name: str, outputs: list[Path]) -> None:
+    """Fail closed when an incomplete phase left files in its output location."""
+    for path in outputs:
+        _assert_no_symlink_components(path)
+        if path.exists() or path.is_symlink():
+            raise ValueError(
+                f"incomplete phase {name} has a pre-existing output: {path}; "
+                "inspect the partial run and use a new run directory"
+            )
+    if name in {"export", "convert"} and outputs:
+        output_dir = outputs[0].parent
+        if output_dir.exists() and any(output_dir.iterdir()):
+            raise ValueError(
+                f"incomplete phase {name} has files in its output directory: {output_dir}; "
+                "inspect the partial run and use a new run directory"
+            )
+
+
 def _execute_phase(name: str, command: list[str], outputs: list[Path], *,
                    cwd: Path, state: dict, state_path: Path) -> None:
     if name in state["completed_phases"]:
         _verify_record(state["phase_records"].get(name, {}))
         return
+    _ensure_phase_outputs_absent(name, outputs)
     state["status"] = f"running:{name}"
     state["current_phase"] = name
     state["updated_at"] = datetime.now(timezone.utc).isoformat()
