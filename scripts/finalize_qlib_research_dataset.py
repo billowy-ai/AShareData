@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -15,6 +16,51 @@ def _sha256(path: Path) -> str:
         for chunk in iter(lambda: stream.read(1024 * 1024), b""):
             digest.update(chunk)
     return digest.hexdigest()
+
+
+def _assert_no_symlink_components(path: Path) -> None:
+    """Reject symlinks in every existing component of an evidence path."""
+    absolute = Path(os.path.abspath(path))
+    for candidate in (absolute, *absolute.parents):
+        try:
+            if candidate.is_symlink():
+                raise ValueError(f"symlink path component is not allowed: {candidate}")
+        except OSError as exc:
+            raise ValueError(f"cannot inspect evidence path component: {candidate}") from exc
+
+
+def _package_coverage_audit(run_dir: Path, source_path: Path, expected_sha256: str) -> tuple[Path, dict]:
+    """Snapshot external coverage evidence into the portable release directory."""
+    source_path = Path(os.path.abspath(source_path))
+    _assert_no_symlink_components(source_path)
+    if not source_path.is_file() or not expected_sha256 or _sha256(source_path) != expected_sha256:
+        raise ValueError("market coverage audit changed since pipeline initialization")
+
+    audits_dir = run_dir / "audits"
+    _assert_no_symlink_components(audits_dir)
+    audits_dir.mkdir(parents=True, exist_ok=True)
+    snapshot = audits_dir / "market-daily-coverage.json"
+    _assert_no_symlink_components(snapshot)
+    payload = source_path.read_bytes()
+    if snapshot.exists():
+        if not snapshot.is_file() or snapshot.read_bytes() != payload:
+            raise ValueError("packaged market coverage audit snapshot was modified")
+    else:
+        temporary = audits_dir / ".market-daily-coverage.json.tmp"
+        _assert_no_symlink_components(temporary)
+        if temporary.exists():
+            raise ValueError("stale market coverage audit snapshot temporary file exists")
+        temporary.write_bytes(payload)
+        temporary.replace(snapshot)
+    digest = _sha256(snapshot)
+    if digest != expected_sha256:
+        raise ValueError("packaged market coverage audit hash does not match source evidence")
+    return snapshot, {
+        "path": snapshot.relative_to(run_dir).as_posix(),
+        "sha256": digest,
+        "size_bytes": snapshot.stat().st_size,
+        "source_sha256": expected_sha256,
+    }
 
 
 def _read_json(path: Path) -> dict:
@@ -90,9 +136,10 @@ def build_release_manifest(run_dir: Path, state_path: Path, output_path: Path) -
     artifacts = _verify_phase_outputs(state, required, run_dir)
 
     coverage_path = Path(config["coverage_audit_json"])
-    if not coverage_path.is_file() or _sha256(coverage_path) != config.get("coverage_audit_sha256"):
-        raise ValueError("market coverage audit changed since pipeline initialization")
-    coverage = _read_json(coverage_path)
+    coverage_snapshot, coverage_artifact = _package_coverage_audit(
+        run_dir, coverage_path, config.get("coverage_audit_sha256")
+    )
+    coverage = _read_json(coverage_snapshot)
     if "coverage_audit" in coverage:
         coverage = coverage["coverage_audit"]
     if coverage.get("status") != "complete":
@@ -152,8 +199,14 @@ def build_release_manifest(run_dir: Path, state_path: Path, output_path: Path) -
             or output_audit.get("calendar_rows") != input_audit.get("calendar_date_count")):
         raise ValueError("Qlib BIN dimensions differ from conversion input audit")
 
+    artifacts.append({
+        "phase": "audit-snapshot",
+        "label": "market-daily-coverage",
+        **coverage_artifact,
+    })
+
     report = {
-        "manifest_version": "1.1.0",
+        "manifest_version": "1.2.0",
         "artifact_path_format": "run_dir_relative_posix",
         "status": "completed",
         "dataset_type": "qlib_daily_price_provider",
@@ -167,7 +220,9 @@ def build_release_manifest(run_dir: Path, state_path: Path, output_path: Path) -
         "audit_summary": {
             "market_daily_coverage": {
                 "status": coverage.get("status"),
-                "sha256": config["coverage_audit_sha256"],
+                "path": coverage_artifact["path"],
+                "sha256": coverage_artifact["sha256"],
+                "source_sha256": coverage_artifact["source_sha256"],
             },
             "security_lifecycle": {
                 "status": lifecycle.get("status"),
