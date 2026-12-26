@@ -31,8 +31,10 @@ def verify_release_bundle(run_dir: Path, manifest_path: Path | None = None) -> d
         raise ValueError("release manifest is not valid JSON") from exc
     if not isinstance(manifest, dict):
         raise ValueError("release manifest must be a JSON object")
-    if manifest.get("manifest_version") != "1.0.0" or manifest.get("status") != "completed":
+    if manifest.get("manifest_version") != "1.1.0" or manifest.get("status") != "completed":
         raise ValueError("release manifest version/status is not verifiable")
+    if manifest.get("artifact_path_format") != "run_dir_relative_posix":
+        raise ValueError("release artifact path format is not portable")
     artifacts = manifest.get("artifacts")
     if not isinstance(artifacts, list) or not artifacts:
         raise ValueError("release manifest has no artifact inventory")
