@@ -159,8 +159,6 @@ def build_release_manifest(run_dir: Path, state_path: Path, output_path: Path) -
         adjustment_sha256 = _sha256(adjustment_path)
         if adjustment.get("status") != "complete":
             raise ValueError("adjustment coverage audit is not complete")
-        if export.get("adjustment_audit_sha256") != adjustment_sha256:
-            raise ValueError("Qlib export adjustment audit hash differs from packaged adjustment evidence")
     pit = None
     if has_pit:
         pit = _read_json(audits_dir / "pit-inputs.json")
@@ -183,6 +181,8 @@ def build_release_manifest(run_dir: Path, state_path: Path, output_path: Path) -
         raise ValueError("Qlib export lifecycle audit hash differs from packaged lifecycle evidence")
     if config.get("price_mode") == "qfq" and export.get("adjustment_manifest_id") != config.get("adjustment_manifest"):
         raise ValueError("Qlib export adjustment source manifest differs from pipeline configuration")
+    if config.get("price_mode") == "qfq" and export.get("adjustment_audit_sha256") != adjustment_sha256:
+        raise ValueError("Qlib export adjustment audit hash differs from packaged adjustment evidence")
     if conversion.get("status") != "completed":
         raise ValueError("Qlib BIN conversion is not completed")
     if readback.get("status") != "passed":
