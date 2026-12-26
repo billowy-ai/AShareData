@@ -151,8 +151,14 @@ def test_release_bundle_v12_requires_packaged_market_coverage_audit(tmp_path):
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     manifest["manifest_version"] = "1.2.0"
     manifest["audit_summary"] = {
-        "market_daily_coverage": {"path": "audits/market-daily-coverage.json"}
+        "market_daily_coverage": {
+            "path": "audits/market-daily-coverage.json",
+            "sha256": hashlib.sha256(artifact.read_bytes()).hexdigest(),
+            "source_sha256": hashlib.sha256(artifact.read_bytes()).hexdigest(),
+        }
     }
+    manifest["input_config"] = {"stock_daily_manifest": "daily-1"}
+    manifest["source_lineage"] = {"stock_daily_preferred": {"manifest_id": "daily-1"}}
     manifest["artifacts"].append({
         "phase": "audit-snapshot",
         "label": "market-daily-coverage",
@@ -168,4 +174,16 @@ def test_release_bundle_v12_requires_packaged_market_coverage_audit(tmp_path):
     manifest["artifact_count"] = 1
     manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
     with pytest.raises(ValueError, match="missing its packaged market coverage audit"):
+        verify_release_bundle(tmp_path)
+
+    manifest["artifacts"].append({
+        "phase": "audit-snapshot", "label": "market-daily-coverage",
+        "path": "audits/market-daily-coverage.json",
+        "sha256": hashlib.sha256(artifact.read_bytes()).hexdigest(),
+        "size_bytes": artifact.stat().st_size,
+    })
+    manifest["artifact_count"] = 2
+    manifest["audit_summary"]["market_daily_coverage"]["sha256"] = "0" * 64
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+    with pytest.raises(ValueError, match="summary hash does not match"):
         verify_release_bundle(tmp_path)
