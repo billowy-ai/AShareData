@@ -440,3 +440,28 @@ def test_pipeline_rejects_symlinked_market_coverage_input(tmp_path):
     args.run_dir = tmp_path / "run"
     with pytest.raises(ValueError, match="symlink path component"):
         run_pipeline(args)
+
+
+def test_pipeline_checkpoint_rejects_symlinked_phase_output(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from scripts.build_qlib_research_dataset import _execute_phase
+
+    run = tmp_path / "run"
+    run.mkdir()
+    target = run / "real.json"
+    target.write_text("inside", encoding="utf-8")
+    alias = run / "alias.json"
+    try:
+        alias.symlink_to(target.name)
+    except (OSError, NotImplementedError):
+        pytest.skip("symlinks are unavailable on this platform")
+    monkeypatch.setattr(
+        "scripts.build_qlib_research_dataset.subprocess.run",
+        lambda *args, **kwargs: SimpleNamespace(returncode=0),
+    )
+    state = {"completed_phases": [], "phase_records": {}}
+    with pytest.raises(ValueError, match="symlink path component"):
+        _execute_phase(
+            "plan", ["python", "plan"], [alias], cwd=tmp_path,
+            state=state, state_path=run / "pipeline-state.json",
+        )
