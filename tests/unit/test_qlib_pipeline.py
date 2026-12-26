@@ -335,3 +335,17 @@ def test_convert_phase_records_same_named_bins_for_each_instrument(tmp_path, mon
     assert len(outputs) == 5
     assert any("SH600000/open.day.bin" in label for label in outputs)
     assert any("SZ000001/open.day.bin" in label for label in outputs)
+
+
+
+def test_release_manifest_rejects_output_outside_run_directory(tmp_path):
+    from scripts.finalize_qlib_research_dataset import build_release_manifest
+
+    run = tmp_path / "run"
+    state = _write_json(run / "pipeline-state.json", {
+        "completed_phases": [],
+        "phase_records": {},
+        "input_config": {},
+    })
+    with pytest.raises(ValueError, match="release manifest path must be inside"):
+        build_release_manifest(run, state, tmp_path / "outside.json")
