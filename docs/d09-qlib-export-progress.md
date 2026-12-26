@@ -365,3 +365,16 @@ finalize 会重新验证阶段产物哈希、行情覆盖审计文件哈希、�
 
 
 Qlib DataProvider readback 还会拒绝转换 Manifest 中越出 provider 目录的 feature BIN 路径，避免通过篡改相对路径将目录外文件纳入哈希核验。
+
+
+## D09 Loop 补强：可迁移发布包独立校验
+
+最终发布清单中的制品路径改为相对于 run-dir 的 POSIX 路径，不再绑定生成机器的绝对目录。这样完整复制 run-dir 后，可以在另一台 Windows/Linux 主机上独立核对 CSV、审计报告、转换清单、BIN 文件和 DataProvider 读回报告的 SHA-256 与文件尺寸。
+
+新增 `scripts/verify_qlib_release_bundle.py`：
+
+```powershell
+python scripts/verify_qlib_release_bundle.py --run-dir data/derived/qlib/runs/v2
+```
+
+校验器拒绝绝对路径、目录穿越、符号链接逃逸、重复制品路径、缺失文件、哈希/尺寸不符和制品数量不一致。它只证明发布包内登记制品未损坏；不会在缺少原始数据目录/MetadataCatalog 的情况下重新证明供应商覆盖、行情真实性或 PIT 证据。迁移时应完整复制 run-dir，不能只复制最终 JSON。
