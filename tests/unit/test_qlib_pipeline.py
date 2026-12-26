@@ -218,6 +218,9 @@ def test_release_manifest_requires_all_artifact_hashes_and_provider_readback(tmp
 
     manifest = build_release_manifest(run, state_path, run / "research_dataset_manifest.json")
     assert manifest["status"] == "completed"
+    assert manifest["manifest_version"] == "1.1.0"
+    assert manifest["artifact_path_format"] == "run_dir_relative_posix"
+    assert all(not Path(item["path"]).is_absolute() for item in manifest["artifacts"])
     assert manifest["dataset_type"] == "qlib_daily_price_provider"
     assert manifest["dataset_summary"]["instrument_count"] == 1
     assert manifest["audit_summary"]["point_in_time_inputs"] is None
