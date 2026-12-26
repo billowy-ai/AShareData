@@ -42,7 +42,8 @@ def verify_release_bundle(run_dir: Path, manifest_path: Path | None = None) -> d
         raise ValueError("release manifest is not valid JSON") from exc
     if not isinstance(manifest, dict):
         raise ValueError("release manifest must be a JSON object")
-    if manifest.get("manifest_version") != "1.1.0" or manifest.get("status") != "completed":
+    version = manifest.get("manifest_version")
+    if version not in {"1.1.0", "1.2.0"} or manifest.get("status") != "completed":
         raise ValueError("release manifest version/status is not verifiable")
     if manifest.get("artifact_path_format") != "run_dir_relative_posix":
         raise ValueError("release artifact path format is not portable")
@@ -85,6 +86,11 @@ def verify_release_bundle(run_dir: Path, manifest_path: Path | None = None) -> d
 
     if manifest.get("artifact_count") != len(artifacts):
         raise ValueError("release artifact_count does not match artifact inventory")
+    if version == "1.2.0":
+        coverage = manifest.get("audit_summary", {}).get("market_daily_coverage", {})
+        coverage_path = coverage.get("path") if isinstance(coverage, dict) else None
+        if not isinstance(coverage_path, str) or coverage_path not in seen:
+            raise ValueError("release bundle is missing its packaged market coverage audit")
     return {
         "status": "verified",
         "manifest": str(manifest_file),
