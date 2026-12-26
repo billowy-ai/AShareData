@@ -102,6 +102,7 @@ def _execute_phase(name: str, command: list[str], outputs: list[Path], *,
             for item in output_audit.get("feature_files", [])
         )
     for path in phase_outputs:
+        _assert_no_symlink_components(path)
         if not path.is_file():
             raise RuntimeError(f"{name} completed but expected output is missing: {path}")
         # Absolute-path keys avoid collisions such as features/SH600000/open.day.bin
