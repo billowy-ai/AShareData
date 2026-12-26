@@ -218,12 +218,18 @@ def test_release_manifest_requires_all_artifact_hashes_and_provider_readback(tmp
 
     manifest = build_release_manifest(run, state_path, run / "research_dataset_manifest.json")
     assert manifest["status"] == "completed"
-    assert manifest["manifest_version"] == "1.1.0"
+    assert manifest["manifest_version"] == "1.2.0"
     assert manifest["artifact_path_format"] == "run_dir_relative_posix"
     assert all(not Path(item["path"]).is_absolute() for item in manifest["artifacts"])
     assert manifest["dataset_type"] == "qlib_daily_price_provider"
     assert manifest["dataset_summary"]["instrument_count"] == 1
     assert manifest["audit_summary"]["point_in_time_inputs"] is None
+    coverage_record = manifest["audit_summary"]["market_daily_coverage"]
+    assert coverage_record["path"] == "audits/market-daily-coverage.json"
+    assert coverage_record["sha256"] == coverage_record["source_sha256"]
+    packaged_coverage = run / coverage_record["path"]
+    assert packaged_coverage.read_bytes() == coverage.read_bytes()
+    assert any(item["path"] == coverage_record["path"] for item in manifest["artifacts"])
 
 
 def test_release_manifest_rejects_modified_phase_artifact(tmp_path):
@@ -349,3 +355,34 @@ def test_release_manifest_rejects_output_outside_run_directory(tmp_path):
     })
     with pytest.raises(ValueError, match="release manifest path must be inside"):
         build_release_manifest(run, state, tmp_path / "outside.json")
+
+
+def test_coverage_audit_snapshot_is_immutable_and_rejects_symlink_paths(tmp_path):
+    import hashlib
+    from scripts.finalize_qlib_research_dataset import _package_coverage_audit
+
+    run = tmp_path / "run"
+    source = _write_json(tmp_path / "coverage.json", {"status": "complete"})
+    digest = hashlib.sha256(source.read_bytes()).hexdigest()
+    snapshot, record = _package_coverage_audit(run, source, digest)
+    assert snapshot.read_bytes() == source.read_bytes()
+    assert record["path"] == "audits/market-daily-coverage.json"
+
+    snapshot.write_text('{"status":"tampered"}', encoding="utf-8")
+    with pytest.raises(ValueError, match="snapshot was modified"):
+        _package_coverage_audit(run, source, digest)
+
+
+def test_coverage_audit_snapshot_rejects_symlink_source(tmp_path):
+    import hashlib
+    from scripts.finalize_qlib_research_dataset import _package_coverage_audit
+
+    real_source = _write_json(tmp_path / "real-coverage.json", {"status": "complete"})
+    link = tmp_path / "coverage-link.json"
+    try:
+        link.symlink_to(real_source)
+    except (OSError, NotImplementedError):
+        pytest.skip("symlinks are unavailable on this platform")
+    digest = hashlib.sha256(real_source.read_bytes()).hexdigest()
+    with pytest.raises(ValueError, match="symlink path component"):
+        _package_coverage_audit(tmp_path / "run", link, digest)
