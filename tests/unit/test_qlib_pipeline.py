@@ -332,21 +332,22 @@ def test_convert_phase_records_same_named_bins_for_each_instrument(tmp_path, mon
         "features/SH600000/open.day.bin",
         "features/SZ000001/open.day.bin",
     ]
-    for relative in files:
-        target = bin_dir / relative
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(relative.encode())
-    (bin_dir / "calendars").mkdir(parents=True)
-    (bin_dir / "instruments").mkdir(parents=True)
-    (bin_dir / "calendars" / "day.txt").write_text("2020-01-01\n", encoding="utf-8")
-    (bin_dir / "instruments" / "all.txt").write_text("SH600000\nSZ000001\n", encoding="utf-8")
-    manifest.write_text(json.dumps({
-        "output_audit": {"feature_files": [{"file": name} for name in files]}
-    }), encoding="utf-8")
-    monkeypatch.setattr(
-        "scripts.build_qlib_research_dataset.subprocess.run",
-        lambda *args, **kwargs: SimpleNamespace(returncode=0),
-    )
+
+    def fake_convert(*args, **kwargs):
+        for relative in files:
+            target = bin_dir / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(relative.encode())
+        (bin_dir / "calendars").mkdir(parents=True)
+        (bin_dir / "instruments").mkdir(parents=True)
+        (bin_dir / "calendars" / "day.txt").write_text("2020-01-01\\n", encoding="utf-8")
+        (bin_dir / "instruments" / "all.txt").write_text("SH600000\\nSZ000001\\n", encoding="utf-8")
+        manifest.write_text(json.dumps({
+            "output_audit": {"feature_files": [{"file": name} for name in files]}
+        }), encoding="utf-8")
+        return SimpleNamespace(returncode=0)
+
+    monkeypatch.setattr("scripts.build_qlib_research_dataset.subprocess.run", fake_convert)
     state = {"completed_phases": [], "phase_records": {}}
     _execute_phase(
         "convert", ["python", "convert"], [manifest], cwd=tmp_path,
