@@ -412,3 +412,10 @@ Bundle verifier 继续兼容 1.1.0 旧包；对 1.2.0 新包，额外要求 `aud
 finalize 不再只汇总审计状态，还会将 Qlib 导出 Manifest 与本次流水线配置、随包审计文件做交叉校验：preferred daily Manifest ID 必须与 pipeline 输入一致；市场覆盖审计 SHA-256 必须与初始化时锁定的外部证据一致；生命周期审计 SHA-256 必须与导出 Manifest 记录一致；QFQ 模式还会校验 adjustment Manifest ID 和 adjustment audit SHA-256。发布清单新增 `source_lineage`，明确列出行情源 Manifest、生命周期审计核验过的来源 Manifest、复权来源 Manifest，以及显式提供的 PIT 数据集 Manifest ID。
 
 阶段输出的路径校验同时拒绝符号链接组件，避免通过 run-dir 内部 symlink 将外部文件伪装成阶段产物。上述 lineage 是 ID/哈希绑定，不会虚构 Catalog 中不存在的 Manifest 文件哈希；真实来源数据内容仍需依赖 Catalog 与原始审计环境核验。
+
+
+## D09 Loop 补强：部分产物恢复保护
+
+编排器在启动任何未完成阶段前，会先检查该阶段预期输出是否已经存在；export/convert 还会检查 CSV/BIN 输出目录是否残留其他文件。若上一次运行失败或进程中断留下了部分计划、CSV、BIN、Manifest 或读回报告，恢复操作会明确拒绝覆盖，并提示检查残留目录后使用新的 run-dir。已完成阶段仍按记录的 SHA-256 校验并跳过，不受该规则影响。
+
+这是一种保守恢复策略：不自动删除、不猜测哪些残留文件可复用，也不把部分生成的 CSV/BIN 当作成功阶段。回归测试覆盖 plan 单文件残留和 CSV 目录部分写入两种失败恢复路径。
