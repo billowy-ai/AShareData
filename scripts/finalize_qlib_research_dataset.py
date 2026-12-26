@@ -147,7 +147,8 @@ def build_release_manifest(run_dir: Path, state_path: Path, output_path: Path) -
         raise ValueError("Qlib BIN dimensions differ from conversion input audit")
 
     report = {
-        "manifest_version": "1.0.0",
+        "manifest_version": "1.1.0",
+        "artifact_path_format": "run_dir_relative_posix",
         "status": "completed",
         "dataset_type": "qlib_daily_price_provider",
         "generated_at": datetime.now(timezone.utc).isoformat(),
