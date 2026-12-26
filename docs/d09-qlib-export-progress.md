@@ -380,3 +380,21 @@ python scripts/verify_qlib_release_bundle.py --run-dir data/derived/qlib/runs/v2
 校验器拒绝绝对路径、目录穿越、符号链接逃逸、重复制品路径、缺失文件、哈希/尺寸不符和制品数量不一致。它只证明发布包内登记制品未损坏；不会在缺少原始数据目录/MetadataCatalog 的情况下重新证明供应商覆盖、行情真实性或 PIT 证据。迁移时应完整复制 run-dir，不能只复制最终 JSON。
 
 发布清单 schema 已升至 1.1.0，并显式声明 `artifact_path_format=run_dir_relative_posix`；旧版绝对路径清单不会被新迁移校验器误判为可移植包。
+
+
+### Windows 真实环境验收的发布包交付步骤
+
+最小验收样本跑完 `--phase all` 并生成 `research_dataset_manifest.json` 后，先在 Windows 本机执行：
+
+```powershell
+python scripts/verify_qlib_release_bundle.py --run-dir data/derived/qlib/runs/v2
+```
+
+预期输出 `status=verified`。然后将整个 `runs/v2` 目录作为一个完整目录交付（至少包含最终清单及其登记的全部 artifacts），不要只上传 CSV 或单独的 JSON。目录可改名、可复制到其他机器；相对路径和 SHA-256 不依赖原始绝对路径。
+
+验收时分开记录三种结果：
+1. **Bundle integrity**：迁移后的发布包文件哈希/尺寸一致。
+2. **Provider readback**：官方 Qlib DataProvider 对 CSV 的逐证券、逐日期、逐字段读回通过。
+3. **Source/data acceptance**：TQCenter 接口字段、单位、历史覆盖、复权与生命周期来源证据经 Windows 实际数据核验。
+
+独立 bundle verifier 只覆盖第 1 项；不能替代第 2、3 项，也不会把 CI 通过标记成真实数据验收通过。
