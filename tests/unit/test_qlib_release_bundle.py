@@ -12,7 +12,8 @@ def _write_bundle(root: Path, relative: str = "csv/sample.csv"):
     artifact.parent.mkdir(parents=True, exist_ok=True)
     artifact.write_bytes(b"sample-data")
     manifest = {
-        "manifest_version": "1.0.0",
+        "manifest_version": "1.1.0",
+        "artifact_path_format": "run_dir_relative_posix",
         "status": "completed",
         "artifact_count": 1,
         "artifacts": [{
