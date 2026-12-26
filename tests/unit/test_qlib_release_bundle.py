@@ -91,3 +91,16 @@ def test_release_bundle_rejects_windows_and_noncanonical_paths(tmp_path, unsafe)
 
     with pytest.raises(ValueError, match="safe relative path"):
         verify_release_bundle(tmp_path)
+
+
+
+def test_release_bundle_rejects_duplicate_artifact_paths(tmp_path):
+    _write_bundle(tmp_path)
+    manifest_path = tmp_path / "research_dataset_manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest["artifacts"].append(dict(manifest["artifacts"][0]))
+    manifest["artifact_count"] = 2
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="duplicate release artifact path"):
+        verify_release_bundle(tmp_path)
