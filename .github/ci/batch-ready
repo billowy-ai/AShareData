@@ -23,3 +23,5 @@ D09 release integrity hardening: confine phase artifacts to run-dir; cross-check
 D09 provider path hardening: reject conversion-manifest feature BIN paths escaping the Qlib provider directory; add path traversal regression coverage.
 
 D09 portable release bundle: store artifact paths relative to run-dir and add an independent relocated-bundle verifier for SHA-256, size, duplicate/path traversal/symlink checks; add relocation, tamper and escape regression tests.
+
+D09 release schema v1.1: publish run-dir-relative POSIX artifact paths; require portable manifest marker; confine manifest/state to run-dir; add independent relocation verifier with SHA-256/size, Windows drive, canonical path, symlink and duplicate-path rejection; add relocation/tamper/path/output-confinement tests.
