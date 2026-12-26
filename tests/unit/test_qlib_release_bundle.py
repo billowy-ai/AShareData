@@ -140,3 +140,32 @@ def test_release_bundle_rejects_symlink_manifest(tmp_path):
 
     with pytest.raises(ValueError, match="manifest must not be a symlink"):
         verify_release_bundle(tmp_path)
+
+
+def test_release_bundle_v12_requires_packaged_market_coverage_audit(tmp_path):
+    _write_bundle(tmp_path)
+    artifact = tmp_path / "audits" / "market-daily-coverage.json"
+    artifact.parent.mkdir(parents=True)
+    artifact.write_text('{"status":"complete"}', encoding="utf-8")
+    manifest_path = tmp_path / "research_dataset_manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest["manifest_version"] = "1.2.0"
+    manifest["audit_summary"] = {
+        "market_daily_coverage": {"path": "audits/market-daily-coverage.json"}
+    }
+    manifest["artifacts"].append({
+        "phase": "audit-snapshot",
+        "label": "market-daily-coverage",
+        "path": "audits/market-daily-coverage.json",
+        "sha256": hashlib.sha256(artifact.read_bytes()).hexdigest(),
+        "size_bytes": artifact.stat().st_size,
+    })
+    manifest["artifact_count"] = 2
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+    assert verify_release_bundle(tmp_path)["artifact_count"] == 2
+
+    manifest["artifacts"].pop()
+    manifest["artifact_count"] = 1
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+    with pytest.raises(ValueError, match="missing its packaged market coverage audit"):
+        verify_release_bundle(tmp_path)
