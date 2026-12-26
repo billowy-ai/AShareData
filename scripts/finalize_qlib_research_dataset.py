@@ -67,6 +67,12 @@ def _verify_phase_outputs(state: dict, required_phases: list[str], run_dir: Path
 def build_release_manifest(run_dir: Path, state_path: Path, output_path: Path) -> dict:
     run_dir = run_dir.resolve()
     state_path = state_path.resolve()
+    output_path = output_path.resolve()
+    for label, candidate in (("state", state_path), ("release manifest", output_path)):
+        try:
+            candidate.relative_to(run_dir)
+        except ValueError as exc:
+            raise ValueError(f"{label} path must be inside the run directory") from exc
     state = _read_json(state_path)
     config = state.get("input_config")
     if not isinstance(config, dict):
