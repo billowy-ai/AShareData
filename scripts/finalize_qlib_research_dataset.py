@@ -182,11 +182,13 @@ def build_release_manifest(run_dir: Path, state_path: Path, output_path: Path) -
             "shareholder_pledge": config.get("pledge_manifest"),
         }
         expected_pit = {dataset: manifest_id for dataset, manifest_id in expected_pit.items() if manifest_id}
+        pit_datasets = pit.get("datasets", [])
         actual_pit = {
             item.get("dataset"): item.get("manifest_id")
-            for item in pit.get("datasets", []) if isinstance(item, dict)
-        }
-        if actual_pit != expected_pit:
+            for item in pit_datasets if isinstance(item, dict)
+        } if isinstance(pit_datasets, list) else {}
+        if (not isinstance(pit_datasets, list) or len(actual_pit) != len(pit_datasets)
+                or actual_pit != expected_pit):
             raise ValueError("PIT audit Manifest lineage differs from pipeline inputs")
 
     export = _read_json(run_dir / "csv" / "qlib_export_manifest.json")
