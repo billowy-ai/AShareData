@@ -181,6 +181,9 @@ def test_release_manifest_requires_all_artifact_hashes_and_provider_readback(tmp
     export = _write_json(run / "csv" / "qlib_export_manifest.json", {
         "format": "qlib_csv", "price_mode": "raw", "start_date": "2020-01-01",
         "end_date": "2020-01-02", "symbols": 1, "rows": 2,
+        "stock_daily_manifest_id": "daily-1",
+        "coverage_audit_sha256": hashlib.sha256(coverage.read_bytes()).hexdigest(),
+        "lifecycle_audit_sha256": hashlib.sha256(lifecycle.read_bytes()).hexdigest(),
     })
     conversion = _write_json(run / "bin" / "asharedata_conversion_manifest.json", {
         "status": "completed", "input_audit": {"instrument_count": 1, "row_count": 2, "calendar_date_count": 2},
@@ -208,6 +211,7 @@ def test_release_manifest_requires_all_artifact_hashes_and_provider_readback(tmp
         "config_fingerprint": "fingerprint",
         "input_config": {
             "price_mode": "raw",
+            "stock_daily_manifest": "daily-1",
             "coverage_audit_json": str(coverage.resolve()),
             "coverage_audit_sha256": hashlib.sha256(coverage.read_bytes()).hexdigest(),
             "financial_manifest": None,
@@ -230,6 +234,7 @@ def test_release_manifest_requires_all_artifact_hashes_and_provider_readback(tmp
     packaged_coverage = run / coverage_record["path"]
     assert packaged_coverage.read_bytes() == coverage.read_bytes()
     assert any(item["path"] == coverage_record["path"] for item in manifest["artifacts"])
+    assert manifest["source_lineage"]["stock_daily_preferred"]["manifest_id"] == "daily-1"
 
 
 def test_release_manifest_rejects_modified_phase_artifact(tmp_path):
@@ -259,6 +264,9 @@ def test_release_manifest_rejects_readback_count_mismatch(tmp_path):
     lifecycle = _write_json(audits / "lifecycle-coverage.json", {"status": "complete"})
     _write_json(run / "csv" / "qlib_export_manifest.json", {
         "format": "qlib_csv", "price_mode": "raw", "symbols": 2, "rows": 4,
+        "stock_daily_manifest_id": "daily-1",
+        "coverage_audit_sha256": hashlib.sha256(coverage.read_bytes()).hexdigest(),
+        "lifecycle_audit_sha256": hashlib.sha256(lifecycle.read_bytes()).hexdigest(),
     })
     _write_json(run / "bin" / "asharedata_conversion_manifest.json", {
         "status": "completed",
@@ -285,7 +293,8 @@ def test_release_manifest_rejects_readback_count_mismatch(tmp_path):
     state_path = _write_json(run / "pipeline-state.json", {
         "completed_phases": list(phase_files), "phase_records": records,
         "config_fingerprint": "f", "input_config": {
-            "price_mode": "raw", "coverage_audit_json": str(coverage.resolve()),
+            "price_mode": "raw", "stock_daily_manifest": "daily-1",
+            "coverage_audit_json": str(coverage.resolve()),
             "coverage_audit_sha256": hashlib.sha256(coverage.read_bytes()).hexdigest(),
         },
     })
@@ -386,3 +395,26 @@ def test_coverage_audit_snapshot_rejects_symlink_source(tmp_path):
     digest = hashlib.sha256(real_source.read_bytes()).hexdigest()
     with pytest.raises(ValueError, match="symlink path component"):
         _package_coverage_audit(tmp_path / "run", link, digest)
+
+
+def test_release_manifest_rejects_symlink_phase_output(tmp_path):
+    import hashlib
+    from scripts.finalize_qlib_research_dataset import _verify_phase_outputs
+
+    run = tmp_path / "run"
+    run.mkdir()
+    target = run / "real.json"
+    target.write_text("inside", encoding="utf-8")
+    alias = run / "alias.json"
+    try:
+        alias.symlink_to(target.name)
+    except (OSError, NotImplementedError):
+        pytest.skip("symlinks are unavailable on this platform")
+    state = {
+        "completed_phases": ["plan"],
+        "phase_records": {"plan": {"outputs": {
+            "alias": {"path": str(alias), "sha256": hashlib.sha256(b"inside").hexdigest()}
+        }}},
+    }
+    with pytest.raises(ValueError, match="symlink path component"):
+        _verify_phase_outputs(state, ["plan"], run)
