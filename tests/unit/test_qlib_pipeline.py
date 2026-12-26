@@ -177,7 +177,10 @@ def test_release_manifest_requires_all_artifact_hashes_and_provider_readback(tmp
     run = tmp_path / "run"
     audits = run / "audits"
     coverage = _write_json(tmp_path / "coverage.json", {"status": "complete"})
-    lifecycle = _write_json(audits / "lifecycle-coverage.json", {"status": "complete"})
+    lifecycle = _write_json(audits / "lifecycle-coverage.json", {
+        "status": "complete", "source_manifest_ids": ["lifecycle-1"],
+        "catalog_verified_source_manifests": [{"manifest_id": "lifecycle-1"}],
+    })
     export = _write_json(run / "csv" / "qlib_export_manifest.json", {
         "format": "qlib_csv", "price_mode": "raw", "start_date": "2020-01-01",
         "end_date": "2020-01-02", "symbols": 1, "rows": 2,
