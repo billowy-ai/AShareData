@@ -264,7 +264,10 @@ def test_release_manifest_rejects_readback_count_mismatch(tmp_path):
     run = tmp_path / "run"
     audits = run / "audits"
     coverage = _write_json(tmp_path / "coverage.json", {"status": "complete"})
-    lifecycle = _write_json(audits / "lifecycle-coverage.json", {"status": "complete"})
+    lifecycle = _write_json(audits / "lifecycle-coverage.json", {
+        "status": "complete", "source_manifest_ids": ["lifecycle-1"],
+        "catalog_verified_source_manifests": [{"manifest_id": "lifecycle-1"}],
+    })
     _write_json(run / "csv" / "qlib_export_manifest.json", {
         "format": "qlib_csv", "price_mode": "raw", "symbols": 2, "rows": 4,
         "stock_daily_manifest_id": "daily-1",
