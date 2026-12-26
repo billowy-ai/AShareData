@@ -57,7 +57,7 @@ def _verify_phase_outputs(state: dict, required_phases: list[str], run_dir: Path
             artifacts.append({
                 "phase": phase,
                 "label": label,
-                "path": str(path),
+                "path": path.relative_to(run_dir.resolve()).as_posix(),
                 "sha256": expected,
                 "size_bytes": path.stat().st_size,
             })
