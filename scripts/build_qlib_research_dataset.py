@@ -24,6 +24,14 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
+def _assert_no_symlink_components(path: Path) -> None:
+    """Keep the original evidence path visible for later integrity checks."""
+    absolute = Path(os.path.abspath(path))
+    for candidate in (absolute, *absolute.parents):
+        if candidate.is_symlink():
+            raise ValueError(f"symlink path component is not allowed: {candidate}")
+
+
 def _write_state(path: Path, state: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_name(path.name + ".tmp")
@@ -265,6 +273,8 @@ def _commands(args, root: Path) -> tuple[list[str], dict[str, list[str]], dict[s
 def run_pipeline(args) -> dict:
     root = args.run_dir.resolve()
     root.mkdir(parents=True, exist_ok=True)
+    coverage_path = Path(os.path.abspath(args.coverage_audit_json))
+    _assert_no_symlink_components(coverage_path)
     config = {
         "stock_daily_manifest": args.stock_daily_manifest,
         "lifecycle_events_manifest": args.lifecycle_events_manifest,
@@ -276,8 +286,8 @@ def run_pipeline(args) -> dict:
         "start_date": args.start_date,
         "end_date": args.end_date,
         "allow_conflicts": args.allow_conflicts,
-        "coverage_audit_json": str(args.coverage_audit_json.resolve()),
-        "coverage_audit_sha256": _sha256(args.coverage_audit_json),
+        "coverage_audit_json": str(coverage_path),
+        "coverage_audit_sha256": _sha256(coverage_path),
         "catalog_path": str(args.catalog_path.resolve()),
         "data_root": str(args.data_root.resolve()),
         "schema_registry": str(args.schema_registry.resolve()),
