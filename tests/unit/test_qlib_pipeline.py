@@ -465,3 +465,56 @@ def test_pipeline_checkpoint_rejects_symlinked_phase_output(tmp_path, monkeypatc
             "plan", ["python", "plan"], [alias], cwd=tmp_path,
             state=state, state_path=run / "pipeline-state.json",
         )
+
+
+def test_pipeline_resume_rejects_partial_phase_output(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from scripts.build_qlib_research_dataset import _execute_phase
+
+    run = tmp_path / "run"
+    output = run / "plan" / "qlib_export_plan.json"
+    calls = {"count": 0}
+
+    def partial_failure(*args, **kwargs):
+        calls["count"] += 1
+        output.parent.mkdir(parents=True, exist_ok=True)
+        output.write_text('{"partial": true}', encoding="utf-8")
+        return SimpleNamespace(returncode=2)
+
+    monkeypatch.setattr("scripts.build_qlib_research_dataset.subprocess.run", partial_failure)
+    state = {"completed_phases": [], "phase_records": {}}
+    state_path = run / "pipeline-state.json"
+    with pytest.raises(SystemExit):
+        _execute_phase("plan", ["python", "plan"], [output], cwd=tmp_path,
+                       state=state, state_path=state_path)
+    with pytest.raises(ValueError, match="pre-existing output.*new run directory"):
+        _execute_phase("plan", ["python", "plan"], [output], cwd=tmp_path,
+                       state=state, state_path=state_path)
+    assert calls["count"] == 1
+
+
+def test_pipeline_resume_rejects_partial_csv_directory(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from scripts.build_qlib_research_dataset import _execute_phase
+
+    run = tmp_path / "run"
+    csv_dir = run / "csv"
+    manifest = csv_dir / "qlib_export_manifest.json"
+    calls = {"count": 0}
+
+    def partial_failure(*args, **kwargs):
+        calls["count"] += 1
+        csv_dir.mkdir(parents=True, exist_ok=True)
+        (csv_dir / "SH600000.csv").write_text("partial", encoding="utf-8")
+        return SimpleNamespace(returncode=2)
+
+    monkeypatch.setattr("scripts.build_qlib_research_dataset.subprocess.run", partial_failure)
+    state = {"completed_phases": [], "phase_records": {}}
+    state_path = run / "pipeline-state.json"
+    with pytest.raises(SystemExit):
+        _execute_phase("export", ["python", "export"], [manifest], cwd=tmp_path,
+                       state=state, state_path=state_path)
+    with pytest.raises(ValueError, match="files in its output directory.*new run directory"):
+        _execute_phase("export", ["python", "export"], [manifest], cwd=tmp_path,
+                       state=state, state_path=state_path)
+    assert calls["count"] == 1
