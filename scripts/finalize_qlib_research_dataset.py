@@ -75,6 +75,16 @@ def _read_json(path: Path) -> dict:
     return value
 
 
+def _validate_audit_manifest_lineage(audit: dict, label: str) -> None:
+    source_ids = audit.get("source_manifest_ids")
+    verified = audit.get("catalog_verified_source_manifests")
+    verified_ids = ([item.get("manifest_id") for item in verified]
+                    if isinstance(verified, list) and all(isinstance(item, dict) for item in verified)
+                    else None)
+    if not isinstance(source_ids, list) or not source_ids or verified_ids != source_ids:
+        raise ValueError(f"{label} audit source Manifest IDs are not fully Catalog-verified")
+
+
 def _verify_phase_outputs(state: dict, required_phases: list[str], run_dir: Path) -> list[dict]:
     completed = state.get("completed_phases")
     records = state.get("phase_records")
@@ -151,6 +161,7 @@ def build_release_manifest(run_dir: Path, state_path: Path, output_path: Path) -
     lifecycle = _read_json(audits_dir / "lifecycle-coverage.json")
     if lifecycle.get("status") != "complete":
         raise ValueError("lifecycle coverage audit is not complete")
+    _validate_audit_manifest_lineage(lifecycle, "security lifecycle")
     adjustment = None
     adjustment_sha256 = None
     if config.get("price_mode") == "qfq":
@@ -159,11 +170,24 @@ def build_release_manifest(run_dir: Path, state_path: Path, output_path: Path) -
         adjustment_sha256 = _sha256(adjustment_path)
         if adjustment.get("status") != "complete":
             raise ValueError("adjustment coverage audit is not complete")
+        _validate_audit_manifest_lineage(adjustment, "adjustment")
     pit = None
     if has_pit:
         pit = _read_json(audits_dir / "pit-inputs.json")
         if pit.get("status") != "complete" or pit.get("coverage_claim") is not False:
             raise ValueError("PIT audit is incomplete or has an invalid coverage claim")
+        expected_pit = {
+            "financial_facts": config.get("financial_manifest"),
+            "shareholder_market_activity": config.get("shareholder_activity_manifest"),
+            "shareholder_pledge": config.get("pledge_manifest"),
+        }
+        expected_pit = {dataset: manifest_id for dataset, manifest_id in expected_pit.items() if manifest_id}
+        actual_pit = {
+            item.get("dataset"): item.get("manifest_id")
+            for item in pit.get("datasets", []) if isinstance(item, dict)
+        }
+        if actual_pit != expected_pit:
+            raise ValueError("PIT audit Manifest lineage differs from pipeline inputs")
 
     export = _read_json(run_dir / "csv" / "qlib_export_manifest.json")
     conversion = _read_json(run_dir / "bin" / "asharedata_conversion_manifest.json")
