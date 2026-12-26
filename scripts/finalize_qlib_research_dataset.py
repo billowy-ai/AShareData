@@ -92,7 +92,9 @@ def _verify_phase_outputs(state: dict, required_phases: list[str], run_dir: Path
         if not record["outputs"]:
             raise ValueError(f"pipeline phase has no recorded outputs: {phase}")
         for label, item in record["outputs"].items():
-            path = Path(item.get("path", "")).resolve()
+            candidate = Path(item.get("path", ""))
+            _assert_no_symlink_components(candidate)
+            path = candidate.resolve()
             expected = item.get("sha256")
             try:
                 path.relative_to(run_dir.resolve())
@@ -150,10 +152,15 @@ def build_release_manifest(run_dir: Path, state_path: Path, output_path: Path) -
     if lifecycle.get("status") != "complete":
         raise ValueError("lifecycle coverage audit is not complete")
     adjustment = None
+    adjustment_sha256 = None
     if config.get("price_mode") == "qfq":
-        adjustment = _read_json(audits_dir / "adjustment-coverage.json")
+        adjustment_path = audits_dir / "adjustment-coverage.json"
+        adjustment = _read_json(adjustment_path)
+        adjustment_sha256 = _sha256(adjustment_path)
         if adjustment.get("status") != "complete":
             raise ValueError("adjustment coverage audit is not complete")
+        if export.get("adjustment_audit_sha256") != adjustment_sha256:
+            raise ValueError("Qlib export adjustment audit hash differs from packaged adjustment evidence")
     pit = None
     if has_pit:
         pit = _read_json(audits_dir / "pit-inputs.json")
@@ -167,6 +174,15 @@ def build_release_manifest(run_dir: Path, state_path: Path, output_path: Path) -
         raise ValueError("Qlib CSV export manifest format is invalid")
     if export.get("price_mode") != config.get("price_mode"):
         raise ValueError("Qlib export price mode differs from pipeline configuration")
+    if export.get("stock_daily_manifest_id") != config.get("stock_daily_manifest"):
+        raise ValueError("Qlib export stock-daily source manifest differs from pipeline configuration")
+    if export.get("coverage_audit_sha256") != config.get("coverage_audit_sha256"):
+        raise ValueError("Qlib export market coverage audit hash differs from pipeline input evidence")
+    lifecycle_sha256 = _sha256(audits_dir / "lifecycle-coverage.json")
+    if export.get("lifecycle_audit_sha256") != lifecycle_sha256:
+        raise ValueError("Qlib export lifecycle audit hash differs from packaged lifecycle evidence")
+    if config.get("price_mode") == "qfq" and export.get("adjustment_manifest_id") != config.get("adjustment_manifest"):
+        raise ValueError("Qlib export adjustment source manifest differs from pipeline configuration")
     if conversion.get("status") != "completed":
         raise ValueError("Qlib BIN conversion is not completed")
     if readback.get("status") != "passed":
@@ -205,6 +221,13 @@ def build_release_manifest(run_dir: Path, state_path: Path, output_path: Path) -
         **coverage_artifact,
     })
 
+    pit_lineage = ([
+        {
+            "dataset": item.get("dataset"),
+            "manifest_id": item.get("manifest_id"),
+        }
+        for item in (pit.get("datasets", []) if pit else [])
+    ])
     report = {
         "manifest_version": "1.2.0",
         "artifact_path_format": "run_dir_relative_posix",
@@ -215,6 +238,21 @@ def build_release_manifest(run_dir: Path, state_path: Path, output_path: Path) -
         "config_fingerprint": state.get("config_fingerprint"),
         "input_config": config,
         "phase_order": required,
+        "source_lineage": {
+            "stock_daily_preferred": {
+                "manifest_id": export.get("stock_daily_manifest_id"),
+            },
+            "security_lifecycle": {
+                "source_manifest_ids": lifecycle.get("source_manifest_ids", []),
+                "catalog_verified_source_manifests": lifecycle.get("catalog_verified_source_manifests", []),
+            },
+            "adjustment_factors": ({
+                "manifest_id": export.get("adjustment_manifest_id"),
+                "source_manifest_ids": adjustment.get("source_manifest_ids", []),
+                "catalog_verified_source_manifests": adjustment.get("catalog_verified_source_manifests", []),
+            } if adjustment else None),
+            "point_in_time_inputs": pit_lineage,
+        },
         "artifact_count": len(artifacts),
         "artifacts": artifacts,
         "audit_summary": {
