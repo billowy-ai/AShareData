@@ -28,3 +28,5 @@ D09 release schema v1.1: publish run-dir-relative POSIX artifact paths; require 
 D09 portable release verifier hardening: reject internal symlinks, symlink manifests, and invalid artifact size metadata; add regression tests.
 
 D09 portable release evidence and lineage batch: snapshot the exact market coverage audit inside run-dir, inventory its relative path/hash/size, reject symlinked evidence and phase outputs, cross-bind export hashes to lifecycle/adjustment audits and configured source Manifest IDs, publish explicit source_lineage, and make the 1.2.0 bundle verifier enforce coverage artifact/hash and stock-daily lineage consistency. Add regression tests for snapshot immutability, symlink rejection, lineage binding, and incomplete/tampered bundle evidence.
+
+D09 partial-run recovery hardening: before rerunning an incomplete phase, reject any existing declared outputs; additionally reject non-empty CSV/BIN output directories when export/convert manifests are absent or partial. Preserve completed-phase SHA verification and require a fresh run-dir after partial output; add plan-file and partial-CSV recovery regression tests.
