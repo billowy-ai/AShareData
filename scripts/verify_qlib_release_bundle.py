@@ -1,0 +1,90 @@
+#!/usr/bin/env python3
+"""Verify a relocated D09 Qlib release bundle using run-directory-relative paths."""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+from pathlib import Path, PurePosixPath
+
+
+def _sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def verify_release_bundle(run_dir: Path, manifest_path: Path | None = None) -> dict:
+    root = run_dir.resolve()
+    manifest_file = (manifest_path or root / "research_dataset_manifest.json").resolve()
+    try:
+        manifest_file.relative_to(root)
+    except ValueError as exc:
+        raise ValueError("release manifest must be inside the bundle directory") from exc
+    if not manifest_file.is_file():
+        raise ValueError(f"release manifest is missing: {manifest_file}")
+    try:
+        manifest = json.loads(manifest_file.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ValueError("release manifest is not valid JSON") from exc
+    if not isinstance(manifest, dict):
+        raise ValueError("release manifest must be a JSON object")
+    if manifest.get("manifest_version") != "1.0.0" or manifest.get("status") != "completed":
+        raise ValueError("release manifest version/status is not verifiable")
+    artifacts = manifest.get("artifacts")
+    if not isinstance(artifacts, list) or not artifacts:
+        raise ValueError("release manifest has no artifact inventory")
+
+    verified, seen = [], set()
+    for item in artifacts:
+        if not isinstance(item, dict):
+            raise ValueError("release artifact entry must be an object")
+        relative = item.get("path")
+        if not isinstance(relative, str) or not relative:
+            raise ValueError("release artifact path must be a non-empty relative path")
+        posix = PurePosixPath(relative)
+        if posix.is_absolute() or ".." in posix.parts or "\\" in relative:
+            raise ValueError(f"release artifact path is not a safe relative path: {relative}")
+        if relative in seen:
+            raise ValueError(f"duplicate release artifact path: {relative}")
+        seen.add(relative)
+        target = (root / Path(*posix.parts)).resolve()
+        try:
+            target.relative_to(root)
+        except ValueError as exc:
+            raise ValueError(f"release artifact escapes bundle directory: {relative}") from exc
+        expected_hash = item.get("sha256")
+        expected_size = item.get("size_bytes")
+        if not target.is_file():
+            raise ValueError(f"release artifact is missing: {relative}")
+        if not isinstance(expected_hash, str) or _sha256(target) != expected_hash:
+            raise ValueError(f"release artifact SHA-256 mismatch: {relative}")
+        if not isinstance(expected_size, int) or target.stat().st_size != expected_size:
+            raise ValueError(f"release artifact size mismatch: {relative}")
+        verified.append(relative)
+
+    if manifest.get("artifact_count") != len(artifacts):
+        raise ValueError("release artifact_count does not match artifact inventory")
+    return {
+        "status": "verified",
+        "manifest": str(manifest_file),
+        "artifact_count": len(verified),
+        "verified_artifacts": verified,
+        "source_coverage_rechecked": False,
+        "note": "Artifact integrity only; source coverage and real-data correctness require their original audits and evidence.",
+    }
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--run-dir", type=Path, required=True)
+    parser.add_argument("--manifest", type=Path)
+    args = parser.parse_args()
+    print(json.dumps(verify_release_bundle(args.run_dir, args.manifest),
+                     ensure_ascii=False, indent=2))
+
+
+if __name__ == "__main__":
+    main()
