@@ -77,3 +77,16 @@ def test_release_bundle_rejects_symlink_escape(tmp_path):
 
     with pytest.raises(ValueError, match="escapes bundle directory"):
         verify_release_bundle(tmp_path)
+
+
+
+@pytest.mark.parametrize("unsafe", ["C:/outside.bin", "C:\\\\outside.bin", "csv/./sample.csv"])
+def test_release_bundle_rejects_windows_and_noncanonical_paths(tmp_path, unsafe):
+    _write_bundle(tmp_path)
+    manifest_path = tmp_path / "research_dataset_manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest["artifacts"][0]["path"] = unsafe
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="safe relative path"):
+        verify_release_bundle(tmp_path)
