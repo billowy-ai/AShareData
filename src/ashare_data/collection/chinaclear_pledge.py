@@ -4,7 +4,10 @@ import hashlib,json,math
 from collections.abc import Mapping
 from datetime import date,datetime
 from decimal import Decimal
+from io import BytesIO
 from typing import Any
+from urllib.parse import urlencode
+from urllib.request import Request, urlopen
 from ..security_master import security_code
 from .protocol import BaseCollector,CollectionRequest
 
@@ -35,11 +38,51 @@ def _canonical_code(value):
     if text.endswith(".0"): text=text[:-2]
     if not text.isdigit(): raise ValueError(f"invalid ChinaClear stock code: {value!r}")
     base=text.zfill(6)
-    if base.startswith("6"): exchange="SH"
+    if base.startswith("920"): exchange="BJ"
+    elif base.startswith("6"): exchange="SH"
     elif base.startswith(("0","3")): exchange="SZ"
     elif base.startswith(("4","8")): exchange="BJ"
     else: raise ValueError(f"unsupported non-A-share code in ChinaClear pledge file: {value!r}")
     return security_code(base,exchange)
+
+
+def _parse_chinaclear_export(content):
+    """Read the header row from the public export, including title spacer rows."""
+    import pandas as pd
+    preview = pd.read_excel(BytesIO(content), header=None, nrows=6)
+    candidates = [i for i, row in preview.iterrows()
+                  if {"统计日期", "证券代码"}.issubset({str(v).strip() for v in row})]
+    if len(candidates) != 1:
+        raise ValueError("ChinaClear export has missing or ambiguous header")
+    frame = pd.read_excel(BytesIO(content), header=candidates[0], dtype={"证券代码": str})
+    frame.columns = [str(c).strip() for c in frame.columns]
+    frame = frame.rename(columns={
+        "证券代码":"股票代码", "证券简称":"股票简称", "质押笔数(笔)":"质押笔数",
+        "无限售股份质押数量(万)":"无限售股份质押数量", "有限售股份质押数量(万)":"有限售股份质押数量",
+        "A股总股本(万)":"A股总股本", "质押比例（%）":"质押比例",
+    })
+    required = ["统计日期","股票代码","股票简称","质押笔数","无限售股份质押数量",
+                "有限售股份质押数量","A股总股本","质押比例"]
+    if not set(required).issubset(frame.columns):
+        raise ValueError("ChinaClear export has missing columns")
+    frame = frame.loc[frame["股票代码"].notna(), required].copy()
+    frame["统计日期"] = pd.to_datetime(frame["统计日期"].astype(str), format="%Y%m%d", errors="raise").dt.date
+    for col in required[3:]:
+        frame[col] = pd.to_numeric(frame[col], errors="raise")
+    return frame
+
+
+def _fetch_chinaclear_export(day):
+    query = urlencode({"queryDate":day.strftime("%Y.%m.%d"), "type":"proportion"})
+    request = Request("https://biz.chinaclear.cn/gpzy/exportStockPledgeInfoFile?" + query, headers={
+        "User-Agent":"Mozilla/5.0", "Referer":"https://biz.chinaclear.cn/gpzy/helloGpzy",
+        "Origin":"https://biz.chinaclear.cn",
+    })
+    with urlopen(request, timeout=20) as response:
+        content = response.read(16 * 1024 * 1024 + 1)
+    if len(content) > 16 * 1024 * 1024:
+        raise ValueError("ChinaClear export exceeds 16 MiB")
+    return _parse_chinaclear_export(content)
 
 
 def fetch_chinaclear_pledge_rows(api,query_dates,*,max_rows_per_date=10000):
@@ -56,7 +99,11 @@ def fetch_chinaclear_pledge_rows(api,query_dates,*,max_rows_per_date=10000):
         try:
             frame=api.stock_gpzy_pledge_ratio_chinaclear(date=text)
         except Exception as exc:
-            if type(exc).__name__=="InvalidParameterError":
+            # Some AKShare versions read the spacer row as the header.
+            if (isinstance(exc, KeyError) and exc.args == ("股票代码",)
+                and getattr(api.stock_gpzy_pledge_ratio_chinaclear, "__module__", "").startswith("akshare.")):
+                frame = _fetch_chinaclear_export(day)
+            elif type(exc).__name__=="InvalidParameterError":
                 output.append({
                     "record_type":"query_status","query_date":day.isoformat(),
                     "status":"no_data","source_record_id":f"chinaclear-pledge-no-data:{text}",
@@ -64,7 +111,8 @@ def fetch_chinaclear_pledge_rows(api,query_dates,*,max_rows_per_date=10000):
                     "upstream_provider":"chinaclear",
                 })
                 continue
-            raise
+            else:
+                raise
         if frame is None or getattr(frame,"empty",False):
             output.append({
                 "record_type":"query_status","query_date":day.isoformat(),

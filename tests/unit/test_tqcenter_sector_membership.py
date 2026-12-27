@@ -1,4 +1,5 @@
-from datetime import date
+from datetime import date, datetime
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -94,20 +95,21 @@ def test_tqcenter_sector_membership_collector_uses_native_client_and_bounded_blo
             return [{"Code": "600000.SH", "Name": "浦发银行"}]
 
     monkeypatch.setattr(tqcenter_client, "get_tqcenter_client", lambda path: FakeTQ())
+    today = datetime.now(ZoneInfo("Asia/Shanghai")).date().isoformat()
     collector = TQCenterSectorMembershipCollector(initialize_path="C:/tdx/sector.py")
     request = CollectionRequest(
         "tqcenter", "sector_membership_raw", "tq-sector-snapshot",
         parameters={
             "block_codes": ["TEST_BLOCK"],
             "taxonomy": "tdx_industry",
-            "snapshot_date": "2026-12-19",
+            "snapshot_date": today,
             "verified_block_codes": ["TEST_BLOCK"],
             "max_members": 100,
         },
     )
     rows = list(collector.collect(request))
     assert len(rows) == 1
-    assert rows[0]["snapshot_date"] == "2026-12-19"
+    assert rows[0]["snapshot_date"] == today
     assert calls == [{
         "block_code": "TEST_BLOCK", "block_type": 0, "list_type": 1,
     }]
@@ -117,7 +119,7 @@ def test_tqcenter_sector_membership_collector_uses_native_client_and_bounded_blo
         parameters={
             "block_codes": [f"B{i}" for i in range(11)],
             "taxonomy": "tdx_industry",
-            "snapshot_date": "2026-12-19",
+            "snapshot_date": today,
             "verified_block_codes": [f"B{i}" for i in range(11)],
         },
     )
@@ -137,7 +139,7 @@ def test_native_tqcenter_sector_fetcher_is_reusable_by_industry_and_concept_pipe
 
     monkeypatch.setattr(tqcenter_client, "get_tqcenter_client", lambda path: FakeTQ())
     fetch_one = native_tqcenter_sector_fetcher(
-        taxonomy="tdx_industry", snapshot_date=date(2026, 12, 19),
+        taxonomy="tdx_industry", snapshot_date=datetime.now(ZoneInfo("Asia/Shanghai")).date(),
         verified_block_codes=["TEST_BLOCK"], initialize_path="C:/tdx/sector.py",
     )
     assert fetch_one("TEST_BLOCK") == [
@@ -146,3 +148,10 @@ def test_native_tqcenter_sector_fetcher_is_reusable_by_industry_and_concept_pipe
     assert calls == [{
         "block_code": "TEST_BLOCK", "block_type": 0, "list_type": 1,
     }]
+def test_native_sector_snapshot_cannot_be_backdated():
+    from datetime import date
+    import pytest
+    from ashare_data.collection.sector_membership import _require_current_snapshot
+
+    with pytest.raises(ValueError, match="current-only"):
+        _require_current_snapshot(date(2000, 1, 1))

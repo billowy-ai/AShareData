@@ -11,6 +11,12 @@ datasets:
       volume: {min: 0}
       turnover: {min: 0}
     ohlc_consistency: true
+  index_constituent_adjustments:
+    allow_empty: false
+    date_field: reported_in_date
+  index_valuation_daily:
+    allow_empty: false
+    date_field: trade_date
   index_constituent_snapshots:
     allow_empty: false
     date_field: snapshot_date

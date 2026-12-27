@@ -15,6 +15,8 @@ DEFAULT_WEIGHTS = {name: 1.0 for name in DIMENSIONS}
 
 
 def _iso(value: Any) -> str | None:
+    if isinstance(value, datetime) and value.tzinfo is not None:
+        return value.astimezone(timezone.utc).isoformat()
     return value.isoformat() if hasattr(value, "isoformat") else (str(value) if value is not None else None)
 
 

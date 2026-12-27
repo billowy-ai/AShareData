@@ -62,13 +62,19 @@ def test_layout_rejects_file_directory_collision(tmp_path: Path):
 def test_layout_rejects_symlink_escape(tmp_path: Path):
     outside = tmp_path.parent / (tmp_path.name + "_outside")
     outside.mkdir()
-    (tmp_path / "data").symlink_to(outside, target_is_directory=True)
     try:
+        try:
+            (tmp_path / "data").symlink_to(outside, target_is_directory=True)
+        except OSError as exc:
+            if getattr(exc, "winerror", None) == 1314:
+                pytest.skip("Windows account lacks symbolic-link privilege")
+            raise
         report = validate_layout(tmp_path, ["data/raw"])
         assert not report.passed
         assert report.invalid and "symlink" in report.invalid[0]
     finally:
-        (tmp_path / "data").unlink()
+        if (tmp_path / "data").is_symlink():
+            (tmp_path / "data").unlink()
         outside.rmdir()
 
 

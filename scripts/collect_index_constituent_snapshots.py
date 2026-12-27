@@ -9,6 +9,7 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 
 from ashare_data.collection.index_constituents import (
+    IndexConstituentSnapshotCollector,
     akshare_index_constituent_collector,
     baostock_index_constituent_collector,
     tqcenter_index_constituent_collector,
@@ -36,6 +37,13 @@ def _callable(spec: str):
 
 
 def _source_adapter(source: str, tqcenter_callable: str | None):
+    if source == "tdx_f10":
+        from ashare_data.collection.tdx_f10 import TdxF10Client, fetch_tdx_f10_current
+        client = TdxF10Client()
+        return IndexConstituentSnapshotCollector(
+            "tdx_f10", lambda code, day: fetch_tdx_f10_current(code, day, client=client),
+            columns={"security_code": "code", "security_name": "name"},
+        ), {"security_code": "code", "security_name": "name"}, None
     if source == "baostock":
         return baostock_index_constituent_collector(), {
             "security_code": "code", "security_name": "code_name"
@@ -56,7 +64,7 @@ def main():
     parser = argparse.ArgumentParser(
         description="Collect dated index constituent snapshots to RAW JSONL and NORMALIZED Parquet."
     )
-    parser.add_argument("--source", choices=["baostock", "akshare", "tqcenter"], required=True)
+    parser.add_argument("--source", choices=["baostock", "akshare", "tqcenter", "tdx_f10"], required=True)
     parser.add_argument("--index-codes", nargs="+", required=True)
     parser.add_argument("--snapshot-date", required=True)
     parser.add_argument("--run-id", required=True)

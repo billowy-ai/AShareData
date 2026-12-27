@@ -59,6 +59,8 @@ def parse_args():
                         help="Reuse this existing collect_security_master --all-a-shares run; no TQCenter call is made")
     parser.add_argument("--providers", default="tqcenter,baostock,akshare",
                         help="Comma-separated providers: tqcenter,baostock,akshare")
+    parser.add_argument("--baostock-codes", nargs="+",
+                        help="Optional CODE.EXCHANGE list for a bounded BaoStock basic-info query")
     parser.add_argument("--run-id", default=datetime.now(timezone.utc).strftime("lifecycle-%Y%m%dT%H%M%SZ"))
     parser.add_argument("--data-root", type=Path, default=ROOT / "data")
     parser.add_argument("--raw-root", type=Path, default=ROOT / "data" / "raw")
@@ -72,6 +74,8 @@ def parse_args():
         parser.error(f"unsupported providers: {sorted(unknown)}")
     if "tqcenter" in providers and not args.tqcenter_snapshot_id:
         parser.error("--tqcenter-snapshot-id is required when tqcenter is selected")
+    if args.baostock_codes and "baostock" not in providers:
+        parser.error("--baostock-codes requires the baostock provider")
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,79}", args.run_id):
         parser.error("--run-id must be 1..80 safe characters")
     args.providers = providers
@@ -111,7 +115,9 @@ def main():
             if "baostock" in args.providers:
                 request = CollectionRequest(
                     "baostock", "security_lifecycle_source", f"{args.run_id[:60]}-baostock",
-                    parameters={"endpoint": "query_stock_basic", "filter": "type=1"},
+                    security_codes=tuple(args.baostock_codes or ()),
+                    parameters={"endpoint": "query_stock_basic", "filter": "type=1",
+                                "scope": "specified_codes" if args.baostock_codes else "all"},
                 )
                 raw_result = engine.run(request)
                 records_by_source["baostock"] = _read_jsonl(raw_result.raw_file)
@@ -143,6 +149,7 @@ def main():
             parameters={
                 "providers": sorted(args.providers),
                 "tqcenter_snapshot_id": args.tqcenter_snapshot_id,
+                "baostock_codes": args.baostock_codes,
                 "date_conflict_count": len(conflicts),
                 "date_conflicts": conflicts,
                 "policy": "retain_source_observations; never silently choose a winning date",

@@ -109,7 +109,7 @@ class IndexConstituentSnapshotCollector(BaseCollector):
     def __init__(self, source_id: str, fetch_one: Callable, *,
                  columns: Mapping[str, str] | None = None,
                  source_update_date_field: str | None = None):
-        if source_id not in {"tqcenter", "baostock", "akshare"}:
+        if source_id not in {"tqcenter", "baostock", "akshare", "tdx_f10"}:
             raise ValueError(f"unsupported constituent source: {source_id}")
         if not callable(fetch_one):
             raise TypeError("fetch_one must be callable")

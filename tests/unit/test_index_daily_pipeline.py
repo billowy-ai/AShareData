@@ -69,7 +69,7 @@ def test_collect_index_daily_cli_publishes_raw_normalized_manifest_and_catalog(t
         "--tqcenter-callable","fake_index_source:fetch",
         "--tqcenter-columns",'{"trade_date":"d","open":"o","high":"h","low":"l","close":"c","volume":"v","turnover":"a"}',
         "--tqcenter-volume-unit","share","--tqcenter-turnover-unit","CNY",
-    ], cwd=root, env={**__import__("os").environ,"PYTHONPATH":f"{root/'src'}:{tmp_path}"}, capture_output=True, text=True)
+    ], cwd=root, env={**__import__("os").environ,"PYTHONPATH":__import__("os").pathsep.join((str(root / "src"), str(tmp_path)))}, capture_output=True, text=True)
     assert output.returncode == 0, output.stdout + output.stderr
     result = json.loads(output.stdout)
     assert result["quality_passed"] is True
@@ -93,7 +93,7 @@ def test_collect_index_daily_cli_publishes_raw_normalized_manifest_and_catalog(t
         "--tqcenter-callable","fake_index_source:fetch",
         "--tqcenter-columns",'{\"trade_date\":\"d\",\"open\":\"o\",\"high\":\"h\",\"low\":\"l\",\"close\":\"c\",\"volume\":\"v\",\"turnover\":\"a\"}',
         "--tqcenter-volume-unit","share","--tqcenter-turnover-unit","CNY",
-    ], cwd=root, env={**__import__("os").environ,"PYTHONPATH":f"{root/'src'}:{tmp_path}"}, capture_output=True, text=True)
+    ], cwd=root, env={**__import__("os").environ,"PYTHONPATH":__import__("os").pathsep.join((str(root / "src"), str(tmp_path)))}, capture_output=True, text=True)
     assert repeated.returncode == 0, repeated.stdout + repeated.stderr
     assert json.loads(repeated.stdout)["reused"] is True
 
@@ -222,3 +222,15 @@ def test_index_daily_coverage_requires_complete_calendar_baseline():
         calendar_baseline_complete=False,
     )
     assert report["status"]=="calendar_baseline_unverified"
+
+
+def test_native_tqcenter_index_units_are_lots():
+    from types import SimpleNamespace
+    from scripts.collect_index_daily import _source_config
+    args = SimpleNamespace(source="tqcenter", tqcenter_callable=None,
+                           tqcenter_initialize_path=None, tqcenter_volume_unit=None,
+                           tqcenter_turnover_unit=None)
+    _, _, volume, turnover, api = _source_config(args)
+    assert (volume, turnover, api) == ("lot", "10k_CNY", "tq.get_market_data")
+    args.tqcenter_volume_unit = "share"
+    assert _source_config(args)[2] == "share"

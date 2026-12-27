@@ -9,7 +9,7 @@ from ashare_data.index_constituent_reconciliation import reconcile_index_constit
 def _parse_input(value):
     if "=" not in value: raise ValueError("each --input must use source_id=parquet_path")
     source, raw_path=value.split("=",1)
-    if source not in {"baostock","akshare","tqcenter"} or not raw_path: raise ValueError("unsupported source or empty path")
+    if source not in {"baostock","akshare","tqcenter","tdx_f10"} or not raw_path: raise ValueError("unsupported source or empty path")
     return source,Path(raw_path)
 
 def _publish(output,data_root,manifest_root,catalog_path,parents,run_id,code_version):

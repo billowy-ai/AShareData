@@ -121,6 +121,9 @@ def fetch_cninfo_event_announcements(
     except (TypeError, ValueError) as exc:
         raise ValueError("CNINFO totalAnnouncement is invalid") from exc
     rows = response.get("announcements")
+    # CNINFO returns null for announcements when the reported total is zero.
+    if "totalAnnouncement" in response and "announcements" in response and rows is None and total_count == 0:
+        rows = []
     if total_count < 0 or not isinstance(rows, list):
         raise ValueError("CNINFO announcement response has invalid count or announcements")
     if len(rows) > max_rows:

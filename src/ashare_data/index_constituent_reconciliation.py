@@ -5,7 +5,7 @@ from datetime import date
 from decimal import Decimal, InvalidOperation
 from typing import Any, Iterable, Mapping
 
-_SUPPORTED_SOURCES = {"baostock", "akshare", "tqcenter"}
+_SUPPORTED_SOURCES = {"baostock", "akshare", "tqcenter", "tdx_f10"}
 
 def _canonical_code(value: Any) -> bool:
     if not isinstance(value, str) or "." not in value:

@@ -229,13 +229,20 @@ def fetch_tqcenter_stock_info_batch(
     if not callable(get_stock_info_batch):
         raise TypeError("get_stock_info_batch must be callable")
 
+    if isinstance(field_list, (str, bytes)):
+        raise TypeError("field_list must be a sequence of field names")
     requested_fields = [] if field_list is None else list(field_list)
     if any(not isinstance(field, str) or not field.strip() for field in requested_fields):
         raise ValueError("field_list must contain non-empty strings")
     if len(set(requested_fields)) != len(requested_fields):
         raise ValueError("field_list must not contain duplicate fields")
+    # The native batch endpoint identifies securities by the outer mapping key.
+    # It does not return Code even when Code is explicitly requested.
+    native_fields = [field for field in requested_fields if field != "Code"]
+    if requested_fields and "Name" not in native_fields:
+        native_fields.append("Name")
     payload = get_stock_info_batch(
-        stock_list=canonical, field_list=requested_fields, return_df=False,
+        stock_list=canonical, field_list=native_fields, return_df=False,
     )
     if not isinstance(payload, Mapping):
         raise TypeError("TQCenter get_stock_info_batch must return a mapping")
@@ -252,7 +259,7 @@ def fetch_tqcenter_stock_info_batch(
             raise ValueError(f"TQCenter returned duplicate security: {actual}")
         if not isinstance(raw_record, Mapping):
             raise TypeError(f"TQCenter record for {actual} must be a mapping")
-        missing_fields = [field for field in requested_fields if field not in raw_record]
+        missing_fields = [field for field in native_fields if field not in raw_record]
         if missing_fields:
             raise ValueError(
                 f"TQCenter record for {actual} omitted requested fields: {missing_fields}"

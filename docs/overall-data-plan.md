@@ -715,13 +715,13 @@ AShareData 是数据资产和生产层；AShare 通过稳定的 Python API 消�
 - BaoStock 官方 API 文档确认 `query_history_k_data_plus` 支持指数代码的日线请求，指数不支持分钟线；成交量单位股、成交额单位人民币元，`adjustflag=3` 为不复权。
 - 已修正 AKShare 适配器及 fixture 测试，避免把旧接口名称和不存在的参数带入最新版本调用。
 
-- TQCenter 指数日线采集不再默认假定成交量/成交额单位；调用 CLI 必须显式指定 `--tqcenter-volume-unit` 和 `--tqcenter-turnover-unit`，按 Windows 客户端实际返回值配置。
+- Windows 实测原生 TQCenter 指数日线成交量为手、成交额为万元。CLI 使用该默认值，自定义 callable 必须显式指定单位。
 
 - 指数日线 RAW/NORMALIZED Manifest 现在记录实际数据源 API 标识及成交量、成交额原始单位，便于复现单位转换；AKShare 记录运行时解析到的新旧接口名，TQCenter 记录注入 callable。
 
 - `index_master` 载入阶段校验代码格式、交易所后缀、名称/类别/优先级和来源代码映射，避免配置错误进入正式主数据表。
 
-- `index_daily` Schema 将 OHLC、成交量、成交额设为非空必填，标准成交量单位为股、成交额为 CNY；AKShare 手数按 100 股转换，BaoStock 直接使用股，TQCenter 按显式配置转换。
+- `index_daily` Schema 将 OHLC、成交量、成交额设为非空必填，标准成交量单位为股、成交额为 CNY；AKShare 手数按 100 股转换，BaoStock 直接使用股，TQCenter 原生指数按手转换，自定义接口按显式配置转换。
 
 - `run_id` 幂等复用同时核对来源、父 RAW Manifest、数据源单位/API、注册表 SHA-256 和代码版本；任何关键输入变化都要求使用新 run_id，防止旧产物被误复用。
 
@@ -736,10 +736,10 @@ AShareData 是数据资产和生产层；AShare 通过稳定的 Python API 消�
 python scripts/collect_index_daily.py --source tqcenter \
   --start-date 2005-01-01 --end-date 2026-12-18 \
   --run-id tqcenter-index-p0-20261218 \
-  --tqcenter-volume-unit share --tqcenter-turnover-unit 10k_CNY
+  --tqcenter-volume-unit lot --tqcenter-turnover-unit 10k_CNY
 ```
 
-TQCenter 单位必须按本地客户端实测值指定；如果实际返回成交量为手数，则将 volume unit 改为 `lot`。也可用 `--priority P1` 或 `--priority ALL`，或者用 `--index-codes` 显式指定指数。BaoStock/AKShare 使用相同的日期、run_id 参数，例如：
+原生指数接口实测成交量为手、成交额为万元。不同客户端版本或自定义接口应重新核对单位。也可用 `--priority P1` 或 `--priority ALL`，或者用 `--index-codes` 显式指定指数。BaoStock/AKShare 使用相同的日期、run_id 参数，例如：
 
 ```bash
 python scripts/collect_index_daily.py --source baostock \

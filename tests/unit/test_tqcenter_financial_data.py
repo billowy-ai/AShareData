@@ -257,7 +257,7 @@ def test_tqcenter_financial_facts_cli_publishes_raw_and_pit_normalized_data(tmp_
         "--catalog-path", str(tmp_path / "catalog.duckdb"),
     ], cwd=root, env={
         **os.environ,
-        "PYTHONPATH": f"{root / 'src'}:{tmp_path}",
+        "PYTHONPATH": os.pathsep.join((str(root / "src"), str(tmp_path))),
     }, capture_output=True, text=True)
     assert result.returncode == 0, result.stdout + result.stderr
     payload = json.loads(result.stdout)

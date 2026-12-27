@@ -8,14 +8,21 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable, Mapping
-from datetime import date
+from datetime import date, datetime
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from ..security_master import security_code
 from .protocol import BaseCollector, CollectionRequest
 
 
 _TAXONOMIES = {"tdx_industry", "tdx_concept", "tdx_style"}
+
+
+def _require_current_snapshot(snapshot_date):
+    today = datetime.now(ZoneInfo("Asia/Shanghai")).date()
+    if snapshot_date != today:
+        raise ValueError("native TQCenter sector membership is current-only; snapshot_date must be today in Asia/Shanghai")
 
 
 def _records(payload: Any) -> list[dict[str, Any]]:
@@ -132,6 +139,7 @@ class TQCenterSectorMembershipCollector(BaseCollector):
             raise TypeError("verified_block_codes must be a list or tuple")
         fetch = self.get_stock_list_in_sector
         if fetch is None:
+            _require_current_snapshot(snapshot_date)
             from .tqcenter_client import get_tqcenter_client
             fetch = get_tqcenter_client(self.initialize_path or __file__).get_stock_list_in_sector
         max_members = params.get("max_members", 5000)
@@ -153,6 +161,7 @@ def native_tqcenter_sector_fetcher(
     """Create a verified native fetcher compatible with industry/concept pipelines."""
     from .tqcenter_client import get_tqcenter_client
 
+    _require_current_snapshot(snapshot_date)
     tq = get_tqcenter_client(initialize_path or __file__)
     verified = tuple(verified_block_codes)
 

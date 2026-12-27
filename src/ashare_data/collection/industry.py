@@ -16,6 +16,46 @@ from .protocol import BaseCollector
 from ..security_master import optional_date
 
 
+def fetch_baostock_security_industry(code: str, as_of_date: date, *, api=None):
+    """Query one provider-reported industry at a date, retaining its classification."""
+    from ..security_master import security_code
+    if type(as_of_date) is not date or not isinstance(code, str) or "." not in code:
+        raise ValueError("canonical code and a date are required")
+    base, exchange = code.strip().upper().rsplit(".", 1)
+    canonical = security_code(base, exchange)
+    if exchange not in {"SH", "SZ"}:
+        raise ValueError("BaoStock industry query supports SH and SZ")
+    provider_code = f"{exchange.lower()}.{base}"
+    if api is None:
+        import baostock as api
+    login = api.login()
+    if login.error_code != "0":
+        raise RuntimeError(f"BaoStock login failed: {login.error_code} {login.error_msg}")
+    try:
+        result = api.query_stock_industry(code=provider_code, date=as_of_date.isoformat())
+        if result.error_code != "0":
+            raise RuntimeError(f"BaoStock industry failed: {result.error_code} {result.error_msg}")
+        if not {"updateDate", "code", "industry", "industryClassification"}.issubset(result.fields):
+            raise ValueError("BaoStock industry response has missing fields")
+        rows = []
+        while result.next():
+            rows.append(dict(zip(result.fields, result.get_row_data())))
+        if result.error_code != "0" or len(rows) != 1:
+            raise ValueError(f"BaoStock industry response must contain one row for {canonical}")
+        row = rows[0]
+        if str(row["code"]).lower() != provider_code:
+            raise ValueError("BaoStock industry response code mismatch")
+        reported_date = date.fromisoformat(str(row["updateDate"]))
+        if reported_date > as_of_date:
+            raise ValueError("BaoStock industry response is later than the requested date")
+        return {"security_code": canonical, "requested_date": as_of_date,
+                "provider_date": reported_date, "industry": row["industry"] or None,
+                "classification": row["industryClassification"] or None,
+                "source_endpoint": "query_stock_industry", "source_payload": row}
+    finally:
+        api.logout()
+
+
 def _industry_code(value: Any) -> str:
     code = str(value or "").strip()
     if not code or not re.fullmatch(r"[A-Za-z0-9._-]{1,64}", code):

@@ -236,3 +236,19 @@ def test_security_event_binding_rejects_conflicting_document_evidence_for_same_r
             "event_type": "risk_warning_applied", "event_subtype": "ST",
             "effective_date": date(2026, 12, 21), "revision_id": "r1",
         }], announcements)
+
+
+def test_cninfo_accepts_null_announcements_only_for_explicit_zero():
+    def get_json(*args):
+        return {"stockList": [{"code": "600000", "orgId": "gssh0600000"}]}
+    def fetch(payload):
+        return fetch_cninfo_event_announcements(
+            "600000.SH", date(2025, 12, 1), date(2025, 12, 5),
+            get_json=get_json, post_json=lambda *args: payload,
+        )
+    result = fetch({"totalAnnouncement": "0", "announcements": None})
+    assert result["rows"] == [] and result["total_count"] == 0
+    with pytest.raises(ValueError):
+        fetch({"totalAnnouncement": "1", "announcements": None})
+    with pytest.raises(ValueError):
+        fetch({"totalAnnouncement": "0"})

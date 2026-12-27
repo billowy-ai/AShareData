@@ -1,6 +1,55 @@
 import pandas as pd
 
 
+def test_baostock_lifecycle_collects_requested_delisted_codes_and_logs_out():
+    from types import SimpleNamespace
+    from ashare_data.collection.lifecycle import BaoStockLifecycleCollector
+    from ashare_data.collection.protocol import CollectionRequest
+
+    class Result:
+        error_code, error_msg = "0", "success"
+        fields = ["code", "type", "ipoDate", "outDate"]
+        def __init__(self, code):
+            self.code = code
+            self.done = False
+        def next(self):
+            if self.done:
+                return False
+            self.done = True
+            return True
+        def get_row_data(self):
+            return [self.code, "1", "1997-06-12", "2014-06-05"]
+
+    class API:
+        calls = []
+        logged_out = False
+        def login(self):
+            return SimpleNamespace(error_code="0", error_msg="success")
+        def query_stock_basic(self, *, code):
+            self.calls.append(code)
+            return Result(code)
+        def logout(self):
+            self.logged_out = True
+
+    api = API()
+    request = CollectionRequest("baostock", "security_lifecycle_source", "test",
+                                security_codes=("600087.SH",))
+    rows = list(BaoStockLifecycleCollector(api).collect(request))
+    assert api.calls == ["sh.600087"] and api.logged_out
+    assert rows[0]["outDate"] == "2014-06-05"
+
+
+def test_baostock_lifecycle_rejects_duplicate_codes_before_login():
+    import pytest
+    from ashare_data.collection.lifecycle import BaoStockLifecycleCollector
+    from ashare_data.collection.protocol import CollectionRequest
+
+    with pytest.raises(ValueError, match="duplicate"):
+        request = CollectionRequest("baostock", "security_lifecycle_source", "test",
+                                    security_codes=("600087.SH", "600087.SH"))
+        list(BaoStockLifecycleCollector(object()).collect(request))
+
+
 def test_akshare_delisting_collector_preserves_native_rows_and_endpoint_metadata():
     from ashare_data.collection.lifecycle import AKShareDelistingCollector
     from ashare_data.collection.protocol import CollectionRequest

@@ -166,6 +166,22 @@ def test_tqcenter_batch_rejects_duplicate_or_blank_requested_fields():
         )
 
 
+def test_tqcenter_batch_code_is_taken_from_response_key():
+    from ashare_data.collection.security_master import fetch_tqcenter_stock_info_batch
+
+    calls = []
+    def provider(**kwargs):
+        calls.append(kwargs)
+        return {"600000.SH": {"Name": "浦发银行", "J_start": "19991110"}}
+
+    rows = fetch_tqcenter_stock_info_batch(
+        ["600000.SH"], get_stock_info_batch=provider, field_list=["Code", "J_start"],
+    )
+    assert calls[0]["field_list"] == ["J_start", "Name"]
+    assert rows[0]["Code"] == "600000"
+    assert rows[0]["security_code"] == "600000.SH"
+
+
 def test_tqcenter_security_type_requires_explicit_classification():
     row = map_tqcenter_record(
         {"Code": "510300", "Name": "沪深300ETF"},

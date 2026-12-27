@@ -53,7 +53,9 @@ def test_manifest_tampering_is_detected(tmp_path):
         read_manifest(target)
 
 
-@pytest.mark.parametrize("path", ["../escape.parquet", "/absolute.parquet", ""])
+@pytest.mark.parametrize("path", ["../escape.parquet", "/absolute.parquet", "",
+                                  "C:/absolute.parquet", "C:relative.parquet",
+                                  "\\\\server\\share\\file.parquet", "dir\\..\\escape.parquet"])
 def test_manifest_file_rejects_unsafe_paths(path):
     with pytest.raises(ValueError):
         ManifestFile(path=path, sha256="a" * 64, size_bytes=1)

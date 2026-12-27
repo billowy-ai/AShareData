@@ -8,7 +8,7 @@ import re
 import tempfile
 from dataclasses import asdict, dataclass
 from datetime import date, datetime, timezone
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any, Iterable
 from uuid import uuid4
 
@@ -32,10 +32,13 @@ class ManifestFile:
     schema_fingerprint: str | None = None
 
     def __post_init__(self) -> None:
-        candidate = Path(self.path)
-        if not self.path or candidate.is_absolute() or ".." in candidate.parts:
+        normalized = self.path.replace("\\", "/")
+        candidate = PurePosixPath(normalized)
+        windows = PureWindowsPath(self.path)
+        if (not self.path or candidate.is_absolute() or windows.drive or windows.root
+                or ".." in candidate.parts or candidate == PurePosixPath(".")):
             raise ValueError("manifest file path must be a safe relative path")
-        if candidate.as_posix() != self.path.replace("\\", "/"):
+        if candidate.as_posix() != normalized:
             raise ValueError("manifest file path must use normalized relative separators")
         if len(self.sha256) != 64 or any(ch not in _HEX_64 for ch in self.sha256):
             raise ValueError("sha256 must be a 64-character lowercase hexadecimal digest")

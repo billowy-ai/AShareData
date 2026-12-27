@@ -131,7 +131,7 @@ def _source_config(args):
         provider_api = "tq.get_market_data"
     return (
         raw_tqcenter_index_collector(fetch_one, date_column=date_column),
-        columns, args.tqcenter_volume_unit or "share", args.tqcenter_turnover_unit or "10k_CNY",
+        columns, args.tqcenter_volume_unit or "lot", args.tqcenter_turnover_unit or "10k_CNY",
         provider_api,
     )
 
@@ -155,7 +155,7 @@ def main() -> None:
     parser.add_argument("--tqcenter-callable", help="Optional custom module:callable; default uses native Windows TQCenter")
     parser.add_argument("--tqcenter-initialize-path", default=str(Path(__file__).resolve()), help="Path passed to tq.initialize for the native client")
     parser.add_argument("--tqcenter-columns")
-    parser.add_argument("--tqcenter-volume-unit", choices=("share", "lot"), help="Native TQCenter defaults to share")
+    parser.add_argument("--tqcenter-volume-unit", choices=("share", "lot"), help="Native TQCenter index bars default to lot")
     parser.add_argument("--tqcenter-turnover-unit", choices=("CNY", "10k_CNY"), help="Native TQCenter defaults to 10k_CNY")
     args = parser.parse_args()
 

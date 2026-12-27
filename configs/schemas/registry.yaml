@@ -1,4 +1,4 @@
-schema_registry_version: "1.18.0"
+schema_registry_version: "1.19.0"
 default_timezone: "UTC"
 date_semantics: "market_local_date"
 interval_convention: "[valid_from, valid_to)"
@@ -213,6 +213,31 @@ datasets:
       conflicts_json: {type: string, nullable: false}
       reconciliation_status: {type: string, enum: [single_source, supplemented, conflict], nullable: false}
       selection_policy: {type: string, nullable: false}
+      collected_at: {type: timestamp_us_utc, nullable: false}
+  index_constituent_adjustments:
+    layer: NORMALIZED
+    primary_key: [index_code, source_record_id, source]
+    fields:
+      index_code: {type: string, nullable: false}
+      member_code: {type: string, nullable: false}
+      security_name: {type: string, nullable: true}
+      reported_in_date: {type: date, nullable: false}
+      reported_out_date: {type: date, nullable: true}
+      provider_flag: {type: string, nullable: true}
+      source_record_id: {type: string, nullable: false}
+      source: {type: string, nullable: false}
+      collected_at: {type: timestamp_us_utc, nullable: false}
+  index_valuation_daily:
+    layer: NORMALIZED
+    primary_key: [index_code, trade_date, source]
+    units: {pe: multiple, pcf: multiple, pe_ttm: multiple}
+    fields:
+      index_code: {type: string, nullable: false}
+      trade_date: {type: date, nullable: false}
+      pe: {type: decimal, nullable: true}
+      pcf: {type: decimal, nullable: true}
+      pe_ttm: {type: decimal, nullable: true}
+      source: {type: string, nullable: false}
       collected_at: {type: timestamp_us_utc, nullable: false}
   index_constituent_snapshots:
     layer: NORMALIZED
