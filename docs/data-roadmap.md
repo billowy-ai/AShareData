@@ -775,7 +775,7 @@ Added integration tests that publish a small trade-calendar sample into temporar
 
 ## 真实数据验证台账
 
-所有数据域真实来源测试统一维护于 [docs/real-data-validation-plan.md](real-data-validation-plan.md)，当前登记 RT-001 至 RT-114。该台账区分 L1 接口可用性、L2 数据正确性、L3 历史覆盖率、L4 业务一致性；代码/fixture/普通 CI 通过不得替代真实数据验收。新增或执行真实测试时，必须更新对应 RT 项及证据，不得在不同文档维护相互矛盾的状态。
+所有数据域真实来源测试统一维护于 [docs/real-data-validation-plan.md](real-data-validation-plan.md)，当前登记 RT-001 至 RT-114，并已回写 2026-12-27 Windows 本机有界实测结果（详见 [docs/windows-live-validation.md](windows-live-validation.md)）。该台账区分 L1 接口可用性、L2 数据正确性、L3 历史覆盖率、L4 业务一致性；代码/fixture/普通 CI 通过不得替代真实数据验收。新增或执行真实测试时，必须更新对应 RT 项及证据，不得在不同文档维护相互矛盾的状态。
 
 
 ## D1.6 industry taxonomy and daily-index foundation (2026-12-19)
