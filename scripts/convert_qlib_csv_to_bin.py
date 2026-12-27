@@ -166,17 +166,26 @@ def validate_qlib_bin_outputs(qlib_dir: Path, input_audit: dict) -> dict:
             f"unexpected={sorted(declared_instruments - expected_instruments)}"
         )
 
+    # Official Qlib dump_bin writes instruments/all.txt in uppercase but feature
+    # directories in lowercase. Accept either casing while rejecting duplicates.
     actual_instruments = {path.name for path in features.iterdir() if path.is_dir()}
-    if actual_instruments != expected_instruments:
+    normalized_directories = {}
+    for name in sorted(actual_instruments):
+        canonical = name.upper()
+        if canonical in normalized_directories:
+            raise RuntimeError(f"Qlib duplicate feature instrument directory for {canonical}")
+        normalized_directories[canonical] = name
+    if set(normalized_directories) != expected_instruments:
         raise RuntimeError(
             "Qlib feature instrument directories do not match CSV inputs: "
-            f"missing={sorted(expected_instruments - actual_instruments)}, "
-            f"unexpected={sorted(actual_instruments - expected_instruments)}"
+            f"missing={sorted(expected_instruments - set(normalized_directories))}, "
+            f"unexpected={sorted(set(normalized_directories) - expected_instruments)}"
         )
-    expected_names = {f"${name}.day.bin" for name in ("open", "high", "low", "close", "volume", "money", "factor")}
+    # Official Qlib dump_bin writes feature files without the "$" expression prefix.
+    expected_names = {f"{name}.day.bin" for name in ("open", "high", "low", "close", "volume", "money", "factor")}
     output_files = []
     for instrument in sorted(expected_instruments):
-        paths = sorted((features / instrument).glob("*.day.bin"))
+        paths = sorted((features / normalized_directories[instrument]).glob("*.day.bin"))
         actual_names = {path.name for path in paths}
         if actual_names != expected_names:
             raise RuntimeError(

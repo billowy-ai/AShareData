@@ -1,5 +1,8 @@
+import sys
 from datetime import date
 from decimal import Decimal
+
+import pytest
 
 
 def test_qlib_qfq_factor_multiplies_future_ex_date_factors():
@@ -124,11 +127,57 @@ def test_qlib_csv_converter_checks_qLib_calendar_instruments_and_feature_bins(tm
     (qlib/"calendars"/"day.txt").write_text("2026-01-05\n2026-01-06\n",encoding="utf-8")
     (qlib/"instruments"/"all.txt").write_text("SH600000 2026-01-05 2026-01-06\n",encoding="utf-8")
     for field in ("open","high","low","close","volume","money","factor"):
-        (qlib/"features"/"SH600000"/f"${field}.day.bin").write_bytes(struct.pack("<fff",0.0,10.0,11.0))
+        (qlib/"features"/"SH600000"/f"{field}.day.bin").write_bytes(struct.pack("<fff",0.0,10.0,11.0))
     audit={"instruments":["SH600000"],"calendar_dates":["2026-01-05","2026-01-06"],"files":[{"symbol":"SH600000","row_count":2,"first_date":"2026-01-05","last_date":"2026-01-06"}]}
     result=validate_qlib_bin_outputs(qlib,audit)
     assert result["calendar_rows"]==2 and result["instrument_rows"]==1
     assert result["feature_bin_count"]==7
+
+
+def test_qlib_bin_audit_accepts_official_dump_bin_lowercase_feature_directories(tmp_path):
+    import struct
+    from scripts.convert_qlib_csv_to_bin import validate_qlib_bin_outputs
+
+    qlib = tmp_path / "qlib"
+    (qlib / "calendars").mkdir(parents=True)
+    (qlib / "instruments").mkdir()
+    feature_dir = qlib / "features" / "sh600000"
+    feature_dir.mkdir(parents=True)
+    (qlib / "calendars" / "day.txt").write_text("2026-01-05\n2026-01-06\n", encoding="utf-8")
+    (qlib / "instruments" / "all.txt").write_text("SH600000 2026-01-05 2026-01-06\n", encoding="utf-8")
+    for field in ("open", "high", "low", "close", "volume", "money", "factor"):
+        (feature_dir / f"{field}.day.bin").write_bytes(struct.pack("<fff", 0.0, 10.0, 11.0))
+    audit = {
+        "instruments": ["SH600000"], "calendar_dates": ["2026-01-05", "2026-01-06"],
+        "files": [{"symbol": "SH600000", "row_count": 2, "first_date": "2026-01-05", "last_date": "2026-01-06"}],
+    }
+    result = validate_qlib_bin_outputs(qlib, audit)
+    assert result["feature_bin_count"] == 7
+    assert result["feature_files"][0]["file"].replace("\\", "/").startswith("features/sh600000/")
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="case-insensitive filesystem")
+def test_qlib_bin_audit_rejects_duplicate_case_feature_directories(tmp_path):
+    import struct
+    import pytest
+    from scripts.convert_qlib_csv_to_bin import validate_qlib_bin_outputs
+
+    qlib = tmp_path / "qlib"
+    (qlib / "calendars").mkdir(parents=True)
+    (qlib / "instruments").mkdir()
+    for name in ("SH600000", "sh600000"):
+        feature_dir = qlib / "features" / name
+        feature_dir.mkdir(parents=True)
+        for field in ("open", "high", "low", "close", "volume", "money", "factor"):
+            (feature_dir / f"{field}.day.bin").write_bytes(struct.pack("<fff", 0.0, 10.0, 11.0))
+    (qlib / "calendars" / "day.txt").write_text("2026-01-05\n2026-01-06\n", encoding="utf-8")
+    (qlib / "instruments" / "all.txt").write_text("SH600000 2026-01-05 2026-01-06\n", encoding="utf-8")
+    audit = {
+        "instruments": ["SH600000"], "calendar_dates": ["2026-01-05", "2026-01-06"],
+        "files": [{"symbol": "SH600000", "row_count": 2, "first_date": "2026-01-05", "last_date": "2026-01-06"}],
+    }
+    with pytest.raises(RuntimeError, match="duplicate feature instrument directory"):
+        validate_qlib_bin_outputs(qlib, audit)
 
 
 def test_qlib_csv_manifest_hash_mismatch_is_rejected(tmp_path):
@@ -159,7 +208,7 @@ def test_qlib_bin_audit_rejects_truncated_feature_for_instrument(tmp_path):
     (qlib / "calendars" / "day.txt").write_text("2026-01-05\n2026-01-06\n", encoding="utf-8")
     (qlib / "instruments" / "all.txt").write_text("SH600000 2026-01-05 2026-01-06\n", encoding="utf-8")
     for field in ("open", "high", "low", "close", "volume", "money", "factor"):
-        (feature_dir / f"${field}.day.bin").write_bytes(struct.pack("<ff", 0.0, 10.0))
+        (feature_dir / f"{field}.day.bin").write_bytes(struct.pack("<ff", 0.0, 10.0))
     audit = {
         "instruments": ["SH600000"], "calendar_dates": ["2026-01-05", "2026-01-06"],
         "files": [{"symbol": "SH600000", "row_count": 2, "first_date": "2026-01-05", "last_date": "2026-01-06"}],
@@ -181,7 +230,7 @@ def test_qlib_bin_audit_rejects_instrument_interval_mismatch(tmp_path):
     (qlib / "calendars" / "day.txt").write_text("2026-01-05\n2026-01-06\n", encoding="utf-8")
     (qlib / "instruments" / "all.txt").write_text("SZ000001 2026-01-05 2026-01-05\n", encoding="utf-8")
     for field in ("open", "high", "low", "close", "volume", "money", "factor"):
-        (feature_dir / f"${field}.day.bin").write_bytes(struct.pack("<fff", 0.0, 10.0, 11.0))
+        (feature_dir / f"{field}.day.bin").write_bytes(struct.pack("<fff", 0.0, 10.0, 11.0))
     audit = {
         "instruments": ["SZ000001"], "calendar_dates": ["2026-01-05", "2026-01-06"],
         "files": [{"symbol": "SZ000001", "row_count": 2, "first_date": "2026-01-05", "last_date": "2026-01-06"}],
@@ -360,10 +409,10 @@ def test_qlib_provider_lineage_rejects_changed_csv_or_bin_outputs(tmp_path):
 
     feature_files = []
     for field in FIELDS:
-        feature = feature_dir / f"${field}.day.bin"
+        feature = feature_dir / f"{field}.day.bin"
         feature.write_bytes(struct.pack("<ff", 0.0, 10.0))
         feature_files.append({
-            "file": f"features/SH600000/${field}.day.bin",
+            "file": f"features/SH600000/{field}.day.bin",
             "size_bytes": feature.stat().st_size, "sha256": sha(feature),
         })
     calendar = qlib_dir / "calendars" / "day.txt"
@@ -393,7 +442,7 @@ def test_qlib_provider_lineage_rejects_changed_csv_or_bin_outputs(tmp_path):
     assert result["feature_bin_count"] == len(FIELDS)
     assert result["instrument_count"] == 1
 
-    (feature_dir / "$open.day.bin").write_bytes(b"tampered")
+    (feature_dir / "open.day.bin").write_bytes(b"tampered")
     with pytest.raises(ValueError, match="BIN output integrity"):
         validate_conversion_lineage(qlib_dir, csv_dir)
 

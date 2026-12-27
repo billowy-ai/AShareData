@@ -265,7 +265,7 @@ AShareData 是数据资产和生产层；AShare 通过稳定的 Python API 消�
 | C 阶段公司行为与风险事件 | 进行中 | D04/D05 多源规范化、冲突隔离、CNINFO 公告与 PDF 证据链路已实现；分红、除权、公告日期有界实测通过，ST 历史字典与风险公告覆盖待验 |
 | D 阶段财务与市场结构 | 进行中 | D06 三源 PIT 财务、D07 指数/行业/板块与 F10 采集、D07.3 对账已实现；BaoStock 六类季度财务、TQCenter 统计与 F10 指数成分有界实测通过；字段单位、历史分类版本与 F10 调整日期边界待验 |
 | E 阶段股东与资金行为 | 进行中 | D08 股东快照/户数/解禁/大宗/中登质押链路已实现；股东人数与中登 2,241 条样本实测通过；中登统计日期不可当作公告可用时间，计划/进展/完成覆盖待验 |
-| F 阶段量化衍生与性能 | 进行中 | D09 CSV/BIN、可迁移发布包（1.2.0）、覆盖审计随包、`source_lineage` 绑定与部分产物 fail-closed 恢复完成；Windows 本机官方 Qlib 端到端与全历史来源验收待做 |
+| F 阶段量化衍生与性能 | 进行中 | D09 CSV/BIN、可迁移发布包（1.2.0）、覆盖审计随包、`source_lineage` 绑定与部分产物 fail-closed 恢复完成；Windows 官方 Qlib 有界端到端通过（3 证券×5 日），全市场/全历史与 QFQ 来源验收待做 |
 | 全量数据质量验收 | 未开始 | 真实数据按 RT-001–RT-114 逐项回写；当前为「离线全绿 + 有界样本实测」，未证明全市场/全历史完整性 |
 
 > 状态口径：A–F 阶段列的是工程实现与阶段性验收状态；「进行中」表示代码链路与有界样本已通过，但真实数据覆盖、PIT 可用性或字段口径仍有未决项。真实数据逐项状态以 [docs/real-data-validation-plan.md](real-data-validation-plan.md) 与 [docs/windows-live-validation.md](windows-live-validation.md) 为准。
@@ -349,7 +349,7 @@ AShareData 是数据资产和生产层；AShare 通过稳定的 Python API 消�
 | F1.4 | 建设财务、股东、行业和风险因子 | factor datasets | PIT、去极值、标准化和缺失规则明确 | 未开始：依赖上游 PIT 验收 |
 | F1.5 | 建设行业轮动研究数据集 | industry rotation dataset | 可基于行业指数独立复现轮动指标 | 未开始 |
 | F1.6 | 建设 Qlib CSV 导出 | Qlib CSV | 字段、频率、复权口径和证券范围核验 | 进行中：CSV 导出、阶段产物哈希绑定已实现；Windows 真实数据导出待验 |
-| F1.7 | 建设 Qlib BIN 转换与读取验证 | Qlib BIN | 本地 Qlib 可读取，关键数值与源数据一致 | 进行中：BIN 转换、DataProvider 读回、可迁移发布包 1.2.0、覆盖审计随包与 `source_lineage` 绑定完成；本机官方 Qlib 端到端待验 |
+| F1.7 | 建设 Qlib BIN 转换与读取验证 | Qlib BIN | 本地 Qlib 可读取，关键数值与源数据一致 | 进行中：BIN 转换、DataProvider 读回、可迁移发布包 1.2.0、覆盖审计随包与 `source_lineage` 绑定完成；Windows 官方 Qlib 有界端到端通过（3 证券×5 日、21 个 feature BIN、15×7 字段读回全对齐），全市场与 QFQ 待验 |
 | F1.8 | 建立 DuckDB / Polars / ClickHouse 基准测试 | benchmark report | 同机、同数据、冷/热缓存和资源指标可复现 | 未开始 |
 | F1.9 | 建立 AShare Python 数据接口契约和 E2E | API contract、E2E report | AShare 可读取行情、事件、公司行为和 PIT 数据 | 未开始 |
 
@@ -816,4 +816,4 @@ python scripts/collect_index_daily.py --source akshare \
 
 所有数据域真实来源测试统一维护于 [docs/real-data-validation-plan.md](real-data-validation-plan.md)，当前登记 RT-001 至 RT-114。该台账区分 L1 接口可用性、L2 数据正确性、L3 历史覆盖率、L4 业务一致性；代码/fixture/普通 CI 通过不得替代真实数据验收。新增或执行真实测试时，必须更新对应 RT 项及证据，不得在不同文档维护相互矛盾的状态。
 
-2026-12-27 的 Windows 本机 48 项有界实测结果、修复与覆盖边界见 [docs/windows-live-validation.md](windows-live-validation.md)；对应 RT 项状态已回写至总台账「2026-12-27 Windows 本机有界实测回写」一节。该批实测以 L1 与有界 L2 为主，L3 全市场/全历史覆盖与 L4 PIT/业务一致性仍按 RT 编号逐项验收。
+2026-12-27 的 Windows 本机 48 项有界实测结果、修复与覆盖边界见 [docs/windows-live-validation.md](windows-live-validation.md)；北交所退市、历史行业成分、F10 调整日期边界的独立证据见 [docs/windows-independent-evidence.md](windows-independent-evidence.md)，Windows 官方 Qlib CSV→BIN 端到端见 [docs/windows-qlib-live-validation.md](windows-qlib-live-validation.md)。对应 RT 项状态已回写至总台账两节「2026-12-27 … 回写」。新增证据含部分有界 L3/L4 交叉核验，但 L3 全市场/全历史覆盖与 L4 完整 PIT/业务一致性仍按 RT 编号逐项验收。

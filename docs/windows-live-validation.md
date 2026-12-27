@@ -32,4 +32,4 @@
 
 指数和生命周期的正式采集命令会写入指定目录。验证时请显式指定隔离路径及新的 run-id。更多参数见对应脚本的 `--help`。TQCenter 当前板块快照、F10 参考日期和中登统计日期均不能直接作为历史可用时间。
 
-本次未验证全市场、全历史完整性。北交所退市名单、历史板块成员、F10 调整日期边界及供应商字段口径仍需独立证据。
+本次未验证全市场、全历史完整性。北交所退市名单、历史板块成员、F10 调整日期边界及供应商字段口径仍需独立证据；其中前三项的独立来源补充验证见 [docs/windows-independent-evidence.md](windows-independent-evidence.md)，Windows 官方 Qlib CSV→BIN 端到端见 [docs/windows-qlib-live-validation.md](windows-qlib-live-validation.md)，供应商字段口径仍未完成逐字段核验。
