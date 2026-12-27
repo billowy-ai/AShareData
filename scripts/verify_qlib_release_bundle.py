@@ -16,9 +16,20 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
+def _reject_symlink_components(root: Path, parts: tuple[str, ...], relative: str) -> None:
+    current = root
+    for part in parts:
+        current = current / part
+        if current.is_symlink():
+            raise ValueError(f"release artifact path traverses a symlink: {relative}")
+
+
 def verify_release_bundle(run_dir: Path, manifest_path: Path | None = None) -> dict:
     root = run_dir.resolve()
-    manifest_file = (manifest_path or root / "research_dataset_manifest.json").resolve()
+    manifest_candidate = manifest_path or root / "research_dataset_manifest.json"
+    if manifest_candidate.is_symlink():
+        raise ValueError("release manifest must not be a symlink")
+    manifest_file = manifest_candidate.resolve()
     try:
         manifest_file.relative_to(root)
     except ValueError as exc:
@@ -31,7 +42,8 @@ def verify_release_bundle(run_dir: Path, manifest_path: Path | None = None) -> d
         raise ValueError("release manifest is not valid JSON") from exc
     if not isinstance(manifest, dict):
         raise ValueError("release manifest must be a JSON object")
-    if manifest.get("manifest_version") != "1.1.0" or manifest.get("status") != "completed":
+    version = manifest.get("manifest_version")
+    if version not in {"1.1.0", "1.2.0"} or manifest.get("status") != "completed":
         raise ValueError("release manifest version/status is not verifiable")
     if manifest.get("artifact_path_format") != "run_dir_relative_posix":
         raise ValueError("release artifact path format is not portable")
@@ -55,9 +67,10 @@ def verify_release_bundle(run_dir: Path, manifest_path: Path | None = None) -> d
         if relative in seen:
             raise ValueError(f"duplicate release artifact path: {relative}")
         seen.add(relative)
-        target = (root / Path(*posix.parts)).resolve()
+        _reject_symlink_components(root, posix.parts, relative)
+        target = root.joinpath(*posix.parts)
         try:
-            target.relative_to(root)
+            target.resolve().relative_to(root)
         except ValueError as exc:
             raise ValueError(f"release artifact escapes bundle directory: {relative}") from exc
         expected_hash = item.get("sha256")
@@ -66,12 +79,33 @@ def verify_release_bundle(run_dir: Path, manifest_path: Path | None = None) -> d
             raise ValueError(f"release artifact is missing: {relative}")
         if not isinstance(expected_hash, str) or _sha256(target) != expected_hash:
             raise ValueError(f"release artifact SHA-256 mismatch: {relative}")
-        if not isinstance(expected_size, int) or target.stat().st_size != expected_size:
+        if (not isinstance(expected_size, int) or isinstance(expected_size, bool)
+                or expected_size < 0 or target.stat().st_size != expected_size):
             raise ValueError(f"release artifact size mismatch: {relative}")
         verified.append(relative)
 
     if manifest.get("artifact_count") != len(artifacts):
         raise ValueError("release artifact_count does not match artifact inventory")
+    if version == "1.2.0":
+        audit_summary = manifest.get("audit_summary")
+        coverage = (audit_summary.get("market_daily_coverage")
+                    if isinstance(audit_summary, dict) else None)
+        coverage_path = coverage.get("path") if isinstance(coverage, dict) else None
+        inventory_item = next((item for item in artifacts
+                               if isinstance(item, dict) and item.get("path") == coverage_path), None)
+        if not isinstance(coverage_path, str) or inventory_item is None:
+            raise ValueError("release bundle is missing its packaged market coverage audit")
+        if (coverage.get("sha256") != inventory_item.get("sha256")
+                or coverage.get("source_sha256") != inventory_item.get("sha256")):
+            raise ValueError("market coverage audit summary hash does not match its packaged artifact")
+
+        lineage = manifest.get("source_lineage")
+        input_config = manifest.get("input_config")
+        stock_lineage = (lineage.get("stock_daily_preferred")
+                         if isinstance(lineage, dict) else None)
+        if (not isinstance(input_config, dict) or not isinstance(stock_lineage, dict)
+                or stock_lineage.get("manifest_id") != input_config.get("stock_daily_manifest")):
+            raise ValueError("release source lineage does not match its pipeline input configuration")
     return {
         "status": "verified",
         "manifest": str(manifest_file),

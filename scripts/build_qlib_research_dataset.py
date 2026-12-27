@@ -24,6 +24,14 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
+def _assert_no_symlink_components(path: Path) -> None:
+    """Keep the original evidence path visible for later integrity checks."""
+    absolute = Path(os.path.abspath(path))
+    for candidate in (absolute, *absolute.parents):
+        if candidate.is_symlink():
+            raise ValueError(f"symlink path component is not allowed: {candidate}")
+
+
 def _write_state(path: Path, state: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_name(path.name + ".tmp")
@@ -58,11 +66,30 @@ def _verify_record(record: dict) -> None:
             raise ValueError(f"completed phase output changed or missing: {label} ({path})")
 
 
+def _ensure_phase_outputs_absent(name: str, outputs: list[Path]) -> None:
+    """Fail closed when an incomplete phase left files in its output location."""
+    for path in outputs:
+        _assert_no_symlink_components(path)
+        if path.exists() or path.is_symlink():
+            raise ValueError(
+                f"incomplete phase {name} has a pre-existing output: {path}; "
+                "inspect the partial run and use a new run directory"
+            )
+    if name in {"export", "convert"} and outputs:
+        output_dir = outputs[0].parent
+        if output_dir.exists() and any(output_dir.iterdir()):
+            raise ValueError(
+                f"incomplete phase {name} has files in its output directory: {output_dir}; "
+                "inspect the partial run and use a new run directory"
+            )
+
+
 def _execute_phase(name: str, command: list[str], outputs: list[Path], *,
                    cwd: Path, state: dict, state_path: Path) -> None:
     if name in state["completed_phases"]:
         _verify_record(state["phase_records"].get(name, {}))
         return
+    _ensure_phase_outputs_absent(name, outputs)
     state["status"] = f"running:{name}"
     state["current_phase"] = name
     state["updated_at"] = datetime.now(timezone.utc).isoformat()
@@ -94,6 +121,7 @@ def _execute_phase(name: str, command: list[str], outputs: list[Path], *,
             for item in output_audit.get("feature_files", [])
         )
     for path in phase_outputs:
+        _assert_no_symlink_components(path)
         if not path.is_file():
             raise RuntimeError(f"{name} completed but expected output is missing: {path}")
         # Absolute-path keys avoid collisions such as features/SH600000/open.day.bin
@@ -265,6 +293,8 @@ def _commands(args, root: Path) -> tuple[list[str], dict[str, list[str]], dict[s
 def run_pipeline(args) -> dict:
     root = args.run_dir.resolve()
     root.mkdir(parents=True, exist_ok=True)
+    coverage_path = Path(os.path.abspath(args.coverage_audit_json))
+    _assert_no_symlink_components(coverage_path)
     config = {
         "stock_daily_manifest": args.stock_daily_manifest,
         "lifecycle_events_manifest": args.lifecycle_events_manifest,
@@ -276,8 +306,8 @@ def run_pipeline(args) -> dict:
         "start_date": args.start_date,
         "end_date": args.end_date,
         "allow_conflicts": args.allow_conflicts,
-        "coverage_audit_json": str(args.coverage_audit_json.resolve()),
-        "coverage_audit_sha256": _sha256(args.coverage_audit_json),
+        "coverage_audit_json": str(coverage_path),
+        "coverage_audit_sha256": _sha256(coverage_path),
         "catalog_path": str(args.catalog_path.resolve()),
         "data_root": str(args.data_root.resolve()),
         "schema_registry": str(args.schema_registry.resolve()),

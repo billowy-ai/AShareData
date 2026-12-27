@@ -379,7 +379,7 @@ python scripts/verify_qlib_release_bundle.py --run-dir data/derived/qlib/runs/v2
 
 校验器拒绝绝对路径、目录穿越、符号链接逃逸、重复制品路径、缺失文件、哈希/尺寸不符和制品数量不一致。它只证明发布包内登记制品未损坏；不会在缺少原始数据目录/MetadataCatalog 的情况下重新证明供应商覆盖、行情真实性或 PIT 证据。迁移时应完整复制 run-dir，不能只复制最终 JSON。
 
-发布清单 schema 已升至 1.1.0，并显式声明 `artifact_path_format=run_dir_relative_posix`；旧版绝对路径清单不会被新迁移校验器误判为可移植包。
+发布清单 schema 已升至 1.2.0，并显式声明 `artifact_path_format=run_dir_relative_posix`；旧版绝对路径清单不会被新迁移校验器误判为可移植包。
 
 
 ### Windows 真实环境验收的发布包交付步骤
@@ -398,3 +398,24 @@ python scripts/verify_qlib_release_bundle.py --run-dir data/derived/qlib/runs/v2
 3. **Source/data acceptance**：TQCenter 接口字段、单位、历史覆盖、复权与生命周期来源证据经 Windows 实际数据核验。
 
 独立 bundle verifier 只覆盖第 1 项；不能替代第 2、3 项，也不会把 CI 通过标记成真实数据验收通过。
+
+
+## D09 Loop 补强：市场覆盖审计随发布包迁移
+
+发布清单升至 1.2.0。finalize 会在校验外部市场覆盖审计 SHA-256 后，将原始 JSON 原样快照到 `audits/market-daily-coverage.json`，并把该文件作为正式 artifact 登记（相对路径、SHA-256、字节数和源文件 SHA-256）。重复 finalize 不会覆盖已有快照；若快照已被修改、源文件哈希变化、来源路径包含符号链接或临时快照残留，发布会 fail-closed。
+
+Bundle verifier 继续兼容 1.1.0 旧包；对 1.2.0 新包，额外要求 `audit_summary.market_daily_coverage.path` 指向 artifact inventory 中真实存在且哈希/尺寸验证通过的覆盖审计文件。完整迁移 run-dir 后，市场覆盖审计不再依赖生成机器上的外部绝对路径。此改动只保证审计文件随包保存且未损坏，不会把上游覆盖声明升级为已独立验证的真实历史覆盖。
+
+
+## D09 Loop 补强：发布清单绑定来源血缘
+
+finalize 不再只汇总审计状态，还会将 Qlib 导出 Manifest 与本次流水线配置、随包审计文件做交叉校验：preferred daily Manifest ID 必须与 pipeline 输入一致；市场覆盖审计 SHA-256 必须与初始化时锁定的外部证据一致；生命周期审计 SHA-256 必须与导出 Manifest 记录一致；QFQ 模式还会校验 adjustment Manifest ID 和 adjustment audit SHA-256。发布清单新增 `source_lineage`，明确列出行情源 Manifest、生命周期审计核验过的来源 Manifest、复权来源 Manifest，以及显式提供的 PIT 数据集 Manifest ID。
+
+阶段输出的路径校验同时拒绝符号链接组件，避免通过 run-dir 内部 symlink 将外部文件伪装成阶段产物。上述 lineage 是 ID/哈希绑定，不会虚构 Catalog 中不存在的 Manifest 文件哈希；真实来源数据内容仍需依赖 Catalog 与原始审计环境核验。
+
+
+## D09 Loop 补强：部分产物恢复保护
+
+编排器在启动任何未完成阶段前，会先检查该阶段预期输出是否已经存在；export/convert 还会检查 CSV/BIN 输出目录是否残留其他文件。若上一次运行失败或进程中断留下了部分计划、CSV、BIN、Manifest 或读回报告，恢复操作会明确拒绝覆盖，并提示检查残留目录后使用新的 run-dir。已完成阶段仍按记录的 SHA-256 校验并跳过，不受该规则影响。
+
+这是一种保守恢复策略：不自动删除、不猜测哪些残留文件可复用，也不把部分生成的 CSV/BIN 当作成功阶段。回归测试覆盖 plan 单文件残留和 CSV 目录部分写入两种失败恢复路径。

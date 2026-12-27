@@ -177,10 +177,16 @@ def test_release_manifest_requires_all_artifact_hashes_and_provider_readback(tmp
     run = tmp_path / "run"
     audits = run / "audits"
     coverage = _write_json(tmp_path / "coverage.json", {"status": "complete"})
-    lifecycle = _write_json(audits / "lifecycle-coverage.json", {"status": "complete"})
+    lifecycle = _write_json(audits / "lifecycle-coverage.json", {
+        "status": "complete", "source_manifest_ids": ["lifecycle-1"],
+        "catalog_verified_source_manifests": [{"manifest_id": "lifecycle-1"}],
+    })
     export = _write_json(run / "csv" / "qlib_export_manifest.json", {
         "format": "qlib_csv", "price_mode": "raw", "start_date": "2020-01-01",
         "end_date": "2020-01-02", "symbols": 1, "rows": 2,
+        "stock_daily_manifest_id": "daily-1",
+        "coverage_audit_sha256": hashlib.sha256(coverage.read_bytes()).hexdigest(),
+        "lifecycle_audit_sha256": hashlib.sha256(lifecycle.read_bytes()).hexdigest(),
     })
     conversion = _write_json(run / "bin" / "asharedata_conversion_manifest.json", {
         "status": "completed", "input_audit": {"instrument_count": 1, "row_count": 2, "calendar_date_count": 2},
@@ -208,6 +214,7 @@ def test_release_manifest_requires_all_artifact_hashes_and_provider_readback(tmp
         "config_fingerprint": "fingerprint",
         "input_config": {
             "price_mode": "raw",
+            "stock_daily_manifest": "daily-1",
             "coverage_audit_json": str(coverage.resolve()),
             "coverage_audit_sha256": hashlib.sha256(coverage.read_bytes()).hexdigest(),
             "financial_manifest": None,
@@ -218,12 +225,19 @@ def test_release_manifest_requires_all_artifact_hashes_and_provider_readback(tmp
 
     manifest = build_release_manifest(run, state_path, run / "research_dataset_manifest.json")
     assert manifest["status"] == "completed"
-    assert manifest["manifest_version"] == "1.1.0"
+    assert manifest["manifest_version"] == "1.2.0"
     assert manifest["artifact_path_format"] == "run_dir_relative_posix"
     assert all(not Path(item["path"]).is_absolute() for item in manifest["artifacts"])
     assert manifest["dataset_type"] == "qlib_daily_price_provider"
     assert manifest["dataset_summary"]["instrument_count"] == 1
     assert manifest["audit_summary"]["point_in_time_inputs"] is None
+    coverage_record = manifest["audit_summary"]["market_daily_coverage"]
+    assert coverage_record["path"] == "audits/market-daily-coverage.json"
+    assert coverage_record["sha256"] == coverage_record["source_sha256"]
+    packaged_coverage = run / coverage_record["path"]
+    assert packaged_coverage.read_bytes() == coverage.read_bytes()
+    assert any(item["path"] == coverage_record["path"] for item in manifest["artifacts"])
+    assert manifest["source_lineage"]["stock_daily_preferred"]["manifest_id"] == "daily-1"
 
 
 def test_release_manifest_rejects_modified_phase_artifact(tmp_path):
@@ -250,9 +264,15 @@ def test_release_manifest_rejects_readback_count_mismatch(tmp_path):
     run = tmp_path / "run"
     audits = run / "audits"
     coverage = _write_json(tmp_path / "coverage.json", {"status": "complete"})
-    lifecycle = _write_json(audits / "lifecycle-coverage.json", {"status": "complete"})
+    lifecycle = _write_json(audits / "lifecycle-coverage.json", {
+        "status": "complete", "source_manifest_ids": ["lifecycle-1"],
+        "catalog_verified_source_manifests": [{"manifest_id": "lifecycle-1"}],
+    })
     _write_json(run / "csv" / "qlib_export_manifest.json", {
         "format": "qlib_csv", "price_mode": "raw", "symbols": 2, "rows": 4,
+        "stock_daily_manifest_id": "daily-1",
+        "coverage_audit_sha256": hashlib.sha256(coverage.read_bytes()).hexdigest(),
+        "lifecycle_audit_sha256": hashlib.sha256(lifecycle.read_bytes()).hexdigest(),
     })
     _write_json(run / "bin" / "asharedata_conversion_manifest.json", {
         "status": "completed",
@@ -279,7 +299,8 @@ def test_release_manifest_rejects_readback_count_mismatch(tmp_path):
     state_path = _write_json(run / "pipeline-state.json", {
         "completed_phases": list(phase_files), "phase_records": records,
         "config_fingerprint": "f", "input_config": {
-            "price_mode": "raw", "coverage_audit_json": str(coverage.resolve()),
+            "price_mode": "raw", "stock_daily_manifest": "daily-1",
+            "coverage_audit_json": str(coverage.resolve()),
             "coverage_audit_sha256": hashlib.sha256(coverage.read_bytes()).hexdigest(),
         },
     })
@@ -311,21 +332,22 @@ def test_convert_phase_records_same_named_bins_for_each_instrument(tmp_path, mon
         "features/SH600000/open.day.bin",
         "features/SZ000001/open.day.bin",
     ]
-    for relative in files:
-        target = bin_dir / relative
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(relative.encode())
-    (bin_dir / "calendars").mkdir(parents=True)
-    (bin_dir / "instruments").mkdir(parents=True)
-    (bin_dir / "calendars" / "day.txt").write_text("2020-01-01\n", encoding="utf-8")
-    (bin_dir / "instruments" / "all.txt").write_text("SH600000\nSZ000001\n", encoding="utf-8")
-    manifest.write_text(json.dumps({
-        "output_audit": {"feature_files": [{"file": name} for name in files]}
-    }), encoding="utf-8")
-    monkeypatch.setattr(
-        "scripts.build_qlib_research_dataset.subprocess.run",
-        lambda *args, **kwargs: SimpleNamespace(returncode=0),
-    )
+
+    def fake_convert(*args, **kwargs):
+        for relative in files:
+            target = bin_dir / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(relative.encode())
+        (bin_dir / "calendars").mkdir(parents=True)
+        (bin_dir / "instruments").mkdir(parents=True)
+        (bin_dir / "calendars" / "day.txt").write_text("2020-01-01\\n", encoding="utf-8")
+        (bin_dir / "instruments" / "all.txt").write_text("SH600000\\nSZ000001\\n", encoding="utf-8")
+        manifest.write_text(json.dumps({
+            "output_audit": {"feature_files": [{"file": name} for name in files]}
+        }), encoding="utf-8")
+        return SimpleNamespace(returncode=0)
+
+    monkeypatch.setattr("scripts.build_qlib_research_dataset.subprocess.run", fake_convert)
     state = {"completed_phases": [], "phase_records": {}}
     _execute_phase(
         "convert", ["python", "convert"], [manifest], cwd=tmp_path,
@@ -349,3 +371,151 @@ def test_release_manifest_rejects_output_outside_run_directory(tmp_path):
     })
     with pytest.raises(ValueError, match="release manifest path must be inside"):
         build_release_manifest(run, state, tmp_path / "outside.json")
+
+
+def test_coverage_audit_snapshot_is_immutable_and_rejects_symlink_paths(tmp_path):
+    import hashlib
+    from scripts.finalize_qlib_research_dataset import _package_coverage_audit
+
+    run = tmp_path / "run"
+    source = _write_json(tmp_path / "coverage.json", {"status": "complete"})
+    digest = hashlib.sha256(source.read_bytes()).hexdigest()
+    snapshot, record = _package_coverage_audit(run, source, digest)
+    assert snapshot.read_bytes() == source.read_bytes()
+    assert record["path"] == "audits/market-daily-coverage.json"
+
+    snapshot.write_text('{"status":"tampered"}', encoding="utf-8")
+    with pytest.raises(ValueError, match="snapshot was modified"):
+        _package_coverage_audit(run, source, digest)
+
+
+def test_coverage_audit_snapshot_rejects_symlink_source(tmp_path):
+    import hashlib
+    from scripts.finalize_qlib_research_dataset import _package_coverage_audit
+
+    real_source = _write_json(tmp_path / "real-coverage.json", {"status": "complete"})
+    link = tmp_path / "coverage-link.json"
+    try:
+        link.symlink_to(real_source)
+    except (OSError, NotImplementedError):
+        pytest.skip("symlinks are unavailable on this platform")
+    digest = hashlib.sha256(real_source.read_bytes()).hexdigest()
+    with pytest.raises(ValueError, match="symlink path component"):
+        _package_coverage_audit(tmp_path / "run", link, digest)
+
+
+def test_release_manifest_rejects_symlink_phase_output(tmp_path):
+    import hashlib
+    from scripts.finalize_qlib_research_dataset import _verify_phase_outputs
+
+    run = tmp_path / "run"
+    run.mkdir()
+    target = run / "real.json"
+    target.write_text("inside", encoding="utf-8")
+    alias = run / "alias.json"
+    try:
+        alias.symlink_to(target.name)
+    except (OSError, NotImplementedError):
+        pytest.skip("symlinks are unavailable on this platform")
+    state = {
+        "completed_phases": ["plan"],
+        "phase_records": {"plan": {"outputs": {
+            "alias": {"path": str(alias), "sha256": hashlib.sha256(b"inside").hexdigest()}
+        }}},
+    }
+    with pytest.raises(ValueError, match="symlink path component"):
+        _verify_phase_outputs(state, ["plan"], run)
+
+
+def test_pipeline_rejects_symlinked_market_coverage_input(tmp_path):
+    from scripts.build_qlib_research_dataset import run_pipeline
+
+    args = _args(tmp_path)
+    real = args.coverage_audit_json
+    link = tmp_path / "coverage-link.json"
+    try:
+        link.symlink_to(real)
+    except (OSError, NotImplementedError):
+        pytest.skip("symlinks are unavailable on this platform")
+    args.coverage_audit_json = link
+    args.run_dir = tmp_path / "run"
+    with pytest.raises(ValueError, match="symlink path component"):
+        run_pipeline(args)
+
+
+def test_pipeline_checkpoint_rejects_symlinked_phase_output(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from scripts.build_qlib_research_dataset import _execute_phase
+
+    run = tmp_path / "run"
+    run.mkdir()
+    target = run / "real.json"
+    target.write_text("inside", encoding="utf-8")
+    alias = run / "alias.json"
+    try:
+        alias.symlink_to(target.name)
+    except (OSError, NotImplementedError):
+        pytest.skip("symlinks are unavailable on this platform")
+    monkeypatch.setattr(
+        "scripts.build_qlib_research_dataset.subprocess.run",
+        lambda *args, **kwargs: SimpleNamespace(returncode=0),
+    )
+    state = {"completed_phases": [], "phase_records": {}}
+    with pytest.raises(ValueError, match="symlink path component"):
+        _execute_phase(
+            "plan", ["python", "plan"], [alias], cwd=tmp_path,
+            state=state, state_path=run / "pipeline-state.json",
+        )
+
+
+def test_pipeline_resume_rejects_partial_phase_output(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from scripts.build_qlib_research_dataset import _execute_phase
+
+    run = tmp_path / "run"
+    output = run / "plan" / "qlib_export_plan.json"
+    calls = {"count": 0}
+
+    def partial_failure(*args, **kwargs):
+        calls["count"] += 1
+        output.parent.mkdir(parents=True, exist_ok=True)
+        output.write_text('{"partial": true}', encoding="utf-8")
+        return SimpleNamespace(returncode=2)
+
+    monkeypatch.setattr("scripts.build_qlib_research_dataset.subprocess.run", partial_failure)
+    state = {"completed_phases": [], "phase_records": {}}
+    state_path = run / "pipeline-state.json"
+    with pytest.raises(SystemExit):
+        _execute_phase("plan", ["python", "plan"], [output], cwd=tmp_path,
+                       state=state, state_path=state_path)
+    with pytest.raises(ValueError, match="pre-existing output.*new run directory"):
+        _execute_phase("plan", ["python", "plan"], [output], cwd=tmp_path,
+                       state=state, state_path=state_path)
+    assert calls["count"] == 1
+
+
+def test_pipeline_resume_rejects_partial_csv_directory(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from scripts.build_qlib_research_dataset import _execute_phase
+
+    run = tmp_path / "run"
+    csv_dir = run / "csv"
+    manifest = csv_dir / "qlib_export_manifest.json"
+    calls = {"count": 0}
+
+    def partial_failure(*args, **kwargs):
+        calls["count"] += 1
+        csv_dir.mkdir(parents=True, exist_ok=True)
+        (csv_dir / "SH600000.csv").write_text("partial", encoding="utf-8")
+        return SimpleNamespace(returncode=2)
+
+    monkeypatch.setattr("scripts.build_qlib_research_dataset.subprocess.run", partial_failure)
+    state = {"completed_phases": [], "phase_records": {}}
+    state_path = run / "pipeline-state.json"
+    with pytest.raises(SystemExit):
+        _execute_phase("export", ["python", "export"], [manifest], cwd=tmp_path,
+                       state=state, state_path=state_path)
+    with pytest.raises(ValueError, match="files in its output directory.*new run directory"):
+        _execute_phase("export", ["python", "export"], [manifest], cwd=tmp_path,
+                       state=state, state_path=state_path)
+    assert calls["count"] == 1
