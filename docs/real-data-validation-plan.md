@@ -312,7 +312,7 @@ D01/D07 新增历史证券代码 successor 链查询和指数成分知识时点�
 | RT-079 | 部分通过（L2 有界） | TQCenter 公告日、AKShare 财务报告日成功返回；公告可用时间仍需逐字段核验 |
 | RT-083 | 部分通过（L1-L2 有界） | BaoStock 600000.SH 的 2010 与 2025 年行业分类可按日期查询，退市样本退市后为空；官方分类体系映射与 TQCenter 行业历史未验 |
 | RT-087 | 部分通过（L1-L2 有界） | TQCenter 普通目录 587 条、扩展市场目录 374 条；当前 ST 199 条、云计算 204 条；普通目录无名称完全匹配的食品饮料 |
-| RT-088 | 部分通过（L1-L2 有界） | TQCenter 股票所属板块对 600000.SH 返回 30 条；历史有效区间未验，成分接口无 date 参数 |
+| RT-088 | 部分通过（L1-L2 有界） | TQCenter 股票所属板块对 600000.SH 返回 30 条；历史有效区间未验，板块 F10（`skef10_bk_*`）实测为成分股事件表、指数 F10 调整表仅覆盖部分指数调仓 |
 | RT-095 | 部分通过（L1-L2） | AKShare 股东人数接口成功；统计截止日与披露日口径待核 |
 | RT-097 | 部分通过（L1-L2 有界） | 中登 2025-12-05 解析 2,241 条，已兼容空白行表头与北交所 920 代码；日期为统计日期，公告可用时间未知，`pit_usable=false`；质押明细与解除事件未验 |
 | RT-103 | 部分通过（L4 有界） | AKShare 生命周期隔离发布保留 6 项日期冲突；F10 中证500 调整分页出现重复，采集器拒绝不完整结果 |
@@ -324,7 +324,7 @@ D01/D07 新增历史证券代码 successor 链查询和指数成分知识时点�
 
 ## 2026-12-27 Windows 独立证据与 Qlib 端到端回写
 
-证据入口：[docs/windows-independent-evidence.md](windows-independent-evidence.md)（北交所官方公告、历史行业分类、F10 调整日期边界交叉核验）、[docs/windows-qlib-live-validation.md](windows-qlib-live-validation.md)（Windows 本机官方 Qlib CSV→BIN→DataProvider 读回）。原始证据位于隔离目录 `D:/tmp/independent-evidence/2026-12-27/` 与 `D:/tmp/qlib-live-evidence/2026-12-27/`（受控引用，不入库）。本批为下列 RT 项补充有界 L3/L4 证据；因样本范围有限，全部仍为「部分通过」，不得升级为「已通过」。
+证据入口：[docs/windows-independent-evidence.md](windows-independent-evidence.md)（北交所官方公告、历史行业分类、F10 调整日期边界交叉核验、板块 F10 专项探测）、[docs/windows-qlib-live-validation.md](windows-qlib-live-validation.md)（Windows 本机官方 Qlib CSV→BIN→DataProvider 读回）。原始证据位于隔离目录 `D:/tmp/independent-evidence/2026-12-27/` 与 `D:/tmp/qlib-live-evidence/2026-12-27/`（受控引用，不入库）。本批为下列 RT 项补充有界 L3/L4 证据；因样本范围有限，全部仍为「部分通过」，不得升级为「已通过」。
 
 | ID | 升级后状态 | 新增证据与层级 | 仍未验证 |
 |---|---|---|---|
@@ -335,7 +335,7 @@ D01/D07 新增历史证券代码 successor 链查询和指数成分知识时点�
 | RT-067 | 部分通过（L2-L3 有界） | 北交所 920680.BJ（2026-01-05 摘牌）、920305.BJ（2026-07-30 摘牌）官方决定与摘牌公告 | 交易所全量终止上市公告覆盖 |
 | RT-068 | 部分通过（L2-L4 有界） | 北交所决定日/整理期/摘牌日/公告日分离；中登统计日期不当作公告可用时间 | 跨市场事件公告时点完整性 |
 | RT-083 | 部分通过（L1-L2 有界） | BaoStock 4 证券 × 4 日期（2010/2015/2020/2025）共 16 个历史行业分类样本，含 `provider_date` 约束 | 官方分类体系映射与全市场行业主数据 |
-| RT-085 | 部分通过（L1-L3 有界） | BaoStock 按证券和日期返回带 `updateDate` 的历史行业分类，2010→2015 分类口径变化可见 | TQCenter 概念/板块历史成员仍无带日期接口；板块历史完整性未验 |
+| RT-085 | 部分通过（L1-L3 有界） | BaoStock 按证券和日期返回带 `updateDate` 的历史行业分类，2010→2015 分类口径变化可见 | TQCenter 概念/板块及板块 F10（`skef10_bk_*`）均无按日期查询历史成分名单的接口（实测为成分股事件表）；板块历史完整性未验 |
 | RT-086 | 部分通过（L2-L4 有界） | 来源更新日期 `<= requested_date` 校验与分类版本切换样本 | 来源生效区间与公告可见时间证据 |
 | RT-109 | 部分通过（L2 有界） | Windows 本机真实 CSV 3 证券 × 5 日（15 行）→ 官方 `dump_bin.py` 21 个 feature BIN → DataProvider 读回 15×7 字段全对齐 | 全市场/全历史导出、QFQ 模式与 Alpha158 对齐 |
 | RT-110 | 部分通过（L2 有界） | 同上，最大相对差 `5.71e-8`（Qlib BIN float32 精度限制）；实测修复校验器对官方小写目录与无 `$` 前缀 feature 文件名的兼容 | 全市场 BIN 转换、DataProvider 全量读回与性能 |
