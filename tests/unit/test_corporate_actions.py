@@ -72,3 +72,105 @@ def test_adjustment_factor_uses_aggregate_share_bonus_ratio():
         rows, previous_closes={("600000.SH", date(2026, 6, 1)): "10"}
     )
     assert factors[0]["theoretical_ex_price"] == Decimal("9.4") / Decimal("1.4")
+
+
+
+def test_previous_close_loader_uses_preferred_dataset_and_rejects_close_conflicts(tmp_path):
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+    from ashare_data.corporate_actions_mapping import load_previous_closes_from_parquet
+
+    path = tmp_path / "preferred.parquet"
+    pq.write_table(pa.Table.from_pylist([{
+        "security_code": "600000.SH",
+        "trade_date": date(2026, 5, 29),
+        "close": 10.25,
+        "conflicts_json": "[]",
+    }]), path)
+    actions = [{"security_code": "600000.SH", "ex_date": date(2026, 6, 1)}]
+    closes = load_previous_closes_from_parquet(
+        tmp_path, actions, parquet_paths=[path], preferred_dataset=True,
+    )
+    assert closes[("600000.SH", date(2026, 6, 1))] == Decimal("10.25")
+
+    pq.write_table(pa.Table.from_pylist([{
+        "security_code": "600000.SH",
+        "trade_date": date(2026, 5, 29),
+        "close": 10.25,
+        "conflicts_json": '[{"field":"close","selected_source":"tqcenter"}]',
+    }]), path)
+    with pytest.raises(ValueError, match="unresolved close conflicts"):
+        load_previous_closes_from_parquet(
+            tmp_path, actions, parquet_paths=[path], preferred_dataset=True,
+        )
+
+
+
+def test_adjustment_multiplier_rejects_duplicate_factors_for_same_ex_date():
+    factors = [
+        {"security_code": "600000.SH", "ex_date": date(2026, 6, 1), "adjustment_factor": "1.1"},
+        {"security_code": "600000.SH", "ex_date": date(2026, 6, 1), "adjustment_factor": "1.1"},
+    ]
+    with pytest.raises(ValueError, match="duplicate adjustment factor"):
+        adjust_price("10", "600000.SH", date(2026, 5, 29), factors,
+                     mode="qfq", anchor_date=date(2026, 6, 2))
+
+
+@pytest.mark.parametrize("value", ["0", "-1", "NaN", None])
+def test_adjustment_multiplier_rejects_invalid_factor_values(value):
+    factors = [{"security_code": "600000.SH", "ex_date": date(2026, 6, 1),
+                "adjustment_factor": value}]
+    with pytest.raises(ValueError, match="adjustment factor must be finite and positive"):
+        adjust_price("10", "600000.SH", date(2026, 5, 29), factors,
+                     mode="qfq", anchor_date=date(2026, 6, 2))
+
+
+def test_adjustment_multiplier_rejects_future_anchor_before_bar_date():
+    with pytest.raises(ValueError, match="anchor_date cannot be earlier"):
+        adjust_price("10", "600000.SH", date(2026, 6, 2), [],
+                     mode="dynamic", anchor_date=date(2026, 6, 1))
+
+
+def test_adjustment_multiplier_ignores_other_security_duplicate_dates():
+    factors = [
+        {"security_code": "600000.SH", "ex_date": date(2026, 6, 1), "adjustment_factor": "1.1"},
+        {"security_code": "000001.SZ", "ex_date": date(2026, 6, 1), "adjustment_factor": "1.2"},
+    ]
+    assert adjust_price("10", "600000.SH", date(2026, 5, 29), factors,
+                        mode="qfq", anchor_date=date(2026, 6, 2)) == Decimal("9.0909090909")
+
+
+
+def test_hfq_base_date_cannot_be_later_than_bar_date():
+    with pytest.raises(ValueError, match="base_date cannot be later"):
+        adjust_price("10", "600000.SH", date(2026, 5, 29), [],
+                     mode="hfq", base_date=date(2026, 6, 2))
+
+
+
+def test_adjustment_factor_refuses_unknown_corporate_action_terms():
+    rows = normalize_corporate_actions(
+        [action(cash_dividend_per_share=None, bonus_share_ratio=None,
+                transfer_share_ratio=None, share_bonus_ratio=None,
+                rights_issue_ratio=None, rights_issue_price=None)],
+        source="fixture", collected_at=NOW,
+        start_date=date(2026, 1, 1), end_date=date(2026, 12, 31),
+    )
+    with pytest.raises(ValueError, match="terms are unknown"):
+        calculate_adjustment_factors(
+            rows, previous_closes={("600000.SH", date(2026, 6, 1)): "10"}
+        )
+
+
+def test_adjustment_factor_accepts_explicit_zero_cash_dividend():
+    rows = normalize_corporate_actions(
+        [action(cash_dividend_per_share="0", bonus_share_ratio=None,
+                transfer_share_ratio=None, share_bonus_ratio=None,
+                rights_issue_ratio=None, rights_issue_price=None)],
+        source="fixture", collected_at=NOW,
+        start_date=date(2026, 1, 1), end_date=date(2026, 12, 31),
+    )
+    factors = calculate_adjustment_factors(
+        rows, previous_closes={("600000.SH", date(2026, 6, 1)): "10"}
+    )
+    assert factors[0]["adjustment_factor"] == Decimal("1")

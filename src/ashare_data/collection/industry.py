@@ -5,6 +5,7 @@ backdated into historical membership intervals.
 """
 from __future__ import annotations
 
+from collections import defaultdict
 from collections.abc import Callable, Mapping, Sequence
 from datetime import date, datetime, timezone
 from decimal import Decimal, InvalidOperation
@@ -309,3 +310,209 @@ def tqcenter_industry_daily_collector(fetch_one: Callable, *,
         classification_version=classification_version, columns=columns,
         volume_unit=volume_unit, turnover_unit=turnover_unit,
     )
+
+
+
+def select_preferred_industry_daily(
+    source_rows: Mapping[str, Sequence[Mapping[str, Any]]], *,
+    priority: Sequence[str] = ("tqcenter", "akshare"),
+    collected_at: datetime | None = None,
+) -> list[dict[str, Any]]:
+    """Select normalized industry-index fields with TQCenter-first priority."""
+    import json
+    from collections import defaultdict
+
+    if not source_rows:
+        raise ValueError("at least one industry-daily source is required")
+    if len(set(priority)) != len(priority) or not priority:
+        raise ValueError("priority must contain unique source ids")
+    if not set(source_rows).issubset(set(priority)):
+        raise ValueError("priority must include every supplied source")
+    grouped = defaultdict(dict)
+    fields = ("open", "high", "low", "close", "volume", "turnover")
+    for source, rows in source_rows.items():
+        if source not in {"tqcenter", "akshare"}:
+            raise ValueError(f"unsupported industry-daily source: {source}")
+        for row in rows:
+            if not isinstance(row, Mapping):
+                raise TypeError("industry-daily source rows must be mappings")
+            key = (
+                row.get("classification_system"), row.get("classification_version"),
+                row.get("industry_code"), row.get("trade_date"),
+            )
+            if not all(isinstance(item, str) and item for item in key[:3]) or type(key[3]) is not date:
+                raise ValueError("industry daily row requires taxonomy, code and date identity")
+            if row.get("source") != source:
+                raise ValueError("industry daily row source does not match source_rows key")
+            if source in grouped[key]:
+                raise ValueError(f"duplicate industry daily row from {source}: {key}")
+            grouped[key][source] = row
+    if not grouped:
+        raise ValueError("no industry daily observations supplied")
+
+    timestamp = collected_at or datetime.now(timezone.utc)
+    if timestamp.tzinfo is None or timestamp.utcoffset() is None:
+        raise ValueError("collected_at must be timezone-aware")
+    policy = "priority:" + ">".join(priority)
+    output = []
+    for key, observations in sorted(grouped.items(), key=lambda item: item[0]):
+        sources = [source for source in priority if source in observations]
+        chosen, field_sources, conflicts = {}, {}, []
+        for field in fields:
+            available = {
+                source: observations[source].get(field)
+                for source in sources if observations[source].get(field) is not None
+            }
+            if available:
+                selected_source = next(source for source in priority if source in available)
+                chosen[field] = available[selected_source]
+                field_sources[field] = selected_source
+            else:
+                chosen[field] = None
+            numeric = {source: Decimal(str(value)) for source, value in available.items()}
+            if len(set(numeric.values())) > 1:
+                conflicts.append({
+                    "field": field,
+                    "values": {source: str(value) for source, value in numeric.items()},
+                })
+        status = "single_source" if len(sources) == 1 else ("conflict" if conflicts else "supplemented")
+        output.append({
+            "classification_system": key[0],
+            "classification_version": key[1],
+            "industry_code": key[2],
+            "trade_date": key[3],
+            **chosen,
+            "source_ids_json": json.dumps(sources, ensure_ascii=False, separators=(",", ":")),
+            "field_sources_json": json.dumps(field_sources, ensure_ascii=False, sort_keys=True, separators=(",", ":")),
+            "conflicts_json": json.dumps(conflicts, ensure_ascii=False, sort_keys=True, separators=(",", ":")),
+            "reconciliation_status": status,
+            "selection_policy": policy,
+            "collected_at": timestamp,
+        })
+    return output
+
+
+def audit_industry_daily_coverage(
+    source_rows: Mapping[str, Sequence[Mapping[str, Any]]], *,
+    expected_trade_dates: Sequence[date],
+    industry_ranges: Mapping[tuple[str, str, str], tuple[date, date | None]],
+    calendar_baseline_complete: bool,
+    sample_limit: int = 20,
+    include_missing_dates: bool = False,
+) -> dict[str, Any]:
+    """Audit taxonomy/version/industry/date pairs against the verified CN calendar."""
+    import json
+
+    if not source_rows or not industry_ranges:
+        raise ValueError("industry source rows and industry_ranges must be non-empty")
+    if isinstance(sample_limit, bool) or not isinstance(sample_limit, int) or sample_limit < 1:
+        raise ValueError("sample_limit must be positive")
+    if not isinstance(calendar_baseline_complete, bool):
+        raise TypeError("calendar_baseline_complete must be boolean")
+    if not isinstance(include_missing_dates, bool):
+        raise TypeError("include_missing_dates must be boolean")
+    requested_dates = list(expected_trade_dates)
+    if not requested_dates or any(type(day) is not date for day in requested_dates):
+        raise ValueError("expected_trade_dates must contain valid dates")
+    if len(requested_dates) != len(set(requested_dates)):
+        raise ValueError("expected_trade_dates contains duplicates")
+    dates = sorted(requested_dates)
+    expected = set()
+    for identity, bounds in industry_ranges.items():
+        if len(identity) != 3 or not all(isinstance(item, str) and item for item in identity):
+            raise ValueError("industry range key must be (classification_system, version, industry_code)")
+        if len(bounds) != 2:
+            raise ValueError("industry range must be (valid_from, valid_to)")
+        start, end = bounds
+        if type(start) is not date or (end is not None and type(end) is not date):
+            raise ValueError("industry validity bounds must be dates")
+        if end is not None and start >= end:
+            raise ValueError("industry validity interval must be half-open and non-empty")
+        expected.update((identity[0], identity[1], identity[2], day)
+                        for day in dates if day >= start and (end is None or day < end))
+    if not expected:
+        raise ValueError("no expected industry/date pairs in the requested range")
+
+    expected_by_industry: dict[tuple[str, str, str], int] = defaultdict(int)
+    for system, version, code, _day in expected:
+        expected_by_industry[(system, version, code)] += 1
+
+    reports = {}
+    any_missing = any_out = False
+    for source, rows in source_rows.items():
+        seen, out = set(), []
+        seen_by_industry: dict[tuple[str, str, str], int] = defaultdict(int)
+        out_by_industry: dict[tuple[str, str, str], int] = defaultdict(int)
+        for row in rows:
+            key = (
+                row.get("classification_system"), row.get("classification_version"),
+                row.get("industry_code"), row.get("trade_date"),
+            )
+            if type(key[3]) is not date or not all(isinstance(item, str) and item for item in key[:3]):
+                raise ValueError(f"{source} industry rows have invalid identity")
+            if key in seen:
+                raise ValueError(f"duplicate industry daily row for {source}: {key}")
+            seen.add(key)
+            identity = key[:3]
+            if key not in expected:
+                out.append(key)
+                out_by_industry[identity] += 1
+            else:
+                seen_by_industry[identity] += 1
+        missing = expected - seen
+        industry_coverage = []
+        for identity in sorted(industry_ranges):
+            expected_count = expected_by_industry.get(identity, 0)
+            observed_count = seen_by_industry.get(identity, 0)
+            missing_count = expected_count - observed_count
+            industry_item = {
+                "classification_system": identity[0],
+                "classification_version": identity[1],
+                "industry_code": identity[2],
+                "expected_rows": expected_count,
+                "observed_rows": observed_count,
+                "missing_rows": missing_count,
+                "out_of_scope_rows": out_by_industry.get(identity, 0),
+                "coverage_ratio": round(observed_count / expected_count, 8) if expected_count else None,
+            }
+            if include_missing_dates:
+                industry_item["missing_trade_dates"] = [
+                    day.isoformat() for system, version, code, day in sorted(missing)
+                    if (system, version, code) == identity
+                ]
+            industry_coverage.append(industry_item)
+        missing_industry_count = sum(item["missing_rows"] > 0 for item in industry_coverage)
+        fully_missing_industry_count = sum(
+            item["expected_rows"] > 0 and item["observed_rows"] == 0
+            for item in industry_coverage
+        )
+        any_missing = any_missing or bool(missing)
+        any_out = any_out or bool(out)
+        reports[source] = {
+            "expected_rows": len(expected), "observed_rows": len(seen),
+            "missing_rows": len(missing), "out_of_scope_rows": len(out),
+            "coverage_ratio": round((len(expected)-len(missing))/len(expected), 8),
+            "missing_industry_count": missing_industry_count,
+            "fully_missing_industry_count": fully_missing_industry_count,
+            "industry_coverage": industry_coverage,
+            "missing_samples": [
+                {"classification_system":a,"classification_version":b,"industry_code":c,"trade_date":d.isoformat()}
+                for a,b,c,d in sorted(missing)[:sample_limit]
+            ],
+            "out_of_scope_samples": [
+                {"classification_system":a,"classification_version":b,"industry_code":c,"trade_date":d.isoformat()}
+                for a,b,c,d in sorted(out)[:sample_limit]
+            ],
+        }
+    status = (
+        "coverage_gap" if any_missing or any_out
+        else ("calendar_baseline_unverified" if not calendar_baseline_complete else "complete")
+    )
+    return {
+        "status": status, "expected_industry_date_pairs": len(expected),
+        "expected_trade_date_count": len(dates),
+        "expected_start_date": dates[0].isoformat(),
+        "expected_end_date": dates[-1].isoformat(),
+        "calendar_baseline_complete": bool(calendar_baseline_complete),
+        "sources": reports,
+    }

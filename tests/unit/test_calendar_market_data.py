@@ -3,7 +3,7 @@ from datetime import date, datetime, timezone
 import pytest
 
 from ashare_data.calendar import (
-    is_market_open, reconcile_market_trade_calendar, is_security_suspended, normalize_trade_calendar,
+    audit_trade_calendar_coverage, is_market_open, reconcile_market_trade_calendar, is_security_suspended, normalize_trade_calendar,
     normalize_trading_status_events,
 )
 from ashare_data.market_data import normalize_stock_daily
@@ -98,4 +98,304 @@ def test_market_calendar_merge_conflict_and_supplementary_open():
     by_date={r["trade_date"]:r for r in rows}
     assert by_date[date(2026,1,2)]["is_open"] is False
     assert by_date[date(2026,1,5)]["source"]=="akshare+tqcenter"
-    assert len(warnings)==1
+    assert len(warnings)==2
+
+
+
+def test_calendar_coverage_reports_unknown_dates_without_inventing_closed_days():
+    sources = {
+        "baostock": [
+            {"calendar_date": "2026-01-02", "is_trading_day": "0"},
+            {"calendar_date": "2026-01-05", "is_trading_day": "1"},
+        ],
+        "akshare": [
+            {"calendar_date": "2026-01-05", "is_trading_day": "1"},
+        ],
+        "tqcenter": [
+            {"calendar_date": "2026-01-05", "is_trading_day": "1"},
+        ],
+    }
+    rows, warnings = reconcile_market_trade_calendar(
+        sources, market="CN", collected_at=NOW,
+        start_date=date(2026, 1, 2), end_date=date(2026, 1, 6),
+        primary_source="tqcenter",
+    )
+    report = audit_trade_calendar_coverage(
+        sources, rows, market="CN",
+        start_date=date(2026, 1, 2), end_date=date(2026, 1, 6),
+        baseline_source="baostock",
+    )
+    by_date = {row["trade_date"]: row for row in rows}
+    assert by_date[date(2026, 1, 2)]["is_open"] is False
+    assert date(2026, 1, 3) not in by_date
+    assert report["absence_means_closed"] is False
+    assert report["unknown_dates"] == 3
+    assert report["baseline_unobserved_dates"] == 3
+    assert report["sources"]["tqcenter"]["closed_dates"] == 0
+
+
+def test_calendar_coverage_requires_explicit_baseline_and_valid_scope():
+    with pytest.raises(ValueError, match="baseline source"):
+        audit_trade_calendar_coverage(
+            {"akshare": []}, [], market="CN",
+            start_date=date(2026, 1, 1), end_date=date(2026, 1, 2),
+        )
+    with pytest.raises(ValueError, match="start_date"):
+        audit_trade_calendar_coverage(
+            {"baostock": []}, [], market="CN",
+            start_date=date(2026, 1, 2), end_date=date(2026, 1, 1),
+        )
+
+
+
+def test_calendar_reconciliation_applies_explicit_closed_evidence_before_open_only_sources():
+    sources = {
+        "tqcenter": [],
+        "baostock": [{"calendar_date": "2026-01-02", "is_trading_day": "0"}],
+        "akshare": [{"calendar_date": "2026-01-02", "is_trading_day": "1"}],
+    }
+    rows, warnings = reconcile_market_trade_calendar(
+        sources, market="CN", collected_at=NOW,
+        start_date=date(2026, 1, 2), end_date=date(2026, 1, 2),
+        primary_source="tqcenter",
+    )
+    assert rows[0]["is_open"] is False
+    assert rows[0]["source"] == "baostock"
+    assert warnings[0]["warning"] == "supplementary_open_conflicts_with_explicit_closed"
+
+
+def test_suspension_interval_ends_without_a_separate_resume_event():
+    events = normalize_trading_status_events([{
+        "security_code": "600000.SH", "status_type": "suspended",
+        "effective_date": "2026-01-02", "end_date": "2026-01-05",
+    }], source="fixture", collected_at=NOW)
+    assert is_security_suspended(events, "600000.SH", date(2026, 1, 4)) is True
+    assert is_security_suspended(events, "600000.SH", date(2026, 1, 5)) is False
+
+
+
+def test_calendar_reconciliation_reports_missing_primary_date_for_any_supplementary_open():
+    sources = {
+        "baostock": [],
+        "tqcenter": [{"calendar_date": "2026-01-05", "is_trading_day": "1"}],
+        "akshare": [],
+    }
+    rows, warnings = reconcile_market_trade_calendar(
+        sources, market="CN", collected_at=NOW,
+        start_date=date(2026, 1, 5), end_date=date(2026, 1, 5),
+        primary_source="baostock",
+    )
+    assert rows[0]["is_open"] is True
+    assert warnings[0]["warning"] == "primary_date_missing"
+    assert warnings[0]["primary_source"] == "baostock"
+
+
+
+def test_calendar_health_report_separates_unknown_dates_and_conflicts():
+    from ashare_data.calendar import build_trade_calendar_health_report
+
+    coverage = {
+        "market": "CN", "requested_start_date": "2026-01-01",
+        "requested_end_date": "2026-01-03", "requested_calendar_days": 3,
+        "published_dates": 2, "unknown_dates": 1,
+        "baseline_source": "baostock", "baseline_observed_dates": 3,
+        "baseline_unobserved_dates": 0, "sources": {},
+    }
+    report = build_trade_calendar_health_report(coverage, [{
+        "warning": "supplementary_open_conflicts_with_explicit_closed",
+        "trade_date": "2026-01-02",
+    }])
+    assert report["status"] == "warning"
+    assert report["unknown_dates"] == 1
+    assert report["conflict_warning_count"] == 1
+    assert report["absence_means_closed"] is False
+
+
+def test_calendar_health_report_errors_when_baseline_has_gaps():
+    from ashare_data.calendar import build_trade_calendar_health_report
+
+    report = build_trade_calendar_health_report({
+        "requested_calendar_days": 10, "published_dates": 8,
+        "unknown_dates": 2, "baseline_source": "baostock",
+        "baseline_observed_dates": 7, "baseline_unobserved_dates": 3,
+        "sources": {},
+    }, [])
+    assert report["status"] == "error"
+    assert report["findings"][0]["code"] == "baseline_coverage_gap"
+
+
+def test_calendar_health_report_rejects_invalid_coverage():
+    from ashare_data.calendar import build_trade_calendar_health_report
+
+    with pytest.raises(ValueError, match="positive integer"):
+        build_trade_calendar_health_report({
+            "requested_calendar_days": 0, "published_dates": 0,
+            "unknown_dates": 0, "baseline_source": "baostock",
+            "baseline_observed_dates": 0, "baseline_unobserved_dates": 0,
+            "sources": {},
+        }, [])
+
+
+
+def test_trading_status_normalizer_accepts_production_batch_limit():
+    rows = normalize_trading_status_events([
+        {"security_code": "600000.SH", "status_type": "suspended",
+         "effective_date": "2026-01-02", "source_record_id": f"row-{i}"}
+        for i in range(101)
+    ], source="fixture", collected_at=NOW, max_rows=101)
+    assert len(rows) == 101
+
+
+def test_trading_status_normalizer_rejects_invalid_batch_limit():
+    with pytest.raises(ValueError, match="positive integer"):
+        normalize_trading_status_events([], source="fixture",
+                                        collected_at=NOW, max_rows=0)
+
+
+
+def test_trading_status_event_table_requires_source_record_identity():
+    from pathlib import Path
+    from ashare_data.security_pipeline import build_trading_status_event_table
+    from ashare_data.quality.validator import QualityValidator
+
+    root = Path(__file__).resolve().parents[2]
+    validator = QualityValidator(
+        root / "configs/schemas/registry.yaml",
+        root / "configs/quality/rules.yaml",
+    )
+    rows = [{
+        "source": "exchange_notice",
+        "source_record_id": "notice-001",
+        "security_code": "600000.SH",
+        "status_type": "suspended",
+        "effective_date": "2026-01-02",
+    }]
+    table, report = build_trading_status_event_table(
+        rows, registry_path=root / "configs/schemas/registry.yaml",
+        validator=validator, run_id="status-event-table-test",
+    )
+    assert table.num_rows == 1
+    assert report.passed is True
+    assert table["source_record_id"].to_pylist() == ["notice-001"]
+
+
+def test_trading_status_event_table_rejects_missing_source_record_identity():
+    from pathlib import Path
+    from ashare_data.security_pipeline import build_trading_status_event_table
+    from ashare_data.quality.validator import QualityValidator
+
+    root = Path(__file__).resolve().parents[2]
+    validator = QualityValidator(
+        root / "configs/schemas/registry.yaml",
+        root / "configs/quality/rules.yaml",
+    )
+    with pytest.raises(ValueError, match="source_record_id"):
+        build_trading_status_event_table([{
+            "source": "exchange_notice", "security_code": "600000.SH",
+            "status_type": "suspended", "effective_date": "2026-01-02",
+        }], registry_path=root / "configs/schemas/registry.yaml",
+           validator=validator, run_id="status-event-missing-id-test")
+
+
+
+def test_trading_status_approval_must_bind_to_exact_parent_evidence():
+    from ashare_data.trading_status_pipeline import bind_trading_status_events_to_evidence
+
+    evidence = {
+        "cninfo": [{
+            "security_code":"600000.SH","source_record_id":"notice-01",
+            "announcement_date":date(2026,12,18),
+            "source_url":"https://static.cninfo.com.cn/example.pdf",
+        }]
+    }
+    approved = bind_trading_status_events_to_evidence([{
+        "source":"cninfo","security_code":"600000.SH",
+        "source_record_id":"notice-01","event_type":"trading_suspended",
+        "effective_date":"2026-12-21","reason":"reviewed notice",
+    }],evidence)
+    assert approved[0]["status_type"]=="suspended"
+    assert approved[0]["announcement_date"]==date(2026,12,18)
+
+
+def test_trading_status_approval_rejects_wrong_security_and_unreviewed_event_type():
+    from ashare_data.trading_status_pipeline import bind_trading_status_events_to_evidence
+
+    evidence={"cninfo":[{
+        "security_code":"600000.SH","source_record_id":"notice-01",
+        "announcement_date":date(2026,12,18),
+    }]}
+    with pytest.raises(ValueError,match="does not match parent evidence"):
+        bind_trading_status_events_to_evidence([{
+            "source":"cninfo","security_code":"000001.SZ",
+            "source_record_id":"notice-01","status_type":"suspended",
+            "effective_date":"2026-12-21",
+        }],evidence)
+    with pytest.raises(ValueError,match="unsupported"):
+        bind_trading_status_events_to_evidence([{
+            "source":"cninfo","security_code":"600000.SH",
+            "source_record_id":"notice-01","status_type":"maybe",
+            "effective_date":"2026-12-21",
+        }],evidence)
+
+
+
+def test_local_trading_status_evidence_import_requires_provenance(tmp_path):
+    import json
+    from ashare_data.collection.trading_status_evidence import LocalTradingStatusEvidenceCollector
+    from ashare_data.collection.protocol import CollectionRequest
+
+    path=tmp_path/"evidence.jsonl"
+    path.write_text(json.dumps({
+        "security_code":"600000.SH","source_record_id":"notice-02",
+        "announcement_date":"2026-12-18","source_url":"https://example.org/notice.pdf",
+        "evidence_text":"reviewed suspension notice",
+    })+"\n",encoding="utf-8")
+    request=CollectionRequest(
+        source_id="cninfo",dataset_name="trading_status_evidence_raw",
+        run_id="evidence-import-test",start_date=date(2026,12,1),
+        end_date=date(2026,12,31),security_codes=("600000.SH",),
+        parameters={"input_path":str(path),"imported_at":"2026-12-22T00:00:00+00:00"},
+    )
+    rows=list(LocalTradingStatusEvidenceCollector().collect(request))
+    assert rows[0]["source_record_id"]=="notice-02"
+    assert rows[0]["source_endpoint"]=="manual_external_evidence_import"
+
+
+
+def test_trading_status_binding_rejects_same_record_id_with_conflicting_document_evidence():
+    from ashare_data.trading_status_pipeline import bind_trading_status_events_to_evidence
+
+    evidence = {
+        "cninfo": [
+            {
+                "security_code": "600000.SH", "source_record_id": "notice-dup",
+                "announcement_date": date(2026, 12, 18),
+                "source_url": "https://example.org/notice",
+                "document_sha256": "a" * 64,
+            },
+            {
+                "security_code": "600000.SH", "source_record_id": "notice-dup",
+                "announcement_date": date(2026, 12, 18),
+                "source_url": "https://example.org/notice",
+                "document_sha256": "b" * 64,
+            },
+        ]
+    }
+    with pytest.raises(ValueError, match="ambiguous"):
+        bind_trading_status_events_to_evidence([{
+            "source": "cninfo", "security_code": "600000.SH",
+            "source_record_id": "notice-dup", "status_type": "suspended",
+            "effective_date": date(2026, 12, 21),
+        }], evidence)
+
+
+
+def test_security_suspension_reconstruction_rejects_same_day_conflicting_states():
+    events = [
+        {"security_code": "600000.SH", "status_type": "suspended",
+         "effective_date": date(2026, 1, 2)},
+        {"security_code": "600000.SH", "status_type": "resumed",
+         "effective_date": date(2026, 1, 2)},
+    ]
+    with pytest.raises(ValueError, match="ambiguous same-day"):
+        is_security_suspended(events, "600000.SH", date(2026, 1, 3))

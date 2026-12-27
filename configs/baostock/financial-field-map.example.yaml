@@ -1,0 +1,13 @@
+# EXAMPLE ONLY — verify BaoStock field units and semantics before production use.
+field_map_version: "replace-with-reviewed-version"
+fields:
+  netProfit:
+    metric_code: "replace_with_canonical_net_profit_metric"
+    statement_type: "income"
+    unit: "replace_with_verified_unit"
+    currency: "replace_with_currency_or_NONE"
+  epsTTM:
+    metric_code: "replace_with_canonical_eps_metric"
+    statement_type: "income"
+    unit: "replace_with_verified_unit"
+    currency: "replace_with_currency_or_NONE"

@@ -651,6 +651,50 @@ def normalize_reconciled_corporate_action_sources(
     }
 
 
+def _find_revision_predecessors(
+    incoming: Mapping[str, Any],
+    snapshot: Mapping[str, Mapping[str, Any]],
+) -> list[Mapping[str, Any]]:
+    """Find prior facts only through exact provider-record identity overlap.
+
+    Ex-date corrections can change the canonical business key. Reuse an older
+    action identity only when the same provider and exact source record ID
+    connect the incoming observation to exactly one prior event.
+    """
+    try:
+        incoming_sources = set(json.loads(incoming.get("source_ids_json") or "[]"))
+        incoming_ids = set(json.loads(incoming.get("source_record_ids_json") or "[]"))
+    except (TypeError, ValueError, json.JSONDecodeError):
+        return []
+    if not incoming_sources or not incoming_ids:
+        return []
+    matches = []
+    for prior in snapshot.values():
+        if prior.get("security_code") != incoming.get("security_code"):
+            continue
+        try:
+            prior_sources = set(json.loads(prior.get("source_ids_json") or "[]"))
+            prior_ids = set(json.loads(prior.get("source_record_ids_json") or "[]"))
+        except (TypeError, ValueError, json.JSONDecodeError):
+            continue
+        # The schema stores provider IDs and record IDs as separate arrays,
+        # not as paired tuples. Partial overlap across multi-source sets cannot
+        # prove which record belongs to which provider, so never infer identity
+        # from it. A singleton pair or identical complete sets is unambiguous.
+        singleton_pair_match = (
+            len(incoming_sources) == len(incoming_ids) == 1
+            and incoming_sources == prior_sources
+            and incoming_ids == prior_ids
+        )
+        complete_set_match = (
+            incoming_sources == prior_sources
+            and incoming_ids == prior_ids
+        )
+        if singleton_pair_match or complete_set_match:
+            matches.append(prior)
+    return matches
+
+
 def _load_latest_normalized_snapshot(catalog: Any, data_root: Any) -> tuple[list[dict[str, Any]], str | None]:
     """Read the latest canonical snapshot only; prior manifests are history."""
     from pathlib import Path
@@ -735,6 +779,24 @@ def publish_reconciled_corporate_action_batch(
     snapshot_conflicts = []
     for incoming in reconciled["canonical_records"]:
         prior = snapshot.get(incoming["action_id"])
+        if prior is None:
+            predecessors = _find_revision_predecessors(incoming, snapshot)
+            if len(predecessors) == 1:
+                prior = predecessors[0]
+                incoming = {**incoming, "action_id": prior["action_id"]}
+            elif len(predecessors) > 1:
+                snapshot_conflicts.append({
+                    "action_id": incoming["action_id"],
+                    "status": "ambiguous_revision_identity",
+                    "candidate_action_ids": sorted(
+                        str(row.get("action_id") or "") for row in predecessors
+                    ),
+                    "incoming_sources": json.loads(incoming.get("source_ids_json") or "[]"),
+                    "incoming_source_record_ids": json.loads(
+                        incoming.get("source_record_ids_json") or "[]"
+                    ),
+                })
+                continue
         if prior is not None:
             try:
                 old_sources = set(json.loads(prior.get("source_ids_json") or "[]"))
@@ -887,7 +949,9 @@ def publish_reconciled_corporate_action_batch(
 
 
 def load_previous_closes_from_parquet(
-    data_root: str | Path, actions: list[Mapping[str, Any]],
+    data_root: str | Path, actions: list[Mapping[str, Any]], *,
+    parquet_paths: list[str | Path] | None = None,
+    preferred_dataset: bool = False,
 ) -> dict[tuple[str, date], Decimal]:
     """Load each action's immediately preceding trading close from stock_daily Parquet."""
     import duckdb
@@ -895,9 +959,15 @@ def load_previous_closes_from_parquet(
     from pathlib import Path
 
     root = Path(data_root) / "normalized" / "market" / "stock_daily"
-    files = sorted(root.rglob("*.parquet")) if root.exists() else []
+    files = (
+        [Path(item) for item in parquet_paths]
+        if parquet_paths is not None
+        else (sorted(root.rglob("*.parquet")) if root.exists() else [])
+    )
     if not files:
         raise FileNotFoundError(f"no stock_daily Parquet files found under {root}")
+    if any(not path.is_file() for path in files):
+        raise FileNotFoundError("one or more selected daily-bar Parquet files do not exist")
     requested = sorted({
         (str(row["security_code"]), optional_date(row["ex_date"]))
         for row in actions if row.get("ex_date") is not None
@@ -912,42 +982,44 @@ def load_previous_closes_from_parquet(
     try:
         connection.register("requested_actions", requested_table)
         parquet_paths = [str(path) for path in files]
+        conflict_column = "MAX(bars.conflicts_json) AS conflicts_json" if preferred_dataset else "CAST(NULL AS VARCHAR) AS conflicts_json"
         rows = connection.execute(
-            """
-            WITH prior_dates AS (
-                SELECT requested.security_code, requested.ex_date,
-                       MAX(bars.trade_date) AS prior_trade_date
-                FROM requested_actions AS requested
+            f"""
+                WITH prior_dates AS (
+                    SELECT requested.security_code, requested.ex_date,
+                           MAX(bars.trade_date) AS prior_trade_date
+                    FROM requested_actions AS requested
+                    LEFT JOIN read_parquet(?, union_by_name = true) AS bars
+                      ON bars.security_code = requested.security_code
+                     AND bars.trade_date < requested.ex_date
+                    GROUP BY requested.security_code, requested.ex_date
+                )
+                SELECT prior_dates.security_code, prior_dates.ex_date,
+                       prior_dates.prior_trade_date,
+                       COUNT(DISTINCT bars.close) AS distinct_close_count,
+                       MIN(bars.close) AS min_close,
+                       MAX(bars.close) AS max_close,
+                       {conflict_column}
+                FROM prior_dates
                 LEFT JOIN read_parquet(?, union_by_name = true) AS bars
-                  ON bars.security_code = requested.security_code
-                 AND bars.trade_date < requested.ex_date
-                GROUP BY requested.security_code, requested.ex_date
-            )
-            SELECT prior_dates.security_code, prior_dates.ex_date,
-                   prior_dates.prior_trade_date,
-                   COUNT(DISTINCT bars.close) AS distinct_close_count,
-                   MIN(bars.close) AS min_close,
-                   MAX(bars.close) AS max_close
-            FROM prior_dates
-            LEFT JOIN read_parquet(?, union_by_name = true) AS bars
-              ON bars.security_code = prior_dates.security_code
-             AND bars.trade_date = prior_dates.prior_trade_date
-            GROUP BY prior_dates.security_code, prior_dates.ex_date,
-                     prior_dates.prior_trade_date
-            """,
+                  ON bars.security_code = prior_dates.security_code
+                 AND bars.trade_date = prior_dates.prior_trade_date
+                GROUP BY prior_dates.security_code, prior_dates.ex_date,
+                         prior_dates.prior_trade_date
+                """,
             [parquet_paths, parquet_paths],
         ).fetchall()
     finally:
         connection.close()
     missing = [
-        (code, ex_date) for code, ex_date, prior_date, close_count, min_close, max_close in rows
+        (code, ex_date) for code, ex_date, prior_date, close_count, min_close, max_close, conflicts_json in rows
         if prior_date is None or min_close is None
     ]
     if missing:
         raise ValueError(f"previous trading close missing for corporate actions: {missing[:10]}")
     conflicts = [
         (code, ex_date, prior_date, str(min_close), str(max_close))
-        for code, ex_date, prior_date, close_count, min_close, max_close in rows
+        for code, ex_date, prior_date, close_count, min_close, max_close, conflicts_json in rows
         if close_count > 1
     ]
     if conflicts:
@@ -955,9 +1027,20 @@ def load_previous_closes_from_parquet(
             "conflicting previous trading closes across stock_daily Parquet sources: "
             f"{conflicts[:10]}"
         )
+    if preferred_dataset:
+        close_conflicts = []
+        for code, ex_date, prior_date, close_count, min_close, max_close, conflicts_json in rows:
+            items = json.loads(conflicts_json or "[]")
+            if any(item.get("field") == "close" for item in items):
+                close_conflicts.append((code, ex_date, prior_date))
+        if close_conflicts:
+            raise ValueError(
+                "preferred stock_daily has unresolved close conflicts for corporate actions: "
+                f"{close_conflicts[:10]}"
+            )
     return {
         (code, ex_date): Decimal(str(min_close))
-        for code, ex_date, prior_date, close_count, min_close, max_close in rows
+        for code, ex_date, prior_date, close_count, min_close, max_close, conflicts_json in rows
     }
 
 def publish_corporate_action_adjustment_factors(
@@ -990,8 +1073,47 @@ def publish_corporate_action_adjustment_factors(
     if not effective_rows:
         return {"status": "no_effective_actions", "factor_count": 0,
                 "parent_manifest_id": parent_manifest_id, "manifest": None}
+    previous_close_manifest_ids: list[str] = []
+    previous_close_source = "caller_supplied" if previous_closes is not None else "catalog"
     if previous_closes is None:
-        previous_closes = load_previous_closes_from_parquet(root, effective_rows)
+        preferred_manifests = [
+            item for item in catalog.list_manifests("stock_daily_preferred")
+            if item["quality_status"] == "passed"
+        ]
+        if preferred_manifests:
+            preferred_manifest = preferred_manifests[0]
+            parquet_files = [
+                root / item["file_path"]
+                for item in catalog.list_files(preferred_manifest["manifest_id"])
+                if item["file_path"].endswith(".parquet")
+            ]
+            if len(parquet_files) != 1:
+                raise ValueError("latest stock_daily_preferred manifest must contain exactly one Parquet file")
+            previous_closes = load_previous_closes_from_parquet(
+                root, effective_rows, parquet_paths=parquet_files,
+                preferred_dataset=True,
+            )
+            previous_close_manifest_ids = [preferred_manifest["manifest_id"]]
+            previous_close_source = "stock_daily_preferred"
+        else:
+            stock_manifests = [
+                item for item in catalog.list_manifests("stock_daily")
+                if item["quality_status"] == "passed"
+            ]
+            parquet_files = []
+            for stock_manifest in stock_manifests:
+                parquet_files.extend([
+                    root / item["file_path"]
+                    for item in catalog.list_files(stock_manifest["manifest_id"])
+                    if item["file_path"].endswith(".parquet")
+                ])
+            if not parquet_files:
+                raise FileNotFoundError("no registered quality-passed stock_daily Parquet manifests found")
+            previous_closes = load_previous_closes_from_parquet(
+                root, effective_rows, parquet_paths=parquet_files,
+            )
+            previous_close_manifest_ids = [item["manifest_id"] for item in stock_manifests]
+            previous_close_source = "stock_daily"
     factors = calculate_adjustment_factors(
         effective_rows, previous_closes=previous_closes,
         calculation_version=calculation_version,
@@ -1024,7 +1146,9 @@ def publish_corporate_action_adjustment_factors(
         for row in table.to_pylist()
     )
     for existing in catalog.list_manifests("adjustment_factors"):
-        if parent_manifest_id not in catalog.lineage(existing["manifest_id"]):
+        existing_lineage = set(catalog.lineage(existing["manifest_id"]))
+        if (parent_manifest_id not in existing_lineage
+                or not set(previous_close_manifest_ids).issubset(existing_lineage)):
             continue
         parquet_files = [
             item for item in catalog.list_files(existing["manifest_id"])
@@ -1056,11 +1180,13 @@ def publish_corporate_action_adjustment_factors(
         source_id=None, run_id=f"{run_id}-adjustment-factors",
         dataset_version=dataset_version, schema_registry_path=registry,
         code_version=code_version, quality_report=report,
-        parent_manifest_ids=(parent_manifest_id,),
+        parent_manifest_ids=tuple([parent_manifest_id, *previous_close_manifest_ids]),
         min_date=min(dates), max_date=max(dates),
         parameters={
             "input_dataset": "corporate_actions",
             "input_manifest_id": parent_manifest_id,
+            "previous_close_source": previous_close_source,
+            "previous_close_manifest_ids": previous_close_manifest_ids,
             "calculation_version": calculation_version,
             "factor_count": len(factors),
         },

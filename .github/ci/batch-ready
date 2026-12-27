@@ -1,7 +1,27 @@
-batch_id: 2026-12-19-tqcenter-windows-evidence-collector-v1-fix1
-branch: future
-scope:
-  - fix evidence collector excessive-date-range test boundary
-  - fix DataFrame-like serialization fixture to model pandas Index columns
-  - rerun complete offline test suite for Windows TQCenter evidence collector
-summary: "Evidence collector fixture corrections; no live provider calls."
+D03 stock/index/industry backfill plans and daily collection summary path validation
+D03 post-backfill incremental coverage audit and legacy coverage compatibility
+D03 complete backfill plan-render-execute-review handoff and hardened audit validation
+D03 stock backfill PowerShell handoff and lineage-safe multi-batch normalized consolidation
+D05 security-event evidence audit, PIT risk-state intervals, and offline CLI
+D05 CNINFO historical announcement plan, checkpointed execution, reviewed PIT event timeline and audit
+D06 TQCenter-first multi-source financial PIT reconciliation, resumable batch collection and coverage audit
+D07 index/industry membership PIT and expected-grid audit; D05 deterministic plan validation fix.
+D07 CI repair: empty provider snapshots require an explicit expected grid; validate industry date intervals before taxonomy metadata.
+D07 CI repair: reject empty snapshots without declared coverage grid and prioritize invalid interval diagnostics.
+D08 shareholder activity batch
+D08 CI repair: schema registry version assertions follow the active registry contract.
+D09 Qlib CSV/BIN reproducibility manifest, QFQ future-action handling, and BIN read-back structure validation.
+D09 lifecycle and adjustment coverage audit producers, per-security Qlib date ranges, and end-to-end lineage regression tests.
+D09 follow-up: validate exclusive listing/trading valid_to boundaries and lifecycle source-record lineage.
+D09 follow-up: catalog-backed source manifest verification, lifecycle event audit-input projection, and cross-source lifecycle conflict gates.
+D09 lifecycle interval NORMALIZED dataset publication, Parquet checksum/lineage validation, plan-first Qlib export, and exact plan-to-audit/export SHA binding.
+D09 source integrity follow-up: enforce Catalog Parquet SHA-256, data-root path containment, and manifest row-count validation in plan/export reads.
+D09 QFQ horizon follow-up: require corporate-action factor coverage through an explicit verified as-of date, not merely the historical export end date.
+D09 loop batch: checkpointed Qlib plan/prepare/audit/export/BIN/readback orchestration with immutable config and artifact hashes; financial/shareholder/pledge PIT eligibility audit; resume and PIT regression tests; corrected QFQ as-of assertion.
+D09 Loop batch: optional financial/shareholder/pledge PIT gate in checkpointed pipeline; immutable Qlib release manifest finalization after DataProvider readback; raw/QFQ phase-order, resume-fingerprint, artifact-integrity, and release-manifest tests.
+D09 release integrity hardening: confine phase artifacts to run-dir; cross-check CSV/BIN/DataProvider instrument and row counts plus exact field inventory; preserve per-instrument BIN hashes despite duplicate basenames; add tamper/path/count/collision regression tests.
+D09 provider path hardening: reject conversion-manifest feature BIN paths escaping the Qlib provider directory; add path traversal regression coverage.
+
+D09 portable release bundle: store artifact paths relative to run-dir and add an independent relocated-bundle verifier for SHA-256, size, duplicate/path traversal/symlink checks; add relocation, tamper and escape regression tests.
+
+D09 release schema v1.1: publish run-dir-relative POSIX artifact paths; require portable manifest marker; confine manifest/state to run-dir; add independent relocation verifier with SHA-256/size, Windows drive, canonical path, symlink and duplicate-path rejection; add relocation/tamper/path/output-confinement tests.

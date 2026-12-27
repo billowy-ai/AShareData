@@ -1,0 +1,10 @@
+# EXAMPLE ONLY — GP field meanings, component order and units must be verified locally.
+# This maps GP01's first value without assigning a business meaning.
+field_map_version: "replace-with-reviewed-version"
+fields:
+  GP01:
+    components:
+      - value_index: 0
+        metric_code: "gp01_component_0"
+        unit: "provider_native"
+        multiplier: "1"

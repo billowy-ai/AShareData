@@ -20,4 +20,4 @@ def test_missing_primary_open_date_is_reported():
     }, market='CN', collected_at=datetime.now(timezone.utc), start_date=date(2024, 1, 5),
        end_date=date(2024, 1, 6), primary_source='tqcenter')
     assert len(rows) == 2
-    assert warnings[0]['warning'] == 'primary_open_date_missing'
+    assert warnings[0]['warning'] == 'primary_date_missing'

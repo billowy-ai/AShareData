@@ -105,3 +105,16 @@ def test_plan_accepts_positional_arguments():
         }],
     })
     assert calls[0]["args"][0] == "600000.SH"
+
+
+def test_phase_one_evidence_profile_covers_stock_and_index_market_data():
+    config_root = Path(__file__).resolve().parents[2] / "configs" / "tqcenter"
+    plan = __import__("json").loads(
+        (config_root / "evidence-phase-1.json").read_text(encoding="utf-8")
+    )
+    calls = MODULE.validate_plan(plan)
+    requests = {call["request_id"]: call for call in calls}
+    assert {"bars-600000-none", "bars-000001-none", "index-000001-none", "index-399001-none"} <= set(requests)
+    for request_id in ("index-000001-none", "index-399001-none"):
+        assert requests[request_id]["parameters"]["dividend_type"] == "none"
+        assert requests[request_id]["parameters"]["period"] == "1d"

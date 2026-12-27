@@ -5,7 +5,9 @@
     "This profile does not enumerate the market.",
     "The batch security-master call uses an empty field_list to request all documented fields.",
     "Daily bars are unadjusted only. Separate adjustment experiments are provided in the phase-1 extended profile after checking local client support.",
-    "The end date should be the last fully downloaded trading date in the local TQCenter client."
+    "The end date should be the last fully downloaded trading date in the local TQCenter client.",
+    "The two index requests are included to inspect the native get_market_data response shape separately from stock responses. Do not assume stock and index volume/amount units are identical.",
+    "For each response, retain all fields and dtypes; confirm OHLCV/Amount mapping, date index orientation, missing fields, and raw units against the installed local client documentation before enabling broad collection."
   ],
   "calls": [
     {
@@ -104,6 +106,38 @@
         "field_list": [],
         "stock_list": [
           "600519.SH"
+        ],
+        "start_time": "20200101",
+        "end_time": "20261218",
+        "count": 0,
+        "dividend_type": "none",
+        "period": "1d",
+        "fill_data": false
+      }
+    },
+    {
+      "request_id": "index-000001-none",
+      "endpoint": "get_market_data",
+      "parameters": {
+        "field_list": [],
+        "stock_list": [
+          "000001.SH"
+        ],
+        "start_time": "20200101",
+        "end_time": "20261218",
+        "count": 0,
+        "dividend_type": "none",
+        "period": "1d",
+        "fill_data": false
+      }
+    },
+    {
+      "request_id": "index-399001-none",
+      "endpoint": "get_market_data",
+      "parameters": {
+        "field_list": [],
+        "stock_list": [
+          "399001.SZ"
         ],
         "start_time": "20200101",
         "end_time": "20261218",

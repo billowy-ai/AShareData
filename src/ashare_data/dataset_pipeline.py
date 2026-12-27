@@ -5,6 +5,7 @@ normalized rows and provides the shared Arrow/quality/Parquet/manifest/catalog
 publication path for local full collection and bounded CI samples.
 """
 from __future__ import annotations
+import json
 from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any, Iterable, Mapping
@@ -57,9 +58,26 @@ def publish_dataset(table:pa.Table,*,dataset_name:str,path:str|Path,data_root:st
     target=target.resolve()
     try: target.relative_to(root)
     except ValueError as exc: raise ValueError("Parquet path must be inside data_root") from exc
-    if target.exists(): raise FileExistsError(f"refusing to overwrite dataset file: {target}")
-    write_parquet(table,target)
+    if target.exists():
+        # A previous process may have atomically written Parquet and then
+        # stopped before quality/manifest/catalog publication. Reuse only an
+        # exact, readable artifact; never overwrite or silently adopt another
+        # batch's file.
+        try:
+            from .storage.parquet import read_parquet
+            existing = read_parquet(target)
+        except Exception as exc:
+            raise ValueError(f"existing Parquet artifact is unreadable; refusing recovery: {target}") from exc
+        if not existing.schema.equals(table.schema, check_metadata=False) or not existing.equals(table, check_metadata=False):
+            raise FileExistsError(f"existing Parquet artifact conflicts with requested dataset: {target}")
+    else:
+        write_parquet(table,target)
     quality_path=write_quality_report(quality_report,root/"quality_reports")
+    # Reuse the immutable report's original check timestamp. A resumed
+    # validation may run later, but identical results must yield the same
+    # content-addressed manifest.
+    persisted_report=json.loads(quality_path.read_text(encoding="utf-8"))
+    manifest_collected_at=datetime.fromisoformat(persisted_report["checked_at"])
     files=[file_record(target,root=root,row_count=table.num_rows),
            file_record(quality_path,root=root)]
     manifest=build_manifest(dataset_name=dataset_name,dataset_version=dataset_version,

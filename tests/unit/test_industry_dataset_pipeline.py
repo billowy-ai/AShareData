@@ -84,3 +84,42 @@ def test_industry_membership_snapshot_interval_and_observation_schemas():
     )
     assert snapshot_table.num_rows == observation_table.num_rows == effective_table.num_rows == 1
     assert snapshot_report.passed and observation_report.passed and effective_report.passed
+
+
+
+def test_industry_daily_preferred_selects_tqcenter_and_retains_conflicts():
+    import json
+    from ashare_data.collection.industry import select_preferred_industry_daily
+
+    day=date(2026,12,18)
+    base={
+        "classification_system":"eastmoney_industry",
+        "classification_version":"provider_current",
+        "industry_code":"BK0475","trade_date":day,
+    }
+    rows=select_preferred_industry_daily({
+        "tqcenter":[{**base,"open":10,"high":12,"low":9,"close":11,"volume":1000,"turnover":10000,"source":"tqcenter"}],
+        "akshare":[{**base,"open":10,"high":12,"low":9,"close":10.5,"volume":1000,"turnover":10000,"source":"akshare"}],
+    })
+    assert len(rows)==1
+    assert rows[0]["close"]==11
+    assert rows[0]["reconciliation_status"]=="conflict"
+    assert json.loads(rows[0]["conflicts_json"])[0]["field"]=="close"
+    assert json.loads(rows[0]["field_sources_json"])["close"]=="tqcenter"
+
+
+def test_industry_daily_coverage_audit_uses_taxonomy_and_calendar_ranges():
+    from ashare_data.collection.industry import audit_industry_daily_coverage
+
+    identity=("eastmoney_industry","provider_current","BK0475")
+    report=audit_industry_daily_coverage(
+        {"preferred":[
+            {"classification_system":identity[0],"classification_version":identity[1],
+             "industry_code":identity[2],"trade_date":date(2026,12,18)},
+        ]},
+        expected_trade_dates=[date(2026,12,18),date(2026,12,21)],
+        industry_ranges={identity:(date(2026,12,1),None)},
+        calendar_baseline_complete=True,
+    )
+    assert report["status"]=="coverage_gap"
+    assert report["sources"]["preferred"]["missing_rows"]==1

@@ -137,3 +137,88 @@ def test_tqcenter_native_source_is_default_when_no_custom_callable():
     assert volume_unit == "share"
     assert turnover_unit == "10k_CNY"
     assert api == "tq.get_market_data"
+
+
+
+def test_preferred_index_daily_uses_tqcenter_priority_and_tracks_conflicts():
+    import json
+    from ashare_data.index_data_reconciliation import select_preferred_index_daily
+
+    key = {"index_code": "000001.SH", "trade_date": date(2026, 1, 5)}
+    rows = select_preferred_index_daily({
+        "tqcenter": [{**key, "open": 3000, "high": 3100, "low": 2990,
+                      "close": None, "volume": 100, "turnover": None,
+                      "source": "tqcenter"}],
+        "akshare": [{**key, "open": 3001, "high": 3101, "low": 2991,
+                     "close": 3050, "volume": 110, "turnover": 5000,
+                     "source": "akshare"}],
+    })
+    assert rows[0]["open"] == 3000
+    assert rows[0]["close"] == 3050
+    assert rows[0]["reconciliation_status"] == "conflict"
+    assert json.loads(rows[0]["field_sources_json"])["close"] == "akshare"
+
+
+def test_preferred_index_daily_rejects_duplicate_source_rows():
+    import pytest
+    from ashare_data.index_data_reconciliation import select_preferred_index_daily
+
+    row = {"index_code": "000001.SH", "trade_date": date(2026, 1, 5), "close": 3000}
+    with pytest.raises(ValueError, match="duplicate"):
+        select_preferred_index_daily({"tqcenter": [row, row]})
+
+
+
+def test_preferred_index_daily_schema_and_quality_contract():
+    from ashare_data.index_data_reconciliation import select_preferred_index_daily
+    from ashare_data.dataset_pipeline import build_dataset_table
+    from ashare_data.quality.validator import QualityValidator
+
+    root = Path(__file__).resolve().parents[2]
+    rows = select_preferred_index_daily({
+        "tqcenter": [{
+            "index_code": "000001.SH", "trade_date": date(2026, 1, 5),
+            "open": 3000, "high": 3100, "low": 2990, "close": 3050,
+            "volume": 100, "turnover": 5000, "source": "tqcenter",
+        }]
+    })
+    validator = QualityValidator(
+        root / "configs/schemas/registry.yaml",
+        root / "configs/quality/rules.yaml",
+    )
+    table, report = build_dataset_table(
+        rows, dataset_name="index_daily_preferred",
+        registry_path=root / "configs/schemas/registry.yaml",
+        validator=validator, run_id="preferred-index-quality-test",
+    )
+    assert table.num_rows == 1
+    assert report.passed is True
+
+
+
+def test_index_daily_coverage_audit_reports_missing_index_days():
+    from ashare_data.index_data_reconciliation import audit_index_daily_coverage
+
+    rows={"preferred":[
+        {"index_code":"000300.SH","trade_date":date(2026,1,2)},
+    ]}
+    report=audit_index_daily_coverage(
+        rows,expected_trade_dates=[date(2026,1,2),date(2026,1,5)],
+        index_ranges={"000300.SH":(date(2026,1,1),None)},
+        calendar_baseline_complete=True,
+    )
+    assert report["status"]=="coverage_gap"
+    assert report["sources"]["preferred"]["missing_rows"]==1
+
+
+def test_index_daily_coverage_requires_complete_calendar_baseline():
+    from ashare_data.index_data_reconciliation import audit_index_daily_coverage
+
+    report=audit_index_daily_coverage(
+        {"preferred":[
+            {"index_code":"000300.SH","trade_date":date(2026,1,2)},
+        ]},expected_trade_dates=[date(2026,1,2)],
+        index_ranges={"000300.SH":(date(2026,1,1),None)},
+        calendar_baseline_complete=False,
+    )
+    assert report["status"]=="calendar_baseline_unverified"

@@ -103,16 +103,32 @@ def calculate_adjustment_factors(actions: Iterable[Mapping[str, Any]], *,
             )
         previous = _decimal(previous_closes.get((code, ex_date)), "previous_close")
         if previous is None or previous <= 0: raise ValueError(f"positive previous close missing for {code} on {ex_date}")
+        numeric_fields = (
+            "cash_dividend_per_share", "bonus_share_ratio", "transfer_share_ratio",
+            "share_bonus_ratio", "rights_issue_ratio",
+        )
+        if not any(a.get(field) is not None for a in group for field in numeric_fields):
+            raise ValueError(
+                f"corporate-action terms are unknown for {code} on {ex_date}; "
+                "refuse to publish a neutral factor from missing source values"
+            )
         cash = sum((_decimal(a.get("cash_dividend_per_share"),"cash_dividend_per_share",default=Decimal("0")) for a in group), Decimal("0"))
         bonus = sum((_decimal(a.get("bonus_share_ratio"),"bonus_share_ratio",default=Decimal("0")) for a in group), Decimal("0"))
         transfer = sum((_decimal(a.get("transfer_share_ratio"),"transfer_share_ratio",default=Decimal("0")) for a in group), Decimal("0"))
         share_bonus = sum((_decimal(a.get("share_bonus_ratio"),"share_bonus_ratio",default=Decimal("0")) for a in group), Decimal("0"))
         rights = sum((_decimal(a.get("rights_issue_ratio"),"rights_issue_ratio",default=Decimal("0")) for a in group), Decimal("0"))
         rights_value = sum((_decimal(a.get("rights_issue_ratio"),"rights_issue_ratio",default=Decimal("0")) * _decimal(a.get("rights_issue_price"),"rights_issue_price",default=Decimal("0")) for a in group), Decimal("0"))
-        theoretical = (previous - cash + rights_value) / (Decimal("1") + bonus + transfer + share_bonus + rights)
-        if theoretical <= 0: raise ValueError(f"non-positive theoretical ex-right price for {code} on {ex_date}")
+        denominator = Decimal("1") + bonus + transfer + share_bonus + rights
+        if denominator <= 0:
+            raise ValueError(f"non-positive share conversion denominator for {code} on {ex_date}")
+        theoretical = (previous - cash + rights_value) / denominator
+        if not theoretical.is_finite() or theoretical <= 0:
+            raise ValueError(f"non-positive or non-finite theoretical ex-right price for {code} on {ex_date}")
+        factor = previous / theoretical
+        if not factor.is_finite() or factor <= 0:
+            raise ValueError(f"invalid adjustment factor for {code} on {ex_date}")
         results.append({"security_code":code,"ex_date":ex_date,"previous_close":previous,
-            "theoretical_ex_price":theoretical,"adjustment_factor":previous/theoretical,
+            "theoretical_ex_price":theoretical,"adjustment_factor":factor,
             "source_action_ids":",".join(sorted(str(a["action_id"]) for a in group)),
             "calculation_version":calculation_version})
     return results
@@ -123,14 +139,45 @@ def adjustment_multiplier(security: str, bar_date: date, factors: Iterable[Mappi
     if mode not in {"qfq","hfq","dynamic"}: raise ValueError("mode must be qfq, hfq or dynamic")
     if mode in {"qfq","dynamic"} and anchor_date is None: raise ValueError("anchor_date is required for qfq/dynamic adjustment")
     if mode == "hfq" and base_date is None: raise ValueError("base_date is required for hfq adjustment")
+    if mode == "hfq" and type(base_date) is date and type(bar_date) is date and base_date > bar_date:
+        raise ValueError("base_date cannot be later than bar_date")
+    if type(bar_date) is not date:
+        raise TypeError("bar_date must be datetime.date")
+    if anchor_date is not None and type(anchor_date) is not date:
+        raise TypeError("anchor_date must be datetime.date")
+    if base_date is not None and type(base_date) is not date:
+        raise TypeError("base_date must be datetime.date")
+    if mode in {"qfq", "dynamic"} and anchor_date < bar_date:
+        raise ValueError("anchor_date cannot be earlier than bar_date")
+
     relevant = []
+    seen_dates = set()
     for row in factors:
-        if row["security_code"] != security: continue
-        ex_date = row["ex_date"]
-        if mode in {"qfq","dynamic"} and bar_date < ex_date <= anchor_date:
-            relevant.append(Decimal("1") / Decimal(str(row["adjustment_factor"])))
+        if row.get("security_code") != security:
+            continue
+        ex_date = row.get("ex_date")
+        if type(ex_date) is not date:
+            raise ValueError("adjustment factor ex_date must be datetime.date")
+        if ex_date in seen_dates:
+            raise ValueError(
+                f"duplicate adjustment factor for {security} on {ex_date}; "
+                "reconcile factors before applying them"
+            )
+        seen_dates.add(ex_date)
+        try:
+            factor = _decimal(row.get("adjustment_factor"), "adjustment_factor")
+        except ValueError as exc:
+            raise ValueError(
+                f"adjustment factor must be finite and positive for {security} on {ex_date}"
+            ) from exc
+        if factor is None or factor <= 0:
+            raise ValueError(
+                f"adjustment factor must be finite and positive for {security} on {ex_date}"
+            )
+        if mode in {"qfq", "dynamic"} and bar_date < ex_date <= anchor_date:
+            relevant.append(Decimal("1") / factor)
         elif mode == "hfq" and base_date < ex_date <= bar_date:
-            relevant.append(Decimal(str(row["adjustment_factor"])))
+            relevant.append(factor)
     return reduce(mul, relevant, Decimal("1"))
 
 def adjust_price(raw_price: Any, security: str, bar_date: date,

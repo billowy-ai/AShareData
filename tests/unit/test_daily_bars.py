@@ -500,7 +500,9 @@ def test_daily_bars_reconciliation_publishes_derived_manifest_and_lineage(tmp_pa
         assert rows[0]["manifest_id"] == derived_id
         assert rows[0]["quality_status"] == "passed"
         assert rows[0]["row_count"] == 1
-        assert rows[0]["schema_registry_version"] == "1.9.0"
+        from ashare_data.schema.registry import load_registry
+        registry = load_registry(root / "configs/schemas/registry.yaml")
+        assert rows[0]["schema_registry_version"] == registry["schema_registry_version"]
         assert catalog.lineage(derived_id) == [parent.manifest_id]
 
 
@@ -655,12 +657,12 @@ def test_three_source_daily_bars_raw_to_parquet_and_derived_lineage_e2e(tmp_path
         collector_module.main()
         result = json.loads(capsys.readouterr().out)
         assert result["quality_passed"] is True
+        assert result["quality_failed_batch_count"] == 0
+        assert result["failed_security_count"] == 0
         assert result["raw_row_count"] == result["normalized_row_count"] == 1
         normalized_manifests[source] = result["normalized_manifest_id"]
-        normalized_paths[source] = (
-            data_root / "normalized/market/stock_daily" / source
-            / f"daily-e2e-{source}.parquet"
-        )
+        assert result["normalized_manifest_ids"] == [result["normalized_manifest_id"]]
+        normalized_paths[source] = Path(result["normalized_data_path"])
         assert normalized_paths[source].is_file()
         parquet_rows = pq.read_table(normalized_paths[source]).to_pylist()
         assert parquet_rows[0]["volume"] == 1200
@@ -751,9 +753,9 @@ def test_three_source_daily_bars_raw_to_parquet_and_derived_lineage_e2e(tmp_path
         factor_rows = pq.read_table(data_root / factor_files[0]["file_path"]).to_pylist()
         assert factor_rows[0]["previous_close"] == 10.5000000000
         assert factor_rows[0]["theoretical_ex_price"] == 10.2500000000
-        assert catalog.lineage(factors["manifest"].manifest_id) == [
-            corporate["normalized_manifest"].manifest_id
-        ]
+        factor_lineage = set(catalog.lineage(factors["manifest"].manifest_id))
+        assert corporate["normalized_manifest"].manifest_id in factor_lineage
+        assert set(normalized_manifests.values()).issubset(factor_lineage)
 
 
 def test_akshare_daily_smoke_reports_rate_limit_without_retry(tmp_path, monkeypatch, capsys):

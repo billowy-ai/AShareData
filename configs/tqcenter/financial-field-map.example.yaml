@@ -1,0 +1,9 @@
+# EXAMPLE ONLY — replace every semantic placeholder after checking TQCenter's local FN field dictionary.
+# Do not publish financial_facts with placeholder metric_code/statement_type/unit values.
+field_map_version: "replace-with-reviewed-version"
+fields:
+  FN1:
+    metric_code: "replace_with_canonical_metric_code"
+    statement_type: "income"  # Must be reviewed: income | balance | cashflow
+    unit: "replace_with_unit"
+    currency: "replace_with_currency_or_NONE"

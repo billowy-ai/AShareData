@@ -1,4 +1,4 @@
-quality_rules_version: "1.5.0"
+quality_rules_version: "2.1.0"
 datasets:
   stock_daily:
     allow_empty: false
@@ -18,6 +18,28 @@ datasets:
       weight: {min: 0}
   index_master:
     allow_empty: false
+  stock_daily_preferred:
+    allow_empty: false
+    date_field: trade_date
+    numeric_ranges:
+      open: {min: 0}
+      high: {min: 0}
+      low: {min: 0}
+      close: {min: 0}
+      volume: {min: 0}
+      turnover: {min: 0}
+    ohlc_consistency: true
+  index_daily_preferred:
+    allow_empty: false
+    date_field: trade_date
+    numeric_ranges:
+      open: {min: 0}
+      high: {min: 0}
+      low: {min: 0}
+      close: {min: 0}
+      volume: {min: 0}
+      turnover: {min: 0}
+    ohlc_consistency: true
   index_daily:
     allow_empty: false
     date_field: trade_date
@@ -32,6 +54,20 @@ datasets:
   trade_calendar:
     allow_empty: false
     date_field: trade_date
+  trading_status_events:
+    allow_empty: false
+    date_field: effective_date
+  financial_facts:
+    allow_empty: false
+    date_field: report_period
+  shareholder_activity_facts:
+    allow_empty: false
+    date_field: observation_date
+  shareholder_market_activity:
+    allow_empty: false
+  security_events:
+    allow_empty: false
+    date_field: announcement_date
   security_event_announcements:
     allow_empty: true
     date_field: announcement_date
@@ -76,3 +112,28 @@ datasets:
   concept_membership_observations:
     allow_empty: false
     date_field: observed_from
+  security_lifecycle_events:
+    allow_empty: false
+    date_field: event_date
+
+  industry_daily_preferred:
+    allow_empty: false
+    date_field: trade_date
+    numeric_ranges:
+      open: {min: 0.0000001}
+      high: {min: 0.0000001}
+      low: {min: 0.0000001}
+      close: {min: 0.0000001}
+      volume: {min: 0}
+      turnover: {min: 0}
+    ohlc_consistency: true
+
+  shareholder_pledge:
+    allow_empty: false
+    date_field: observation_date
+    numeric_ranges:
+      pledge_count: {min: 0}
+      free_pledged_shares: {min: 0}
+      restricted_pledged_shares: {min: 0}
+      total_share_capital: {min: 0}
+      pledge_ratio: {min: 0, max: 1}

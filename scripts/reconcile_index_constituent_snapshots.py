@@ -1,7 +1,7 @@
 """Reconcile normalized index constituent Parquet snapshots."""
 from __future__ import annotations
 import argparse, json
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 import pyarrow.parquet as pq
 from ashare_data.index_constituent_reconciliation import reconcile_index_constituent_snapshots
@@ -35,6 +35,8 @@ def main():
     p=argparse.ArgumentParser(description="Audit cross-source and temporal index constituent snapshots.")
     p.add_argument("--input",action="append",required=True,metavar="SOURCE=PARQUET")
     p.add_argument("--output",required=True); p.add_argument("--large-change-ratio",default="0.20")
+    p.add_argument("--expected-index-codes",nargs="+",default=None)
+    p.add_argument("--expected-snapshot-dates",nargs="+",default=None)
     p.add_argument("--data-root"); p.add_argument("--manifest-root"); p.add_argument("--catalog-path")
     p.add_argument("--parent-manifest",action="append",default=[]); p.add_argument("--run-id",default="index-constituent-reconciliation")
     p.add_argument("--code-version",default="working-tree"); a=p.parse_args()
@@ -44,7 +46,13 @@ def main():
     for source,path in inputs:
         if not path.is_file(): raise SystemExit(f"input Parquet does not exist: {path}")
         rows[source]=pq.read_table(path).to_pylist()
-    report=reconcile_index_constituent_snapshots(rows,large_change_ratio=a.large_change_ratio)
+    if (a.expected_index_codes is None) != (a.expected_snapshot_dates is None):
+        raise SystemExit("--expected-index-codes and --expected-snapshot-dates must be supplied together")
+    expected_dates=[date.fromisoformat(value) for value in a.expected_snapshot_dates] if a.expected_snapshot_dates else None
+    report=reconcile_index_constituent_snapshots(
+        rows,large_change_ratio=a.large_change_ratio,
+        expected_index_codes=a.expected_index_codes,expected_snapshot_dates=expected_dates,
+    )
     output=Path(a.output); output.parent.mkdir(parents=True,exist_ok=True)
     output.write_text(json.dumps(report,ensure_ascii=False,indent=2,default=str)+"\n",encoding="utf-8")
     manifest_id=None; publication=(a.data_root,a.manifest_root,a.catalog_path)

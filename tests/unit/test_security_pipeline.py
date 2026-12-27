@@ -242,4 +242,4 @@ def test_efinance_source_is_registered_with_supported_status():
     from ashare_data.metadata.source_registry import load_source_registry, source_by_id
     registry = load_source_registry(ROOT / "configs/sources/registry.yaml")
     assert source_by_id(registry, "efinance")["status"] == "configured"
-    assert source_by_id(registry, "baostock")["status"] == "validated"
+    assert source_by_id(registry, "baostock")["status"] == "configured"

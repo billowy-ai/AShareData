@@ -1155,3 +1155,440 @@ Batch CI Run #50 成功：462 passed、0 failed、3 warnings。行业/概念 nat
 ### Windows TQCenter Evidence Collector
 
 已新增 Windows 真实数据证据包生成器和三份有界采集配置：基础证券/日历/未复权日线、复权截止日期实验、公司行为/股本/财务。脚本本身离线测试待本批 CI 完成；当前没有任何 TQCenter 真实调用证据。
+
+
+## D01 lifecycle implementation status
+
+The lifecycle event pipeline is implemented as a source-evidence layer, separate
+from daily security-master snapshots:
+
+- TQCenter RAW security-master batches are reused by snapshot ID; J_start creates
+  listing facts without another TQCenter request. IsQuitGP is not interpreted
+  as a delisting date.
+- BaoStock query_stock_basic RAW results are filtered to A-share stock rows
+  (type=1 and supported SH/SZ A-share code ranges); ipoDate and outDate create
+  listing and delisting facts. Status alone never creates a dated event.
+- AKShare SSE/SZSE delisting-list responses are retained RAW. Explicit listing
+  dates are normalized; the SZ termination date creates a delisting fact.
+  The current SSE field 暂停上市日期 is not treated as termination date.
+  B-share rows are excluded from normalized A-share events. BSE delisting
+  history remains an identified coverage gap.
+- NORMALIZED security_lifecycle_events is published as Parquet with a quality
+  report, immutable manifest and lineage to every input RAW manifest.
+- Source observations are retained independently. Conflicting dates are
+  summarized in manifest parameters and are not silently reconciled.
+- No daily security-master snapshot history is created.
+
+Run the integrated pipeline after collecting the TQCenter A-share security
+master:
+
+    python scripts/collect_security_lifecycle.py --tqcenter-snapshot-id <existing-security-master-run-id> --run-id lifecycle-YYYYMMDD
+
+The TQCenter input is reused from the existing local catalog and RAW files.
+BaoStock and AKShare are collected into new RAW manifests. Live source coverage,
+especially historical completeness and BSE delisting coverage, remains pending
+local execution and reconciliation. Offline unit tests were added but have not
+been executed in this development batch; no GitHub Actions workflow was run.
+
+
+### D02 Loop 开发记录（2026-12-22，批次 1）
+
+- 复核既有交易日历实现：三源 RAW 采集、TQCenter native SH 日期入口、市场级 CN Schema、NORMALIZED Parquet、Manifest/Catalog lineage 已存在，本批不重复建设。
+- 明确来源职责：TQCenter 优先提供 SH 开市日期观测；BaoStock 提供显式开市/休市基准；AKShare 新浪日历补充开市日期。三者返回语义不等价。
+- 新增逐来源覆盖审计，区分已观察开市、已观察闭市和未观察日期；缺失日期保持 unknown，绝不自动转换为休市。
+- 覆盖报告已写入 trade_calendar Manifest 参数及 CLI 输出，包含请求区间、发布覆盖率、基准来源覆盖率、来源分布和缺失日期样例。
+- 新增离线 fixture 测试；尚未执行测试或集中 CI。TQCenter 真实数据、BaoStock/AKShare 历史完整性仍待后续本地验收。
+- D02 下一批：完善交易日历异常/连续性检查，并为已有 trading_status_events Schema 建设来源证据导入和标准化发布入口；真实停复牌数据源未确认前不伪造采集适配器。
+
+
+### D02 Loop 批次 2（2026-12-22）
+- 交易日历健康报告已加入：区分基准源覆盖缺口、未知日期及来源冲突；报告写入 Manifest 参数和 CLI 输出。
+- 仍未完成个股停复牌事件的正式发布链路；D02 暂不标记完成。
+
+
+### D02 Loop 批次 3（2026-12-22）
+- 新增经审核停复牌证据 JSONL 的正式发布入口，复用统一数据集发布管线，并要求 RAW Manifest 血缘。
+- 未新增未经验证的数据源适配器；真实停复牌数据覆盖仍为待验证项。
+
+
+## D02 / D03 Loop 开发进度（2026-12-22）
+
+### D02 交易日历与交易状态
+
+- [x] 交易日历来源覆盖审计：显式统计每个来源的观察日、开闭市证据和未知日期。
+- [x] 日历健康报告：区分基准源覆盖缺口、未知日期和来源冲突，写入 Manifest 参数。
+- [x] 停复牌事件规范化和 PIT 状态重建（此前已有）。
+- [x] 经审核停复牌事件 JSONL 发布入口：复用 Schema、Quality、Parquet、Manifest、Catalog，并强制 source_record_id 与 RAW Manifest 血缘。
+- [ ] 真实停复牌事件来源适配与历史完整性验收；当前不宣称已覆盖 TQCenter / AKShare / 交易所公告的完整历史。
+
+### D03 历史行情
+
+- [x] 三源个股未复权日线 RAW / NORMALIZED 采集入口（此前已有）。
+- [x] 跨源数值对账和来源覆盖缺口识别（此前已有）。
+- [x] 新增按交易日历和证券有效区间计算个股日线预期覆盖率；未知/不完整日历不能标记为完整。
+- [x] 新增 TQCenter > AKShare > BaoStock 的逐字段优先选择，保留字段来源与冲突明细。
+- [x] 新增 stock_daily_preferred DERIVED Schema、质量规则和发布 CLI；每个输入必须绑定同来源且质量通过的 stock_daily Manifest。
+- [ ] 全市场全历史采集、TQCenter Windows 原生接口/单位验证、AKShare 历史稳定性和跨源独立样本核验。
+- [x] 指数和行业/板块日线统一优先层与交易日历覆盖审计代码；指数支持有效区间，行业按分类体系/版本/代码有效区间审计。\n- [ ] TQCenter 行业历史接口字段和单位的 Windows 本地验证；当前不虚构 BaoStock 行业指数日线能力。
+
+
+### D04 Loop 衔接：复权因子优先消费统一行情（2026-12-22）
+
+- 公司行为复权因子计算现在优先读取最新且质量通过的 stock_daily_preferred Manifest，而不是把不同来源的原始日线混在一起。
+- 如果首选数据集在除权日前最近一个交易日的 close 存在未解决来源冲突，则拒绝计算该事件的复权因子；不会用优先级选择掩盖收盘价冲突。
+- 若尚无 stock_daily_preferred 数据集，则保留原有严格策略：从各来源 stock_daily Parquet 读取前收盘价，发现不同来源冲突即拒绝。
+- 新增前收盘价读取和冲突保护 fixture 测试；未执行测试或真实公司行为样本验收。
+
+
+### D05 Loop 批次 1：风险事件公告审核发布链路（2026-12-22）
+
+- 新增安全事件的审核发布 pipeline：输入事件必须引用已采集的 CNINFO 公告 source_record_id，并自动绑定公告日期、公告时间和公告链接。
+- 不从公告标题自动推断 ST/*ST 或生效日期；event_type、event_subtype、effective_date、end_date 必须由审核后的 JSONL 明确提供。
+- 新增 security_events 质量规则，并扩展事件规范化批次上限为正整数（不再限制 1000 条）。
+- 事件发布要求一个或多个已登记且质量通过的 security_event_announcements Manifest 作为父节点，形成可审计血缘。
+- 本批增加公告绑定与错配拒绝测试；未执行测试或真实公告覆盖验收。
+
+
+D05 公告审核发布命令：
+
+```bash
+python scripts/publish_security_events.py \
+  --input-jsonl approved-security-events.jsonl \
+  --parent-manifest <cninfo-announcement-manifest-id> \
+  --run-id reviewed-risk-events-2026
+```
+
+JSONL 只填写经审核的 event_type、event_subtype、effective_date、end_date、reason、revision_id，以及原公告的 security_code/source_record_id。公告日期、时间和链接由父 Manifest 自动绑定，避免人工录入不一致。标题不会被自动转换成 ST/*ST 状态。
+
+
+### D06 Loop 批次 1：TQCenter 财务字段映射与 PIT 规范化（2026-12-22）
+
+- TQCenter 专业财务接口已有 RAW 采集器；新增显式 FN 字段映射规范化，字段含义、报表类型、单位和币种由配置提供，不猜测 FN 编号语义。
+- 公告时间只有日期粒度时，available_at 保守设为公告日 Asia/Shanghai 当日结束（23:59:59），转换为 UTC；避免把公告日内未知时刻的数据提前暴露给 PIT 查询。
+- 原始数值 0 保持为 0；空值语义依官方文档仍需区分接口返回 0 与真正缺失，当前不将 0 自动转为 NULL。
+- 新增 financial_facts 质量规则，并将事实规范化批次上限改为正整数，不再固定限制 5000 条。
+- 本批先完成映射函数与离线测试；完整 RAW→NORMALIZED CLI 及多源财务对照进入下一批。TQCenter 专业数据需要客户端先下载数据包，实际覆盖仍待 Windows 验证。
+
+
+TQCenter 财务事实本地采集命令：
+
+```bash
+python scripts/collect_tqcenter_financial_facts.py \
+  --security-codes 600000.SH \
+  --fields FN1,FN96 \
+  --field-map configs/tqcenter/financial-field-map.yaml \
+  --start-date 2010-01-01 --report-type announce_time \
+  --run-id financial-facts-600000
+```
+
+字段映射文件必须显式给出 FN 编号对应的 metric_code、statement_type、unit 和 currency。官方接口按证券返回 DataFrame，要求先在本地通达信客户端准备专业财务数据包；公告日期仅有 YYYYMMDD，当前按公告日收盘后可用处理。见通达信官方接口说明：<Link url="https://help.tdx.com.cn/quant/docs/markdown/TdxQuant.md/mindoc-1h10m001ic888.html" title="get_financial_data 官方文档"/>。
+
+
+### D08 Loop 批次 1：TQCenter 股票交易类行为数据 RAW 适配（2026-12-22）
+
+- 新增 TQCenter get_gpjy_value RAW 适配器，按证券和 GP 字段读取历史股票交易类数据，保留每个日期、原始 Value 数组和原始返回结构。
+- 适配器不把 GP 字段直接解释成股东计划、实际成交或股东身份；GP 编号到 metric_code / unit / 数值分量的解释必须由版本化 field map 显式提供。
+- 新增 shareholder_activity_facts NORMALIZED Schema 与质量规则，供后续将 GP01 股东人数、GP04 大宗交易、GP05/GP26/GP35 增减持相关序列按字段字典转换为可追溯事实。
+- 单次请求限定最多 10 只证券；日期范围、返回代码、字段和重复日期严格校验。
+- 本批仅完成 RAW 适配与 mock 测试；TQCenter 本地客户端实际返回结构、字段覆盖及历史起始日期待 Windows 验证。
+
+
+D08 AKShare 股东户数补充采集：
+
+```bash
+python scripts/collect_akshare_shareholder_counts.py \
+  --security-codes 600000.SH,000001.SZ \
+  --start-date 2017-03-31 --end-date 2026-12-31 \
+  --run-id akshare-shareholder-counts-2026
+```
+
+该接口按单只证券返回股东户数历史详情；统计截止日作为 observation_date，公告日期作为 available_at 的 PIT 基准。它是东方财富/CNINFO 上游体系的数据，不应被误认为与同源数据完全独立的第三方核验。
+
+
+### D09 Loop 批次 1：Qlib CSV 数据出口（2026-12-22）
+
+- 新增 Qlib 兼容 CSV 导出器，输入必须是 quality-passed 的 stock_daily_preferred Manifest。
+- 导出按证券分文件，字段包含 date/open/high/low/close/volume/money/factor，生成哈希和来源 Manifest 记录。
+- raw 模式 factor=1；qfq 模式先计算未来事件 `1 / adjustment_factor` 连乘，再按首个导出交易日归一化为 1；OHLC 乘该 factor、volume 除该 factor、money 保持不变，符合 Qlib 的 adjusted/original factor 定义，并要求显式确认复权因子历史已完成覆盖验收。
+- 默认拒绝存在跨源冲突的行情行；只有明确传入 allow-conflicts 才允许导出。
+- 本批只负责 Qlib CSV 输入格式，不调用 Qlib dump_bin，也不生成 .bin；本地 Qlib 转换步骤按官方 dump_bin 文档执行。
+- 本批尚未执行测试或导出；qfq 因子完整性未验证。
+
+
+Qlib 导出前必须先生成完整覆盖报告。对账命令使用 preferred Parquet 作为覆盖输入，并提供交易日历、日历覆盖证据、证券生命周期区间以及完整停复牌事件数据。只有覆盖审计为 complete 才可导出，避免 Qlib 将未解释的数据缺口按 NaN 处理成停牌。
+
+
+Qlib CSV 转换为官方 .bin 格式：
+
+```bash
+python scripts/convert_qlib_csv_to_bin.py \
+  --qlib-root D:/src/qlib \
+  --csv-dir D:/AShareData/exports/qlib-csv \
+  --qlib-dir D:/AShareData/exports/qlib-bin
+```
+
+该包装器直接调用本地 Qlib 仓库的 scripts/dump_bin.py，不复制或维护 Qlib 的二进制格式实现。Qlib 官方要求 CSV 至少包含 open、high、low、close、volume、factor，factor 定义为复权价格/原始价格；参见 <Link url="https://github.com/microsoft/qlib/blob/main/docs/component/data.rst" title="Qlib Data Layer 文档"/>。
+
+
+D09 当前 Qlib 导出完整操作顺序（所有文件需来自同一批次/同一时间范围）：
+
+1. 准备 normalized trade_calendar Parquet、calendar coverage report、security lifecycle ranges JSON、完整 trading_status_events Parquet。
+2. 用 stock_daily_preferred Parquet 运行 coverage audit：
+
+```bash
+python scripts/reconcile_daily_bars.py \
+  --input preferred=data/derived/market/stock_daily_preferred/preferred-run.parquet \
+  --calendar-parquet data/normalized/market/trade_calendar/calendar.parquet \
+  --calendar-coverage-json data/reports/calendar-coverage.json \
+  --security-ranges-json data/reports/security-ranges.json \
+  --trading-status-parquet data/normalized/events/trading_status_events/status.parquet \
+  --suspension-events-complete \
+  --output data/reports/preferred-coverage.json
+```
+
+3. 只有报告状态为 complete 且 preferred missing_rows=0，才能导出：
+
+```bash
+python scripts/export_qlib_csv.py \
+  --stock-daily-manifest <stock-daily-preferred-manifest-id> \
+  --coverage-audit-json data/reports/preferred-coverage.json \
+  --data-root data --catalog-path metadata/catalog.duckdb \
+  --output-dir exports/qlib-csv-2026
+```
+
+4. 调用本机 Qlib 的 dump_bin.py 转换 CSV 为 .bin。Qlib 的价格/成交量复权由 factor 字段驱动；raw 模式 factor=1，qfq 模式必须额外指定完整且验收过的 adjustment_factors Manifest；因子方向按 `previous_close / theoretical_ex_price` 存储，导出时取倒数以得到 Qlib 的前复权价格/原始价格比率。
+
+
+## 2026-12-22 Loop 顺序开发新增进度
+
+### D04 公司行为与复权
+- [x] 复权因子优先读取质量通过的 stock_daily_preferred。
+- [x] 因子 Manifest 同时记录公司行为父节点和前收盘价行情父节点；preferred close 冲突时拒绝计算。
+- [ ] 公司行为历史完整性、送转/现金分红/配股/拆并股等边界样本的本地验收。
+
+### D05 风险事件
+- [x] 人工审核事件绑定 CNINFO 公告 source_record_id，公告日期/时间/URL 从父 Manifest 读取。
+- [ ] 增加更完整的交易所公告来源、ST/*ST 事件类型字典审计、历史状态重建和真实样本验收。
+
+### D06 财务 PIT
+- [x] TQCenter 专业财务 RAW → FN 显式映射 → financial_facts NORMALIZED 发布 CLI。
+- [x] available_at 按公告日上海时区日终保守设置，避免公告日期内未知时刻造成前视。
+- [x] 增加 BaoStock 六类季度报表接口和 AKShare/Sina 三大报表接口，统一进入 financial_facts；各来源独立 Manifest 和 field map。\n- [ ] TQCenter/BaoStock/AKShare 字段字典、单位、合并口径、公告日期和历史覆盖仍需真实数据验收；未完成验收前不自动跨源拼接或覆盖。
+
+### D08 股东与股本行为
+- [x] TQCenter GPJY RAW 适配器，原样保存 GP 字段值数组。
+- [x] GPJY 到 shareholder_activity_facts 的显式 field-map 规范化与 Manifest 发布。
+- [x] AKShare 股东户数历史详情 RAW 采集和 PIT 事实发布；统计截止日与公告日期分开保存。
+- [x] shareholder_events 补齐 available_at、revision_id，支持日期和时间粒度 as-of 查询。
+- [x] 增加 AKShare/Eastmoney 十大股东、十大流通股东、限售解禁、大宗交易 RAW 采集；增加 ChinaClear 周频质押比例快照 NORMALIZED 数据集。\n- [x] 增加人工审核股东事件的证据绑定和 PIT 发布入口。\n- [ ] TQCenter GP 字段真实语义/单位核验；股东增减持计划/实施/完成的自动化结构化事件与历史覆盖继续开发。
+
+### D09 Qlib 数据出口
+- [x] stock_daily_preferred 导出 Qlib CSV，factor 字段 raw=1、qfq=未来除权因子乘积。
+- [x] 增加官方 Qlib dump_bin.py 包装器，不复制 Qlib 二进制格式实现。
+- [x] 导出强制依赖完整日历、停复牌和证券生命周期覆盖审计；默认拒绝有跨源冲突的行情行。
+- [ ] Windows 本地跑通 CSV → .bin，检查日历、instruments、features 和抽样数据；QFQ 仅在公司行为全历史验收后启用。
+
+
+字段映射模板位于：
+
+- `configs/tqcenter/financial-field-map.example.yaml`\n- `configs/baostock/financial-field-map.example.yaml`\n- `configs/akshare/financial-field-map.example.yaml`
+- `configs/shareholders/gpjy-field-map.example.yaml`
+
+两个文件都只是结构模板，不能未经核实直接作为生产字段字典。金融 FN 编号和 GPJY 多值数组的每个 component、单位、币种/倍率，都需要对照本地通达信专业数据说明确认。
+
+
+BaoStock 财务补充采集命令示例：
+
+```bash
+python scripts/collect_baostock_financial_facts.py \
+  --security-codes 600000.SH \
+  --statement-method query_profit_data \
+  --fields netProfit,epsTTM \
+  --field-map configs/baostock/financial-field-map.example.yaml \
+  --start-date 2010-01-01 --end-date 2026-12-31 \
+  --run-id baostock-profit-600000
+```
+
+BaoStock 的 pubDate 作为公告可用日期，statDate 作为报告期；无 pubDate 的记录不进入 PIT 事实。BaoStock 字段名和单位仍通过独立 field map 明确配置，不与 TQCenter FN 编号混用。BSE 当前不支持此适配器，不能因此推断北交所历史财务覆盖。
+
+
+D06 BaoStock 采集器目前覆盖 query_profit_data、query_balance_data、query_cash_flow_data、query_operation_data、query_growth_data、query_dupont_data 六类季度接口。每次按证券/年份/季度查询；statDate 是报告期，pubDate 是公告日期。没有 pubDate 的行不写入 PIT facts。不同接口字段语义和单位差异较大，必须按接口单独维护 field map，不能将 BaoStock 字段名与 TQCenter FN 编号混用。
+
+
+AKShare/Sina 财务补充采集命令示例：
+
+```bash
+python scripts/collect_akshare_financial_facts.py \
+  --security-codes 600000.SH \
+  --statement income \
+  --fields 归母净利润 \
+  --field-map configs/akshare/financial-field-map.example.yaml \
+  --start-date 2010-01-01 --end-date 2026-12-31 \
+  --run-id akshare-income-600000
+```
+
+AKShare 的三大报表接口每只证券/报表一次获取历史报表；报表日期作为 report_period，公告日期作为 PIT 可用日期。来源为新浪财经接口，经 AKShare 封装；不能将其与 AKShare 自身东方财富财务指标接口视为同一口径，也不能与 BaoStock/TQCenter 的字段直接拼接。
+
+
+D06 三源 financial_facts 采集入口：
+
+- TQCenter 主源：`scripts/collect_tqcenter_financial_facts.py`，使用 FN 字段显式映射。
+- BaoStock 补源：`scripts/collect_baostock_financial_facts.py`，支持利润、资产负债、现金流、营运、成长和杜邦季度接口。
+- AKShare/Sina 补源：`scripts/collect_akshare_financial_facts.py`，支持资产负债表、利润表和现金流量表。
+- 三源分别发布 `financial_facts` Manifest，source_id、父 RAW Manifest、公告可用时间和 field_map_version 都保留；暂不在采集时做无损失合并。
+
+
+### D02 Loop 批次 2：停复牌事件发布入口（2026-12-22）
+
+- 复用既有 `build_trading_status_event_table` / `publish_trading_status_event_dataset`，新增 `trading_status_pipeline.bind_trading_status_events_to_evidence` 与 CLI。
+- 输入可以是人工审核后的 JSONL，或 CNINFO 事件审核包的 `normalized_events`；仅允许 trading_suspended/trading_resumed 映射为 suspended/resumed。
+- 每条事件必须匹配父 Manifest 中完全一致的 source_id + security_code + source_record_id；公告日期/URL 若存在冲突即拒绝。
+- 发布保留父 Manifest 血缘；Manifest 明确标记 source_coverage_claimed=false，不宣称已有完整停复牌采集能力。
+- 不新增未经验证的停复牌供应商接口；数据证据可以来自本地导入的交易所/CNINFO 原始记录。
+
+
+D02 停复牌事件发布：
+
+```bash
+python scripts/publish_trading_status_events.py \
+  --input approved-trading-status-events.jsonl \
+  --parent-dataset raw_trading_status_evidence_raw \
+  --parent-manifest <raw-evidence-manifest-id> \
+  --run-id reviewed-trading-status-2026
+```
+
+如果使用 CNINFO 审核包，可直接把其 `normalized_events` 作为输入；只会提升已审核的停牌/复牌类型，不会根据公告标题自动推断。
+
+
+停复牌证据 RAW 导入命令（本地文件，不代表自动采集接口）：
+
+```bash
+python scripts/import_trading_status_evidence.py \
+  --input-jsonl reviewed-source-evidence.jsonl \
+  --source-id exchange_sse \
+  --start-date 2020-01-01 --end-date 2026-12-31 \
+  --run-id sse-trading-status-evidence-2026
+```
+
+JSONL 每行至少包含 `security_code`、`source_record_id`、`announcement_date`、`source_url`，并提供 `evidence_text`、`document_path` 或 `document_sha256`。停复牌 `effective_date` 必须由人工审核后写入 approved events，不由导入器从标题或正文自动推断。
+
+
+### D08 Loop 批次 2：股东事件证据发布
+
+- 增加 shareholder_event_evidence_raw 本地证据导入器。
+- 增加 approved shareholder events 到父证据 Manifest 的精确绑定，校验 source/security_code/source_record_id、公告日期和来源 URL。
+- 复用现有 shareholder_events PIT normalizer，发布时记录父 Manifest 血缘；不宣称自动覆盖股东增减持、质押、解禁或大宗交易。
+- 使用流程：先导入原始公告/文档证据，再对人工审核后的 JSONL 进行发布。
+
+
+股东事件证据导入与发布：
+
+```bash
+python scripts/import_shareholder_event_evidence.py \
+  --input-jsonl shareholder-event-evidence.jsonl --source-id cninfo \
+  --start-date 2020-01-01 --end-date 2026-12-31 --run-id holder-evidence-2026
+
+python scripts/publish_shareholder_events.py \
+  --input approved-shareholder-events.jsonl \
+  --parent-dataset raw_shareholder_event_evidence_raw \
+  --parent-manifest <raw-evidence-manifest-id> \
+  --run-id shareholder-events-2026
+```
+
+
+### D03 / D07 Loop 补充：行业日线与指数/行业覆盖审计
+
+- [x] 复用现有 AKShare Eastmoney 行业主数据和行业日线 RAW → NORMALIZED 管道。
+- [x] 增加 TQCenter-first 的 `industry_daily_preferred` DERIVED 层，按字段选择并保留冲突。
+- [x] 增加行业日线基于交易日历与 taxonomy/version/industry 有效区间的 coverage audit。
+- [x] 增加指数日线基于交易日历与 index 有效区间的 coverage audit。
+- [ ] TQCenter 行业历史接口字段和单位仍需 Windows 本地验证；BaoStock 没有被虚构为行业指数日线源。
+- [ ] 行业历史范围必须由真实分类版本/有效期证据提供，不能把当前行业分类回填历史。
+
+
+### D08 Loop 批次 3：AKShare 股东/解禁/大宗 RAW 采集
+
+- 增加 AKShare/Eastmoney 原始采集：十大股东、十大流通股东、限售股解禁明细、大宗交易每日明细。
+- 保留上游接口、原始字段、报告期、公告日/事件日、证券代码和确定性 source_record_id。
+- 这些数据目前进入 RAW，不在未核验单位/公告时点前直接生成 PIT 事件或因子。
+- 当前未发现可确认的 AKShare 股权质押明细接口，因此不伪造质押采集适配器；质押继续列为待确认来源。
+
+
+AKShare 股东/解禁/大宗 RAW 采集示例：
+
+```bash
+python scripts/collect_akshare_shareholder_activity.py \
+  --event-types free_top10_holders,restricted_release,block_trade \
+  --report-dates 20250930,20251231 \
+  --start-date 2026-01-01 --end-date 2026-12-31 \
+  --max-total-rows 1000000 \
+  --run-id akshare-holder-activity-2026
+```
+
+如需完整十大股东（非仅流通股东），可增加 `top10_holders`；默认按 6 类股东类型 × 4 类持股变动筛选拉取，建议先小范围验证再扩大历史日期，避免高频请求。
+
+
+### D08 Loop 批次 4：中登每周股权质押快照
+
+- 增加中国结算（ChinaClear）官方周频质押比例采集，覆盖全 A 股，历史起点 2018-03-09。
+- 从 CN 交易日历自动取每个 ISO 周最后一个交易日，保留无数据周的 query_status。
+- 明确把源字段的“万股”转换为股、质押百分比转换为 0–1 比例。
+- ChinaClear 接口未提供可验证的公告发布时间，因此 `available_at=null`、`pit_usable=false`；不能直接当作当日收盘前已知因子。
+- 需要 AKShare 提供 `stock_gpzy_pledge_ratio_chinaclear`（当前官方 AKShare main 标注 1.20.81 起提供）；旧版本地包会明确报缺少接口。
+
+
+ChinaClear 质押快照采集示例：
+
+```bash
+python scripts/collect_chinaclear_pledge.py \
+  --calendar-parquet data/normalized/market/trade_calendar/<calendar-run>.parquet \
+  --start-date 2018-03-09 --end-date 2026-12-22 \
+  --run-id chinaclear-pledge-2018-2026
+```
+
+
+
+## 2026-12-23 Loop 开发状态更新
+
+本节覆盖此前 2026-12-22 规划状态表；代码实现、离线测试和真实数据验收分开记录。
+
+| 数据域 | 当前代码状态 | 仍未完成的验收/工作 |
+|---|---|---|
+| D01 证券生命周期 | TQCenter/BaoStock/AKShare 事件提取与统一发布框架 | 北交所退市历史、历史名称/状态完整性和真实来源覆盖 |
+| D02 交易日历/停复牌 | 多源日历对账、覆盖健康报告、证据绑定的停复牌事件发布 | 自动采集能力未确认；完整停复牌证据与历史连续性待验收 |
+| D03 行情 | 三源股票/指数行情规范化、优选、冲突与覆盖审计；行业日线基础链路 | TQCenter Windows 实测、全市场历史覆盖、停牌/上市/退市边界样本 |
+| D04 公司行为 | 多源规范化、冲突隔离、修订身份追踪、基于质量通过行情计算复权因子 | 真实分红/送转/配股/拆并股样本与全历史完整性 |
+| D05 风险事件 | CNINFO 公告证据绑定、北京时间 PIT 可见性、同日状态歧义拒绝 | ST/*ST 历史类型字典、状态重建和真实公告覆盖 |
+| D06 财务 | TQCenter/BaoStock/AKShare 独立来源的 financial_facts PIT 发布 | FN/各源字段字典、单位、币种、合并口径和历史修订的真实核验 |
+| D07 指数/行业/板块 | 指数/行业行情与成分有效期、覆盖审计的基础实现 | 历史分类版本、成分变化和北交所/指数历史范围验收 |
+| D08 股东行为 | 股东快照/户数/解禁/大宗/质押数据链路；证据绑定及显式 parent_event_id 生命周期重建 | GPJY 字段语义、计划/进展/完成/取消真实覆盖和事件关联质量 |
+| D09 Qlib | CSV 导出、官方 dump_bin 包装器、输入 CSV 与输出 BIN 目录契约检查 | Windows 本机官方 Qlib CSV→BIN 端到端验证；QFQ 仍依赖公司行为历史验收 |
+
+### 最近离线验证
+
+- Batch CI Run [#51119677454](https://github.com/billowy-ai/AShareData/actions/runs/51119677454) 对提交 `ec3d3f8050517ac28c18b3ca7426c74394494e15`：compileall 和完整单元测试成功。
+- 该 CI 的 BaoStock/AKShare live smoke 步骤为 skipped；没有真实来源调用。
+- 随后增加了 shareholder lifecycle 对未知计划方向的解析容错（commit `056a8a4`），该后续提交尚待下一批 CI。
+- 因此当前状态是“离线代码链路通过、真实数据验收未完成”，不能标记为所有数据域最终完成。
+
+
+### D01 / D07 2026-12-23 补充
+
+- D01 增加 `security_code_as_of`：只沿显式记录的 successor code 链解析，不从证券状态推断换码；历史名称和代码查询拒绝 datetime 冒充 date。
+- D07 增加 `available_at` 与 `pit_usable`：指数成分有效区间有公告日或显式可见时间才可用于知识时点查询；仅有有效区间但缺少可见性证据的记录仍可用于 effective-date 查询，不进入 PIT-known 结果。
+- `members_known_as_of` 对无时区、公告日前可见时间和未来信息进行拒绝/排除。
+- Schema registry 当前版本为 1.16.0。
+
+
+### D02 / D03 Loop 开发批次（2026-12-23）
+
+- D02：停复牌事件发布 Manifest 增加机器可读的 `provider_coverage_claimed=false` 与人工审核证据模式标记，确保数据边界写入元数据而非仅输出到终端。
+- D03：股票日线采集 CLI 新增 `--security-codes-file`，支持全市场证券清单按行或逗号输入、UTF-8 BOM、空行和行内注释；重复代码会被拒绝，防止重复请求及重复行情记录。
+- 本批不改变 TQCenter 优先级、不调整单位假设、不将复权行情混入原始 stock_daily。真实 TQCenter Windows 采集仍待本地验证。
+
+
+### D02 / D03 2026-12-23 补充验收口径
+
+- D02：停复牌事件 Manifest 固化 `provider_coverage_claimed=false` 与人工审核证据模式；真实停复牌自动采集和历史完整性仍未通过验收。
+- D03：股票日线采集支持证券清单文件输入；日线覆盖审计将具体缺失行情置于基准不确定告警之前报告，同时保留日历和停复牌基准状态。
+- D03 的未复权 `stock_daily` 是事实层；TQCenter > AKShare > BaoStock 的逐字段选择仅生成 DERIVED preferred 数据，不修改源数据。

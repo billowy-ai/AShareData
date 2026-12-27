@@ -1,4 +1,4 @@
-schema_registry_version: "1.9.0"
+schema_registry_version: "1.18.0"
 default_timezone: "UTC"
 date_semantics: "market_local_date"
 interval_convention: "[valid_from, valid_to)"
@@ -84,6 +84,19 @@ datasets:
       source: {type: string, nullable: false}
       source_record_id: {type: string, nullable: true}
       source_url: {type: string, nullable: true}
+  security_lifecycle_intervals:
+    layer: NORMALIZED
+    primary_key: [event_id]
+    interval: "[valid_from, valid_to)"
+    fields:
+      event_id: {type: string, nullable: false}
+      security_code: {type: string, nullable: false}
+      lifecycle_type: {type: string, enum: [listing, delisting, termination], nullable: false}
+      valid_from: {type: date, nullable: false}
+      valid_to: {type: date, nullable: true}
+      source: {type: string, nullable: false}
+      source_record_id: {type: string, nullable: false}
+      valid_to_evidence_json: {type: string, nullable: false}
   security_name_history:
     layer: NORMALIZED
     primary_key: [security_code, valid_from]
@@ -148,6 +161,25 @@ datasets:
       source: {type: string, nullable: false}
       source_record_id: {type: string, nullable: true}
       collected_at: {type: timestamp_us_utc, nullable: false}
+  stock_daily_preferred:
+    layer: DERIVED
+    primary_key: [security_code, trade_date]
+    units: {open: "CNY/share", high: "CNY/share", low: "CNY/share", close: "CNY/share", volume: share, turnover: CNY}
+    fields:
+      security_code: {type: string, nullable: false}
+      trade_date: {type: date, nullable: false}
+      open: {type: decimal_or_float64, nullable: true}
+      high: {type: decimal_or_float64, nullable: true}
+      low: {type: decimal_or_float64, nullable: true}
+      close: {type: decimal_or_float64, nullable: true}
+      volume: {type: decimal_or_int64, nullable: true}
+      turnover: {type: decimal_or_float64, nullable: true}
+      source_ids_json: {type: string, nullable: false}
+      field_sources_json: {type: string, nullable: false}
+      conflicts_json: {type: string, nullable: false}
+      reconciliation_status: {type: string, enum: [single_source, supplemented, conflict], nullable: false}
+      selection_policy: {type: string, nullable: false}
+      collected_at: {type: timestamp_us_utc, nullable: false}
   index_daily:
     layer: NORMALIZED
     primary_key: [index_code, trade_date]
@@ -162,6 +194,25 @@ datasets:
       volume: {type: decimal_or_int64, nullable: false}
       turnover: {type: decimal_or_float64, nullable: false}
       source: {type: string, nullable: false}
+      collected_at: {type: timestamp_us_utc, nullable: false}
+  index_daily_preferred:
+    layer: DERIVED
+    primary_key: [index_code, trade_date]
+    units: {open: index_point, high: index_point, low: index_point, close: index_point, volume: share, turnover: CNY}
+    fields:
+      index_code: {type: string, nullable: false}
+      trade_date: {type: date, nullable: false}
+      open: {type: decimal_or_float64, nullable: true}
+      high: {type: decimal_or_float64, nullable: true}
+      low: {type: decimal_or_float64, nullable: true}
+      close: {type: decimal_or_float64, nullable: true}
+      volume: {type: decimal_or_int64, nullable: true}
+      turnover: {type: decimal_or_float64, nullable: true}
+      source_ids_json: {type: string, nullable: false}
+      field_sources_json: {type: string, nullable: false}
+      conflicts_json: {type: string, nullable: false}
+      reconciliation_status: {type: string, enum: [single_source, supplemented, conflict], nullable: false}
+      selection_policy: {type: string, nullable: false}
       collected_at: {type: timestamp_us_utc, nullable: false}
   index_constituent_snapshots:
     layer: NORMALIZED
@@ -307,7 +358,7 @@ datasets:
       collected_at: {type: timestamp_us_utc, nullable: false}
   financial_facts:
     layer: NORMALIZED
-    primary_key: [security_code, report_period, statement_type, metric_code, revision_id]
+    primary_key: [security_code, report_period, statement_type, metric_code, source, revision_id]
     fields:
       security_code: {type: string, nullable: false}
       report_period: {type: date, nullable: false}
@@ -333,8 +384,31 @@ datasets:
       valid_from: {type: date, nullable: false}
       valid_to: {type: date, nullable: true}
       announcement_date: {type: date, nullable: true}
+      available_at: {type: timestamp_us_utc, nullable: true}
+      pit_usable: {type: bool, nullable: false}
       source: {type: string, nullable: false}
       source_record_id: {type: string, nullable: true}
+  industry_daily_preferred:
+    layer: DERIVED
+    primary_key: [classification_system, classification_version, industry_code, trade_date]
+    units: {open: index_point, high: index_point, low: index_point, close: index_point, volume: share, turnover: CNY}
+    fields:
+      classification_system: {type: string, nullable: false}
+      classification_version: {type: string, nullable: false}
+      industry_code: {type: string, nullable: false}
+      trade_date: {type: date, nullable: false}
+      open: {type: decimal_or_float64, nullable: true}
+      high: {type: decimal_or_float64, nullable: true}
+      low: {type: decimal_or_float64, nullable: true}
+      close: {type: decimal_or_float64, nullable: true}
+      volume: {type: decimal_or_int64, nullable: true}
+      turnover: {type: decimal_or_float64, nullable: true}
+      source_ids_json: {type: string, nullable: false}
+      field_sources_json: {type: string, nullable: false}
+      conflicts_json: {type: string, nullable: false}
+      reconciliation_status: {type: string, nullable: false, enum: [single_source, supplemented, conflict]}
+      selection_policy: {type: string, nullable: false}
+      collected_at: {type: timestamp_us_utc, nullable: false}
   industry_member_snapshots:
     layer: NORMALIZED
     primary_key: [classification_system, classification_version, industry_code, member_code, snapshot_date, source]
@@ -380,6 +454,39 @@ datasets:
       available_at: {type: timestamp_us_utc, nullable: true}
       collected_at: {type: timestamp_us_utc, nullable: true}
       source_record_ids_json: {type: string, nullable: true}
+  shareholder_pledge:
+    layer: NORMALIZED
+    primary_key: [security_code, observation_date, source]
+    units: {free_pledged_shares: share, restricted_pledged_shares: share, total_share_capital: share, pledge_ratio: fraction}
+    fields:
+      security_code: {type: string, nullable: false}
+      observation_date: {type: date, nullable: false}
+      pledge_count: {type: int64, nullable: true}
+      free_pledged_shares: {type: decimal_or_float64, nullable: true}
+      restricted_pledged_shares: {type: decimal_or_float64, nullable: true}
+      total_share_capital: {type: decimal_or_float64, nullable: true}
+      pledge_ratio: {type: decimal_or_float64, nullable: true}
+      source: {type: string, nullable: false}
+      source_record_id: {type: string, nullable: false}
+      available_at: {type: timestamp_us_utc, nullable: true}
+      pit_usable: {type: bool, nullable: false}
+      collected_at: {type: timestamp_us_utc, nullable: false}
+  shareholder_activity_facts:
+    layer: NORMALIZED
+    primary_key: [security_code, observation_date, metric_code, source, source_field]
+    fields:
+      security_code: {type: string, nullable: false}
+      observation_date: {type: date, nullable: false}
+      announcement_date: {type: date, nullable: true}
+      metric_code: {type: string, nullable: false}
+      metric_value: {type: decimal, nullable: true}
+      unit: {type: string, nullable: false}
+      source: {type: string, nullable: false}
+      source_field: {type: string, nullable: false}
+      source_record_id: {type: string, nullable: false}
+      revision_id: {type: string, nullable: false}
+      available_at: {type: timestamp_us_utc, nullable: false}
+      collected_at: {type: timestamp_us_utc, nullable: false}
   shareholder_events:
     layer: NORMALIZED
     primary_key: [event_id]
@@ -388,7 +495,7 @@ datasets:
       security_code: {type: string, nullable: false}
       shareholder_name: {type: string, nullable: false}
       shareholder_role: {type: string, nullable: true}
-      event_stage: {type: string, enum: [plan, progress, completed, cancelled], nullable: false}
+      event_stage: {type: string, enum: [plan, progress, completed, cancelled, not_implemented], nullable: false}
       direction: {type: string, enum: [increase, decrease, unknown], nullable: false}
       plan_start_date: {type: date, nullable: true}
       plan_end_date: {type: date, nullable: true}
@@ -401,10 +508,39 @@ datasets:
       holding_ratio_after: {type: decimal, unit: fraction, nullable: true}
       source: {type: string, nullable: false}
       source_record_id: {type: string, nullable: true}
+      parent_event_id: {type: string, nullable: true}
       collected_at: {type: timestamp_us_utc, nullable: false}
-      available_at: {type: timestamp_us_utc, nullable: true}
-      revision_id: {type: string, nullable: true}
+      available_at: {type: timestamp_us_utc, nullable: false}
+      revision_id: {type: string, nullable: false}
 
+  shareholder_market_activity:
+    layer: NORMALIZED
+    primary_key: [activity_id]
+    fields:
+      activity_id: {type: string, nullable: false}
+      activity_type: {type: string, enum: [top10_holder, free_top10_holder, restricted_release, block_trade], nullable: false}
+      security_code: {type: string, nullable: false}
+      report_period: {type: date, nullable: true}
+      announcement_date: {type: date, nullable: true}
+      effective_date: {type: date, nullable: true}
+      available_at: {type: timestamp_us_utc, nullable: true}
+      shareholder_name: {type: string, nullable: true}
+      shareholder_type: {type: string, nullable: true}
+      change_type: {type: string, nullable: true}
+      shares_qty: {type: decimal, nullable: true}
+      shares_unit: {type: string, nullable: true}
+      holding_ratio: {type: decimal, nullable: true}
+      price_amount: {type: decimal, nullable: true}
+      price_unit: {type: string, nullable: true}
+      amount: {type: decimal, nullable: true}
+      amount_unit: {type: string, nullable: true}
+      source: {type: string, nullable: false}
+      source_endpoint: {type: string, nullable: true}
+      upstream_provider: {type: string, nullable: true}
+      source_record_id: {type: string, nullable: false}
+      revision_id: {type: string, nullable: false}
+      source_payload_json: {type: string, nullable: false}
+      collected_at: {type: timestamp_us_utc, nullable: false}
   concept_master:
     layer: NORMALIZED
     primary_key: [taxonomy, taxonomy_version, concept_code, source]

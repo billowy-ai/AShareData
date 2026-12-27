@@ -284,3 +284,11 @@ TQCenter T4 行业/概念快照适配离线回归：Batch CI Run #50，462 passe
 ### Windows TQCenter Evidence Collector
 
 新增 Windows 端真实接口证据采集工具及三个 profile。当前代码/配置已提交，尚未执行真实 Windows 请求；数据包交付后再验收接口字段、单位、覆盖和业务一致性。
+
+
+#### TQCenter security-master normalization guardrails (2026-12-22)
+- `get_stock_info_batch` RAW rows retain native fields; requested fields are checked per returned security. Missing requested fields fail the batch instead of silently publishing partial records.
+- Provider `Code` is validated against both the requested six-digit code and exchange suffix. A matching numeric code with a conflicting exchange is rejected.
+- `IsSTGP` and `IsQuitGP` remain native current-state attributes; neither is promoted to historical lifecycle or list-status evidence.
+- TQCenter security type remains `unknown` unless a separately validated classification mapping is supplied. Do not infer `stock` merely because the record came from the stock-info endpoint; mixed instrument coverage and `HSStockKind` semantics still require Windows evidence.
+- The 1..10 explicit-code batch bound remains an implementation safety bound, not a claim about the vendor's documented maximum. Full-market enumeration remains a separate, not-yet-validated workflow.

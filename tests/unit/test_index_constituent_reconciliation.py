@@ -96,3 +96,29 @@ def test_reconciliation_cli_reads_parquet_and_writes_json(tmp_path, monkeypatch)
     report = json.loads(output.read_text(encoding="utf-8"))
     assert report["counts"]["single_source"] == 1
     assert report["semantics"]["snapshot_date_is_effective_date"] is False
+
+
+
+def test_expected_snapshot_grid_reports_groups_missing_from_every_source():
+    report = reconcile_index_constituent_snapshots(
+        {"baostock": [row("baostock", "600000.SH", date(2026, 12, 18))],
+         "tqcenter": []},
+        expected_index_codes=["000300.SH", "000905.SH"],
+        expected_snapshot_dates=[date(2026, 12, 18), date(2026, 12, 25)],
+    )
+    assert report["counts"]["expected_snapshot_groups"] == 4
+    assert report["counts"]["missing_snapshot_groups"] == 3
+    assert report["counts"]["snapshot_coverage_ratio"] == "0.25"
+    missing = next(item for item in report["snapshot_comparisons"] if item["index_code"] == "000905.SH")
+    assert missing["comparison_status"] == "coverage_gap"
+    assert missing["missing_source_ids"] == ["baostock", "tqcenter"]
+
+
+def test_expected_snapshot_grid_requires_both_dimensions_and_unique_values():
+    with pytest.raises(ValueError, match="supplied together"):
+        reconcile_index_constituent_snapshots({"baostock": []}, expected_index_codes=["000300.SH"])
+    with pytest.raises(ValueError, match="unique"):
+        reconcile_index_constituent_snapshots(
+            {"baostock": []}, expected_index_codes=["000300.SH", "000300.SH"],
+            expected_snapshot_dates=[date(2026, 12, 18)],
+        )
